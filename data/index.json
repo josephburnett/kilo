@@ -6009,6 +6009,338 @@
      "play": "the self-calibration (C5, C5), run twice"
     }
    ]
+  },
+  {
+   "files": {
+    "kilo-card-b52.log": 56292,
+    "rec-card-b52.krec": 1844197,
+    "run-b52-108s-trick-12.krec": 73191,
+    "run-b52-112s-trick-13.krec": 57449,
+    "run-b52-138s-trick-14.krec": 69969,
+    "run-b52-18s-trick-3.krec": 76930,
+    "run-b52-20s-trick-4.krec": 105946,
+    "run-b52-25s-trick-5.krec": 61615,
+    "run-b52-27s-trick-6.krec": 108411,
+    "run-b52-38s-trick-7.krec": 72221,
+    "run-b52-41s-walk-8.krec": 292514,
+    "run-b52-6s-trick-1.krec": 69701,
+    "run-b52-76s-trick-9.krec": 124223,
+    "run-b52-85s-trick-10.krec": 126288,
+    "run-b52-97s-trick-11.krec": 102711,
+    "run-b52-9s-walk-2.krec": 244514
+   },
+   "boot": 52,
+   "mind_build": "d16862ef",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "d16862ef",
+     "protocol": "3.8"
+    }
+   ],
+   "protocol": "3.8",
+   "started": null,
+   "started_from": null,
+   "duration_s": 143.6,
+   "battery_mv": {
+    "first": 8310,
+    "last": 8202
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7591,
+     "filtered_mv": 8139,
+     "at_s": 137.48,
+     "playing": "be_resting frame 0 (frame 0), 0.17 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 143.57,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8226,
+     "filtered_mv": 8202,
+     "last_move": "be_resting at 137.2 s",
+     "update": false
+    }
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "trot forward",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "be_sitting",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "scratch",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "rear_up",
+     "kind": "trick",
+     "plays": 4,
+     "ended": {
+      "PREEMPTED": 2,
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "pop",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "trot right",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "alive_sit",
+     "kind": "trick",
+     "plays": 5,
+     "ended": {
+      "DONE": 4,
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    }
+   ],
+   "partial_to_s": null,
+   "fetched_by": "network",
+   "fetched_at": "2026-12-29T01:06:56Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": [
+    {
+     "file": "observations/b52-rear-up-fell-forward.md",
+     "bytes": 422,
+     "source": "the owner, in conversation after the run",
+     "play": "the rear-ups of this boot (six were asked; the report does not say which)"
+    }
+   ]
+  },
+  {
+   "files": {
+    "kilo-card-b53.log": 6492,
+    "rec-card-b53.krec": 75770
+   },
+   "boot": 53,
+   "mind_build": "d16862ef",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "d16862ef",
+     "protocol": "3.8"
+    }
+   ],
+   "protocol": "3.8",
+   "started": null,
+   "started_from": null,
+   "duration_s": 8.3,
+   "battery_mv": {
+    "first": 8308,
+    "last": 8266
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8247,
+     "filtered_mv": 8273,
+     "at_s": 4.83,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 8.27,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8277,
+     "filtered_mv": 8266,
+     "last_move": "none",
+     "update": false
+    }
+   },
+   "moves": [],
+   "partial_to_s": null,
+   "fetched_by": "network",
+   "fetched_at": "2026-12-29T01:06:56Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "card-b54-body-result.txt": 461,
+    "card-b54-body.json": 71,
+    "kilo-card-b54.log": 10178,
+    "rec-card-b54.krec": 448460
+   },
+   "boot": 54,
+   "mind_build": "d16862ef",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "d16862ef",
+     "protocol": "3.8"
+    }
+   ],
+   "protocol": "3.8",
+   "started": "2026-12-29T01:06:31Z",
+   "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
+   "duration_s": 76.0,
+   "battery_mv": {
+    "first": 8247,
+    "last": 8210
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8186,
+     "filtered_mv": 8216,
+     "at_s": 7.51,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": null
+   },
+   "moves": [],
+   "partial_to_s": 76.0,
+   "fetched_by": "network",
+   "fetched_at": "2026-12-29T01:06:56Z",
+   "laptop_clock": {
+    "laptop": "2026-12-29T01:06:56Z",
+    "uptime_s": 25.0
+   },
+   "notes": "",
+   "observations": []
   }
  ],
  "sets": [

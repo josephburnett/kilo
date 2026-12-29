@@ -1,0 +1,78 @@
+1 I Kilo mind, build d16862ef (KILO-MIND-KERNEL-1), options BEHAVIOUR=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+3 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+4 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+6 I power: ARM 600 MHz, SoC 18 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+30 I camera: the sensor answers at I2C address 0x36, chip id 0x5647 (OV5647), try 1
+31 I camera: the receiver's power: the firmware answered (state 1)
+56 I camera: format 640x480, 10-bit Bayer GBRG, 15 frames/s; exposure, gain and white balance the sensor's own
+74 I camera: started, waiting for frames; 5 buffers, 3000 KB of memory (their cache cleaned in 564 us)
+77 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+78 I flight recorder: 256 MB of RAM, 16 KB blocks; log history 4096 lines
+79 I balance on by default (Kp 253/256)
+80 I IR remote on
+80 I state estimate on; stand, sit and rest are the engine's moves from the model
+85 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+90 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+96 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+100 I link connected
+111 I camera: core 2 looks at its frames (core 3 halted)
+118 I card: core 1 runs the saver's card calls
+126 I body alive
+129 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+129 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+129 I timer: SpeedFactor is 1.51
+129 I camera1: Camera Module 1 initialized
+130 I HELLO proto 3.8 build d16862ef reset COLD caps 0x1f epoch 6
+130 I first HELLO 0.891 s after the kernel started (answering HELLO_REQ)
+664 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+679 I boot flash check: the body runs build d16862ef, the card has build d16862ef (26526 bytes): no flash (card read in 545 ms)
+2305 I USB scan for Ethernet: done, 1625 ms (the main loop waited)
+2305 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+2307 I state: UNKNOWN -> MOVING (pitch -2.1 roll +0.3, asked none, confidence 0)
+2307 I event WATCHDOG arg=0 epoch=7
+2307 I attitude: settled after 3160 ms; 8 of 13 readings failed against the accelerometer, the last by -2.2 deg
+2310 I camera: the first frame at 0.914 s, 72 ms after its start: 640x480, seq 37
+2311 I signal ready why=ready
+2312 I sound play name=mew asked=mew why=ready volume=70 ms=950
+2312 I emmc: Found a valid version 4.xx SD card
+2312 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+2312 W PL011 line errors: break 1 overrun 1 (FIFO 0, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+2316 I usbdev0-1: Interface int9-0-1 found
+2316 W usbdev0-1: Function is not supported
+2316 I usbdev0-1: Interface int9-0-2 found
+2316 I usbdev0-1: Using device/interface int9-0-2
+2320 I usbdev0-1: Device ven424-ec00 found (HS)
+2320 I usbdev0-1: Using device/interface ven424-ec00
+2325 I event LINK_RESTORED arg=0 epoch=7
+2341 I card: kilorec/ has 2 files (23294 KB) of earlier boots; this is boot 53
+2341 I card: room for 16384 MB of recordings; 0% of it is boots nobody has fetched (after boot 51)
+2358 D CAL_GET seq=107: no answer, retry 1
+2366 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+2411 I card: 14 runs of earlier boots listed (kilo runs --host)
+3432 M session: uptime_s=2 mind_build=d16862ef boot=53
+3432 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+3432 M walks: started=0 ok=0 holds=0 catches=0
+3432 M tricks: started=0 | off_balance=0 | model_refused=0 | adapted=0 |
+3432 M refusals: total=0
+3432 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8288 battery_min_mv=8288
+3432 M link: rx=118 tx=26 heartbeats=0 decode_errors=1 crc=1 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+3432 M record: ram_used=463925 ram_capacity=268435456 blocks=29 dropped_blocks=0 records=456 heartbeats=0 runs=0 loop_max_us=6261 period_max_us=2175796 long_passes=0 quiet_stalls=0
+3432 M card: state=saving save_on=1 boot=53 saved_seq=28 unsaved=5173 bytes=24290968 files=3 writes=31 write_max_us=12683 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=0
+3432 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=13 floor_ignored=0 min_mm=-1
+3432 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+3432 M power: state=awake for_s=3 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=3 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+3432 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=18 throttled=0x0
+3432 M battery: mv=8288 min_mv=8288 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8308
+3432 M power_segments: none
+3432 M sound: on=1 volume=70 sounds=7 state=playing played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11614 callback_max_us=72 callback_mean_us=56
+3432 M state: now=MOVING confidence=0 changes=1 MOVING=1
+3432 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+3432 M card_calls: core=35 loop=23 loop_max_us=5830
+3432 M loop_stages: slowest=MOVE_MAKE max_us=3416 MOVE_MAKE_over=9
+3432 M stages: frames=41 REDUCE=9 over=0 skipped=32 max_us=1116 RAW_PACK=1 over=0 skipped=0 max_us=5862 SELF_MOTION=8 over=0 skipped=0 max_us=6156 SIGHT_CHECK=7 over=0 skipped=0 max_us=27 shed_raw=0 shed_reduce
+2665 I state: MOVING -> RESTING (pitch -0.8 roll -1.6, asked none, confidence 74)
+2768 I body params: 19 of 19 read, 0 off the spec's default
+4311 I Ethernet link up, 4181 ms after the net task started
+7311 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+7311 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+8065 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build d16862ef) at 169.254.75.73: kilo find, kilo status --host kilo.local
