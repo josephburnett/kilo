@@ -1248,6 +1248,53 @@ void test_he_stays_lying_after_maintenance() {
   CHECK(r.until(getting_up, 30000) && o.asker() == KILO_REQUEST_ASKER_MIND);
 }
 
+// Up and about, then limp by a key (A7) or held in the calibration pose (C5), a person turns him onto his side: he has not
+// fallen, so he stays as he is laid, his own get-up asked and refused once. A5 lets him get up by himself there as after a
+// start; once he has been up, a fall is a fall again.
+void test_he_stays_as_a_hand_turns_him() {
+  for (const bool calib : {false, true}) {
+    MindConfig cfg = MindRig::remote_cfg();
+    cfg.seed = 7;
+    cfg.light_sleep = true;
+    cfg.battery_moves = MindRig::kFreshPack;
+    KeyRig r(cfg);
+    CHECK(stand_up(r));
+    const state::Now& he = r.mind.kilo().now;
+    r.press(calib ? 0x90 : 0xA2);
+    CHECK(r.until(calib ? [](KeyRig& k) { return k.mind.kilo().now.reading.t.mode == KILO_MODE_CALIB; }
+                        : [](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 60000));
+    r.run_ms(kSpec.loops.righting.boot_ms);
+    r.body.follow_model = r.body.posture_model = false;
+    r.body.roll = -89 * 16;
+    CHECK(r.until([](KeyRig& k) { return k.mind.estimator().state() == intent::State::OnRightSide; }, 3000));
+    CHECK(he.owner.started() && he.sensed.down() && !he.sensed.fell);
+    const size_t asks = r.recs().asks.size();
+    bool still = true;
+    for (int i = 0; i < 10 * kSpec.loops.righting.lie_ms / 4; i++) r.pass(), still = still && he.owner.mover() == KILO_ACTIVITY_IDLE;
+    const Records recs = r.recs();
+    int refused = 0, granted = 0;
+    for (size_t i = asks; i < recs.asks.size(); i++) {
+      const kilo_rec_request_t& q = recs.asks[i].r;
+      granted += q.accepted && q.what != KILO_REQUEST_WHAT_RELEASE;
+      refused += !q.accepted && q.asker == KILO_REQUEST_ASKER_MIND && q.reason == KILO_KEY_REASON_LEFT_LYING;
+    }
+    CHECKF(still && refused == 1 && granted == 0, "calibration %d: still %d, refused %d, granted %d", calib, still, refused, granted);
+    if (calib) continue;  // (out of it by a posture key)
+    r.rises = true;
+    r.press(0xE0);
+    CHECKF(r.until(getting_up, 3 * kSpec.loops.righting.lie_ms) && he.owner.asker() == KILO_REQUEST_ASKER_MIND, "A5: he stays lying");
+    CHECK(r.until([](KeyRig& k) { return !getting_up(k) && !k.mind.kilo().now.sensed.down(); }, 30000));
+    r.press(0x02);  // B6: the random mode off
+    r.body.follow_model = r.body.posture_model = true;
+    CHECK(r.until([](KeyRig& k) {
+      const state::Now& n = k.mind.kilo().now;
+      return n.owner.holder() == KILO_ACTIVITY_IDLE && n.sensed.is() == intent::State::Standing && !k.mind.remote().busy();
+    }, 60000));
+    CHECK(on_his_side(r) && he.sensed.fell);
+    CHECK(r.until(getting_up, 30000) && he.owner.asker() == KILO_REQUEST_ASKER_MIND);
+  }
+}
+
 // Every trick key as he sits and as he rests: those that begin standing only (the rear-up, come here) stand him up first by
 // the planned stand, the others play from where he is; none is refused, whatever is expected of it.
 void test_the_tricks_that_begin_standing() {
@@ -1729,6 +1776,7 @@ int main() {
       CASE(test_lying_is_one_answer),
       CASE(test_he_stays_lying_after_a_start),
       CASE(test_he_stays_lying_after_maintenance),
+      CASE(test_he_stays_as_a_hand_turns_him),
       CASE(test_the_tricks_that_begin_standing),
       CASE(test_the_newest_key_wins),
       CASE(test_battery_judges_every_asker),

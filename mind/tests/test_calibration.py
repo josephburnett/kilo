@@ -12,14 +12,16 @@ from pathlib import Path
 
 import pytest
 
+from built import Tape
 from kilo import calibration as C
 from kilo import cli_cal
 from kilo.log import DEFAULT_DIR
-from kilo.logs import flight, watch
+from kilo.logs import flight, learn, watch
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.planner.model import BodyModel, zeros_in
 
+S = 1_000_000
 BODY = Path(__file__).resolve().parents[2] / "body" / "src" / "core"
 
 
@@ -65,23 +67,42 @@ def test_the_zeros_are_what_the_board_reported():
         assert z["last_boot"] in said and czp[z["joint"]] != z["czp"], z
 
 
-def test_the_rest_he_lay_in_is_the_one_his_boot_is_read_with():
-    """He ended every recorded way to lying (boots 51 and 52, and the newest) nearer the attitude its boot is read with
-    ([[old_postures]] up to its last boot, the model's after) than the other: a boot made with an older build moves last_boot."""
-    *was, last = P.OLD_POSTURES["rest"]
-    boots = [b["boot"] for b in json.loads((DEFAULT_DIR / "index.json").read_text())["boots"]]
+def test_the_rest_he_lay_in_is_the_one_his_board_held():
+    """Every way to lying in the last boots ended nearer the attitude their board's protocol says it held him at
+    ([[old_postures]] until) than the other there has been."""
+    was = next(p for p in kilo_spec.load()["old_postures"] if p["name"] == "rest")
+    old, today = (was["pitch_deg"], was["roll_deg"]), P.POSTURE_ATTITUDE["rest"]
+    number = lambda proto: tuple(map(int, proto.split(".")))
     seen = 0
-    for boot in sorted({51, 52, *boots[-2:]}):
-        path = DEFAULT_DIR / f"rec-card-b{boot}.krec"
-        if not path.exists():
+    for b in json.loads((DEFAULT_DIR / "index.json").read_text())["boots"]:
+        path = DEFAULT_DIR / f"rec-card-b{b['boot']}.krec"
+        if b["boot"] < 51 or len(b["body"]) != 1 or not path.exists():  # (be_resting is played from boot 51 on)
             continue
         for p in watch.plays(flight.load(path)):
             if p.name == "be_resting" and p.reason == "DONE":
                 m = p.telemetry[-1][1]
-                off = [math.hypot(m.pitch / 16 - pitch, m.roll / 16 - roll) for pitch, roll in (was, P.POSTURE_ATTITUDE["rest"])]
-                assert off[boot > last] < off[boot <= last], (boot, p.t_us, m.pitch / 16, m.roll / 16)
+                off = {at: math.hypot(m.pitch / 16 - at[0], m.roll / 16 - at[1]) for at in (old, today)}
+                assert off[old] < off[today] if number(b["protocol"]) < number(was["until"]) else off[today] < off[old], (b["boot"], p.t_us, off)
                 seen += 1
     assert seen >= 4
+
+
+def test_a_boot_that_flashed_the_board_has_the_rest_of_each():
+    """The board says its protocol (HELLO) as it starts: what is held is judged by the board that held it."""
+    t, today = Tape(boot=60), (-P.POSTURE_ATTITUDE["rest"][0], P.POSTURE_ATTITUDE["rest"][1])
+    was = next(p for p in kilo_spec.load()["old_postures"] if p["name"] == "rest")
+    old = (-was["pitch_deg"], was["roll_deg"])
+    until = tuple(map(int, was["until"].split(".")))
+    for at, proto, lies in ((1, (until[0], until[1] - 1), old), (21, until, today)):
+        t.frame(at * S, "rx", P.Hello(proto_major=proto[0], proto_minor=proto[1]))
+        t.frame(at * S + 1000, "tx", P.SetPosture(posture=int(P.Posture.REST)))
+        for k in range(400):
+            t.frame(at * S + 100_000 + 40_000 * k, "rx", P.Telemetry(
+                tick=(at * 50 + 5 + 2 * k) & 0xFFFF, mode=int(P.Mode.IDLE), flags=int(P.TelemetryFlags.SERVOS_POWERED),
+                pitch=round(-16 * lies[0]), roll=round(16 * lies[1])))
+    holds = [h for h in learn.holds_of(t.stream()) if h.pose == "REST"]
+    assert [(h.at_nose_up, h.at_roll) for h in holds] == [pytest.approx(a, abs=1 / 16) for a in (old, today)]
+    assert [h.as_asked for h in holds] == [True, True] and [h.as_today for h in holds] == [False, True]
 
 
 def test_asked_table_is_current():

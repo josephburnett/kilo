@@ -69,7 +69,6 @@ struct kc_lean {
 };
 
 struct kc_stretch_says {
-  float margin, pitch;
   int32_t shake_from;
   char why[160];
 };
@@ -109,9 +108,7 @@ struct kc_rear_says {
   char edge_at[16];
   float drop;
   char drop_at[16];
-  float stop_margin, stop_drop;
-  char stop_at[16];
-  int32_t pawed;
+  int32_t pawed, misses;
   float crouch_pitch, crouch_shank, crouch_sh, crouch_kn;
   uint32_t rest_steps;
   char names[kKcFrames * 16];

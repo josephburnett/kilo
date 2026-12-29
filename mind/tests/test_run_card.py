@@ -473,6 +473,20 @@ def test_a_refusal_says_what_it_needed_or_why_the_move_was_not_made():
             for r in card.of_stream(t.stream())["refused"]] == [("BATTERY", 6300, 6700, "", "", 0), ("MODEL", 0, 0, "DROPS", "rise", 31)]
 
 
+def test_a_board_that_is_not_his_minds_is_counted():
+    """START says what of the spec the mind and its board must have alike, each HELLO what the board has; a recording from
+    before START said it has no such count."""
+    what = "boards not built from his mind's spec"
+    for own, count in ((0, None), (77, 1)):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT, board_spec=own))
+        for at, spec in ((1, 78), (30, 77)):  # (flashed between the two)
+            t.frame(at * S, "rx", P.Hello(proto_major=P.PROTO_MAJOR, proto_minor=P.PROTO_MINOR, board_spec=spec))
+        c = card.of_stream(t.stream())
+        rows = [h for h in c["health"] if h["what"] == what]
+        assert [(h["count"], h["of"]) for h in rows] == ([] if count is None else [(count, 2)])
+
+
 def test_a_start_whose_attitude_was_never_confirmed_is_counted():
     """SETTLED (host.walk_format 29): of the starts of the motion sensor, those the time ran out for; an older recording
     has no such count, never one of zero."""

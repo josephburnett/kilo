@@ -84,14 +84,8 @@ owed = [1.5]
 ["kernel/mind/engine/move_records.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [16777216]
 
-["kernel/mind/engine/paw.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 40, 127, 127, 127, 127, 255, 255]
-
 ["kernel/mind/engine/paw.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [3]
-
-["kernel/mind/engine/pee.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 0.5, 0.5, 0.5, 0.5, 60, 127, 127, 127, 127, 255, 255]
 
 ["kernel/mind/engine/pee.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [2, 10]
@@ -120,7 +114,7 @@ owed = [0.4, 0.4, 0.6, 0.6]
 owed = [15]
 
 ["kernel/mind/engine/rear.h"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8, 90]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8, 90, 100, 360]
 
 ["kernel/mind/engine/rest.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.0001, 0.001, 0.9, 40, 90]
@@ -162,6 +156,9 @@ owed = [3, 4, 5, 20]
 
 ["kernel/mind/engine/walk_records.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [62, 62]
+
+["kernel/mind/engine/three_feet.h"]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 8, 60]
 
 ["kernel/mind/engine/walker.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [480, 480, 480, 480]

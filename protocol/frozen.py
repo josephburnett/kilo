@@ -28,7 +28,7 @@ def _gen() -> types.ModuleType:
 
 
 def values() -> dict[str, object]:
-    """The frozen model's MODEL_* names and values, as the generated Python module has them."""
+    """The frozen model's MODEL_* names and values, and what a board built on it says (BOARD_SPEC), as the generated Python module has them."""
     gen = _gen()
     mod = types.ModuleType("_kilo_frozen_protocol")
     sys.modules[mod.__name__] = mod  # its dataclasses look the module up
@@ -36,7 +36,7 @@ def values() -> dict[str, object]:
         exec(compile(gen.gen_py(gen.frozen_spec()), "kilo_protocol.py (frozen)", "exec"), mod.__dict__)
     finally:
         del sys.modules[mod.__name__]
-    return {k: v for k, v in vars(mod).items() if k.startswith("MODEL_")}
+    return {k: v for k, v in vars(mod).items() if k.startswith("MODEL_") or k == "BOARD_SPEC"}
 
 
 def install() -> None:

@@ -115,7 +115,7 @@ bool segment(const Walk& w, const recording::Play* play, bool trick, int min_tic
     out->lying = play != nullptr && play->get_up;
     out->start = out->lying ? KILO_POSTURE_REST : KILO_POSTURE_STAND;
     for (auto x = read.lower_bound(out->from); !out->lying && x != read.end(); x = read.end())
-      out->start = nearest_posture(w.r.boot(), -x->second->t.pitch / 16.0, x->second->t.roll / 16.0);
+      out->start = BoardPostures(w.r).nearest(x->second->t_us, -x->second->t.pitch / 16.0, x->second->t.roll / 16.0);
   } else {
     out->what = gaits(w);
   }

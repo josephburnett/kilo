@@ -31,6 +31,7 @@ MIND_SRCS = \
 	mind/engine/way_out.cpp \
 	mind/engine/move_records.cpp \
 	mind/engine/pee.cpp \
+	mind/engine/three_feet.cpp \
 	mind/engine/heading.cpp \
 	mind/engine/sway.cpp \
 	mind/engine/walk_records.cpp \

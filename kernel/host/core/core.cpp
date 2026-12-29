@@ -374,8 +374,6 @@ int kc_stretch(const kc_body* b, float tempo, float depth, int from, kc_trick* t
   *says = {};
   say(says->why, s->why());
   if (!made) return 0;
-  says->margin = s->margin();
-  says->pitch = s->pitch();
   says->shake_from = s->shake_from();
   put(s->trick(), t);
   return 1;
@@ -473,9 +471,7 @@ int kc_rear(const kc_body* b, float tempo, float pitch_max, int paw, kc_trick* t
   say(o->edge_at, r->edge_where());
   o->drop = r->drop();
   say(o->drop_at, r->drop_where());
-  o->stop_margin = r->stop_margin();
-  o->stop_drop = r->stop_drop();
-  say(o->stop_at, r->stop_where());
+  o->misses = s.misses;
   o->pawed = r->pawed();
   o->crouch_pitch = r->crouch_pitch();
   o->crouch_shank = r->crouch_shank_mm();

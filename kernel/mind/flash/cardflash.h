@@ -14,13 +14,13 @@
 //
 // The rules, in this order (decide_card_flash(), each logged):
 //   1. no body.json: nothing (no image on the card is not an error), but
-//      REFUSED when the body speaks another protocol than this mind: it is
+//      REFUSED when the body's program is not built for this mind: it is
 //      not driven (link/body_state.h proto_ok) and nothing here mends that
 //   2. body.json or body.bin fails its checks (not a manifest, no body.bin,
 //      size or CRC-32 not the manifest's: a half-copied file): REFUSED,
 //      checked again at every boot (copying it whole again is the cure)
 //   3. the body's HELLO reports the manifest's build: SAME, no flash; REFUSED
-//      when that build speaks another protocol than this mind
+//      when that build is not built for this mind either
 //   4. body-result.txt says a flash of this very image (build, size and
 //      CRC-32) FAILED: not retried. Only a changed image (or `kilo card`,
 //      which removes body-result.txt when it writes the image) tries again.
@@ -93,7 +93,7 @@ struct CardFacts {
   Manifest manifest;         // body.json's (when it parsed)
   bool has_hello;            // the body's HELLO
   uint32_t body_build;       // ... its fw_build
-  bool other_protocol;       // ... it speaks another protocol than this mind, which does not drive it
+  bool other_protocol;       // ... its program is not built for this mind, which does not drive it (link/body_state.h proto_ok)
   bool has_battery;          // a pack at rest (a TELEMETRY with a reading, not on USB power)
   uint16_t rested_mv;        // ... in mV
   uint16_t flash_min_mv;     // the flash mark (power/battery.h BatteryMarks)

@@ -207,7 +207,7 @@ static void test_hello_and_queries(void) {
   std::memcpy(&h, out[0].payload.data(), sizeof h);
   CHECK(h.proto_major == KILO_PROTO_MAJOR && h.proto_minor == KILO_PROTO_MINOR && h.fw_build == 0xC0FFEE01u);
   CHECK(h.reset_cause == RESET_FLASHED && h.last_alive_tick == 1234 && h.caps == KILO_HELLO_CAPS_DMP);
-  CHECK(h.max_payload == 60 && h.pose_depth == POSE_DEPTH && h.joint_count == 11);
+  CHECK(h.board_spec == KILO_BOARD_SPEC);
   CHECK(h.epoch == 7);
   // A boot epoch from the reset record (body_init) is what HELLO reports.
   body_init(b, nullptr, true, 0x2A);

@@ -21,8 +21,8 @@
 //    started sitting).
 // The right hind leg; the player mirrors it for the left. The board's balance correction is off while the
 // leg is up (three feet: it would push through the pivot); the player's watch (engine/predict.h) is the
-// guard, and the predictor's corners (the centre of mass 3 mm off each way) must not tip him or the player
-// refuses it (mind/tests/test_engine_tricks.py checks that it never does at any tempo).
+// guard, and the predictor's corners (the centre of mass 3 mm off each way) say in the
+// one check whether it is expected to tip him (mind/tests/test_engine_tricks.py checks that it does at no tempo).
 // The tail cannot carry him here: standing, its tip is some 80 mm above the floor (the model), and swung
 // down it would only touch behind the hind feet, outside the edge he would tip over.
 #ifndef KILO_MIND_ENGINE_PEE_H
@@ -30,7 +30,7 @@
 #include <stdint.h>
 #include "engine/not_made.h"
 #include "engine/gait.h"
-#include "engine/posture.h"
+#include "engine/three_feet.h"
 #include "planner/model.h"
 #include "tricks/model.h"
 
@@ -46,22 +46,22 @@ struct PeeGoal {
 
 class Pee {
  public:
-  // The trick for the right hind leg; false (why()) when no lean within the limits keeps the weight
-  // pee.margin_mm inside the three feet, or a pose falls outside a leg's reach.
+  // The trick for the right hind leg; false (why()) when a pose falls outside a leg's reach. Where no lean within the limits
+  // keeps the weight pee.margin_mm inside the three feet he leans as far as they let him, and margin() says how near it is.
   bool build(const planner::BodyModel& m, const PeeGoal& g);
   const tricks::Trick& trick() const { return trick_; }
   const NotMade& not_made() const { return why_; }
   const char* why() const { return why_.words; }
-  real lean_dx() const { return dx_; }      // the body's shift over its feet, mm forward
-  real lean_roll() const { return roll_; }  // degrees
-  real margin() const { return margin_; }   // the least margin with the leg up (the feet's model), mm
+  real lean_dx() const { return lean_.dx; }      // the body's shift over its feet, mm forward
+  real lean_roll() const { return lean_.roll; }  // degrees
+  real margin() const { return lean_.margin; }   // the least margin with the leg up (the feet's model), mm
 
  private:
   static constexpr int kFrames = 10;
   tricks::Keyframe frames_[kFrames] = {};
   tricks::Trick trick_ = {};
   NotMade why_;
-  real dx_ = 0, roll_ = 0, margin_ = 0;
+  OverThree lean_;
 };
 
 }  // namespace engine

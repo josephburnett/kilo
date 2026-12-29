@@ -509,7 +509,7 @@ void test_sliced_planning() {
       CHECK(ss.ask(m, sg) == s);  // asked again while it is made: it goes on (Ready: the trick)
       n++;
     }
-    CHECK(s == engine::PlanState::Ready && ss.trick().n_frames == sw.trick().n_frames && ss.margin() == sw.margin());
+    CHECK(s == engine::PlanState::Ready && ss.trick().n_frames == sw.trick().n_frames);
     for (int i = 0; i < sw.trick().n_frames; i++)
       CHECK(std::memcmp(&sw.trick().frames[i], &ss.trick().frames[i], sizeof(tricks::Keyframe)) == 0);
     std::printf("intent: the stretch from %s made in %u rest steps, %d slices\n", engine::posture_word(from),

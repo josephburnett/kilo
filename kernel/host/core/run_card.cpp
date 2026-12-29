@@ -1006,6 +1006,16 @@ class Maker {
       blind_ways_down(said);
     }
     raw_imu();
+    if (const auto starts = r_.of<kilo_rec_start_t>(KILO_WALK_RECORD_START); !starts.empty() && starts.front().v.board_spec != 0) {
+      const auto hellos = r_.of<kilo_hello_t>(KILO_WALK_RECORD_RX, KILO_MSG_HELLO);
+      kr_health& h = count("boards not built from his mind's spec", (int64_t)hellos.size(), "board greetings");
+      for (const auto& x : hellos) {
+        if (x.v.proto_major == KILO_PROTO_MAJOR && x.v.proto_minor == KILO_PROTO_MINOR && x.v.board_spec == starts.front().v.board_spec) continue;
+        one(&h, x.t_us);
+        snprintf(h.detail, sizeof h.detail, "protocol %u.%u, spec %08x, his mind's %08x: not driven", x.v.proto_major, x.v.proto_minor, (unsigned)x.v.board_spec,
+                 (unsigned)starts.front().v.board_spec);
+      }
+    }
     if (r_.reasons()) {  // (an older recording says it in its log's words alone)
       const auto asks = r_.of<kilo_rec_board_ask_t>(KILO_WALK_RECORD_BOARD_ASK);
       kr_health& h = count("board requests not granted", (int64_t)r_.of<kilo_hello_t>(KILO_WALK_RECORD_RX, KILO_MSG_HELLO).size(), "board greetings");

@@ -7,6 +7,7 @@
 #define KILO_MIND_LEARN_HELD_H
 #include <stdint.h>
 #include <string>
+#include <utility>
 #include <vector>
 #include "learn/stats.h"
 #include "record/plays.h"
@@ -14,11 +15,20 @@
 namespace kilo {
 namespace learn {
 
-// The attitude a posture had in a boot (TELEMETRY's, deg): the model's, or what the board held it at then ([[old_postures]]).
-// False: a posture without one.
-bool attitude_in(uint32_t boot, uint8_t posture, double* pitch, double* roll);
-// The posture (enum posture: STAND, SIT, REST) whose attitude in that boot is nearest a reading's (deg).
-uint8_t nearest_posture(uint32_t boot, double nose_up, double roll);
+// The postures as a recording's board held them. Its protocol says which: the HELLO before that time, else the first after it
+// (a boot that flashed the board has two boards). A recording with no HELLO: the model's.
+class BoardPostures {
+ public:
+  explicit BoardPostures(const recording::Recording& r);
+  // The attitude of a posture then (TELEMETRY's, deg): the model's, or what the board held it at ([[old_postures]]). False: a
+  // posture without one.
+  bool attitude(int64_t t_us, uint8_t posture, double* pitch, double* roll) const;
+  // The posture (enum posture: STAND, SIT, REST) whose attitude then is nearest a reading's (deg).
+  uint8_t nearest(int64_t t_us, double nose_up, double roll) const;
+
+ private:
+  std::vector<std::pair<int64_t, int>> spoke_;  // each HELLO's time, and its protocol: major x 100 + minor
+};
 
 // A stretch in which the board held one pose: a posture (the last SET_POSTURE, or the nearest by the attitude; settle_s
 // after the last move, the servos on, still), a walk's stance by gait and speed asked, or a trick's frame.
@@ -31,6 +41,7 @@ struct Hold {
   double corr_nose_up = 0, corr_roll = 0;       // means, deg; nose up +, the right side up +
   double nose_up = NAN, roll = NAN;             // measured, deg
   double off_nose_up = NAN, off_roll = NAN;     // measured less the reference; NAN: none (the balance off, or past POSE's range)
+  double at_nose_up = NAN, at_roll = NAN;       // a posture's: the attitude its board held it at; NAN: none
 };
 std::vector<Hold> holds_of(const recording::Recording& r);
 

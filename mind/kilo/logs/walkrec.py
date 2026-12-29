@@ -290,8 +290,9 @@ def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, An
         out["lead_ms"] = {"min": _r(min(leads), 1), "mean": _r(sum(leads) / len(leads), 1), "max": _r(max(leads), 1)}
     if end:
         out["planner"] = {k: end[k] for k in ("holds", "catches", "waits")}
+        out["planner"]["at_bound"] = max((q.at_bound for _, q in w.planner), default=0)  # (WALK_END does not say it)
         out["planner"]["events"] = [{"t_s": round(t / 1e6, 3), "tick": q.tick, "holds": q.holds, "catches": q.catches,
-                                     "waits": q.waits} for t, q in w.planner[:200]]
+                                     "waits": q.waits, "at_bound": q.at_bound} for t, q in w.planner[:200]]
     return out
 
 
@@ -320,7 +321,7 @@ def format_summary(s: dict[str, Any]) -> str:
         L.append(f"  {c['t_s']:7.2f}s {c['what']}: {said}")
     L.append("  end     not in the recording" if not en else
              f"  end     {en['reason'] or '?'} ({'ok' if en['ok'] else 'not ok'}); sent {en['sent']} skipped {en['skipped']} "
-             f"underruns {en['underruns']}; holds {en['holds']} catches {en['catches']} waits {en['waits']}")
+             f"underruns {en['underruns']}; holds {en['holds']} catches {en['catches']} waits {en['waits']} at the bound {s['planner']['at_bound']}")
     L.append(f"  ticks   {s['ticks_planned']} planned, {s['ticks_sent']} sent, {s['ticks_gait']} measured in STREAM"
              + (f"; {s['duration_s']:.1f} s recorded" if "duration_s" in s else ""))
     e = s.get("error")

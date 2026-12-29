@@ -63,7 +63,6 @@ kilo_rec_made_t made_record(uint32_t id, const Making& m) {
   const tricks::Trick* t = m.trick();
   if (t == nullptr) {
     r.why_not = m.not_made().why;
-    r.value = m.not_made().value;
     return r;
   }
   r.ready = 1;
@@ -103,8 +102,7 @@ kilo_rec_foreseen_t foreseen_record(uint32_t run, const Predictor& of) {
   kilo_rec_foreseen_t r = {};
   r.run = run;
   r.frames = p.n;
-  r.found = (uint8_t)((p.tips ? KILO_MOVE_FOUND_TIPS : 0) | (p.tips && p.tip.model > 0 ? KILO_MOVE_FOUND_CORNER : 0) |
-                      (p.rocks ? KILO_MOVE_FOUND_ROCKS : 0));
+  r.found = p.found();
   if (p.tips) r.tip_frame = frame(p.tip.frame), r.tip_point = (uint8_t)p.tip.point, r.tip_shift = (uint8_t)p.tip.model;
   r.load_frame = (uint8_t)p.load_frame;
   r.load = u16(p.load_kgcm * 100);

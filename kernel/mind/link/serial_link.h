@@ -33,7 +33,8 @@
 // apart). A HELLO is a reboot when it is unsolicited, or when its identity
 // (reset cause, last_alive_tick, fw_build) differs from the previous one.
 //
-// A body whose HELLO names another protocol than this mind was built with (major or minor) is never driven:
+// A body whose HELLO names another protocol than this mind was built with (major or minor), or another spec of what both are
+// built from (board_spec: the postures, the limits, the servos' zeros), is never driven (BodyState::proto_ok):
 // set_goal() and send_stream() refuse. HEARTBEAT, HELLO_REQ and commands still go out.
 #ifndef KILO_MIND_LINK_SERIAL_LINK_H
 #define KILO_MIND_LINK_SERIAL_LINK_H

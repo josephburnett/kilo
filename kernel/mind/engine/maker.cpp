@@ -209,9 +209,9 @@ void Maker::say_rear(Entry& e) {
        (int)planner::round_i(st.kn_kgcm * 100) / 100, (int)planner::round_i(st.kn_kgcm * 100) % 100,
        (int)planner::round_i(st.tail_g));
   logf(*log_, LogLevel::Info,
-       "rear_up margins (the model): nearest an edge %d mm (in %s), the largest topple %d mm (in %s), on a stop %d mm",
+       "rear_up margins (the model): nearest an edge %d mm (in %s), the largest topple %d mm (in %s); %d of what it is meant to have missed",
        (int)planner::round_i(rear.edge()), rear.edge_where(), (int)planner::round_i(rear.drop()), rear.drop_where(),
-       (int)planner::round_i(rear.stop_drop()));
+       st.misses);
 }
 
 // ---- the makers, as the stage has them ------------------------------------------------------------------

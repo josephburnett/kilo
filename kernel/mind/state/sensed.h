@@ -16,6 +16,9 @@
 //               (`laid`: from its first word until the estimate has him at rest); or the estimate has him on a side, his back or his end, or moving
 //               since it last had him so (carried, or the get-up under way); the behaviour's "fallen", its
 //               startle, the automatic righting, the remote's refusals and the request path's rule read it
+//   fell        he went down as he was up: down() began with his servos on, and not in the calibration pose, where a person has
+//               his legs in hand; until he is upright() again. Turned over limp he is down() and has not fallen; the get-up he
+//               starts by himself goes by it (mind.cpp righting_step)
 //   upright()   the estimate has him standing, sitting or resting
 //   where()     what he is as a posture code (STAND, SIT, REST; 0 for none): what a move is made from
 //   as_held()   his attitude is the one he has in that posture by himself: nobody holds or pushes him off it
@@ -58,6 +61,7 @@ struct Sensed {
     intent::State lies = intent::State::Unknown;
   } board_says;
   bool laid = false;  // down by the board's word: down()
+  bool fell = false;
   // The reading at which the estimate's state changed last, and the state before it.
   struct Turn {
     intent::State before = intent::State::Unknown;

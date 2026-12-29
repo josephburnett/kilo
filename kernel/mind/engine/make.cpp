@@ -49,7 +49,7 @@ PlanState Makers::run(const MakeAsk& a, Making* m) {
   loop_.run<streams::MoveMake>(a.id, 0, m, a);
   const PlanState s = m->state();
   if (s != PlanState::Planning && events_ != nullptr)
-    events_->made(made_record(a.id, *m), m->trick() != nullptr ? m->trick()->name : a.name, m->why(), m->not_made().where);
+    events_->made(made_record(a.id, *m), m->trick() != nullptr ? m->trick()->name : a.name, m->why());
   return s;
 }
 
