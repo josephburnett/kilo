@@ -1762,7 +1762,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: the rests of the next boot: roll against the model's, the feet that carry him, and the first way up out of one.
 
 445. **What the check expects has not been scored on a play made under it.**
-    - Gap: `CHECK` says how each play is expected to end from host.walk_format 35 on. Of the older recordings only today's word on
+    - Gap: `CHECK` says how each play is expected to end from host.walk_format 36 on. Of the older recordings only today's word on
       them can be told (`python -m kilo.logs moves`).
     - Why: an expectation nobody scores is a stream nobody judges.
     - To close: the first run with the random mode: the plays by what was expected of each, held and failed.
