@@ -641,7 +641,7 @@ Where the code is not yet one path, one model and one stream.
       (`[sources.camera]` lag_ms 0). `kilo.logs.sources` measures the scale and
       the delay from any recording that has `MOTION`. That scale is the whole
       picture's, not the middle's: a turn moves the edges further, on made
-      scenes 7 % more than the lens's length says. The rows are read one
+      scenes 6 % more than the lens's length says. The rows are read one
       after another over 15 ms, so a fast turn also skews a picture.
     - Why: a shift in pixels cannot be compared with a rate in degrees a
       second without them, and every landmark's place rests on them.
@@ -792,7 +792,7 @@ Where the code is not yet one path, one model and one stream.
       the lag that best explains the pictures' brightness, in the model.
 
 63. **Sight's budgets and picture size are not set from what was measured.**
-    - Gap: on Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
+    - Gap: `half` has not run on Kilo: it may take 6 ms, and by the bench takes what `reduce` does. On Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
       5.9 of 20 (boots 44 and 51), and `self_motion` 9.5 of 15 (51), at 16 frames a second; the budgets are still
       the first guesses. The reduced picture's 80x60 was chosen from the
       card's speed on its bench, not with pictures going to it.
@@ -1772,3 +1772,38 @@ Where the code is not yet one path, one model and one stream.
     - Why: a range is a point of the map only when it is known from where, which way and how wide the sensor heard it.
     - To close: a ruler from the neck and from the floor to the sensor's front, and a box moved into its beam from the side at 500 mm until it reads;
       then the height and the wall's reading worked out from the one place (`state/view.h` sensor_in_world).
+
+456. **How far the card falls behind in a sight session is not known.**
+    - Gap: a session records 1.4 MB a second for `[loops.sight]` session_s. The slowest of 646 card calls of 16 KB in boot 52 took 13 ms, so the
+      card may keep up; its bench on another card had 33 ms a call, 0.5 MB a second, and then 55 MB wait at the end and take
+      three minutes to go, and a power-off in them loses the end of the recording, the body's records with it. The whole frames give way
+      meanwhile, and the others until less than shed_raw_kb waits.
+    - Why: a session is asked for to look at what follows points; a gap in it is what it was to avoid.
+    - To close: one session on Kilo: `SHED`, `CARD` and the loop's longest pass in it; then session_s and session_kb from what it shows.
+
+457. **In a fast turn his pictures move less than the gyro and the head say.**
+    - Gap: boots 51 and 52, pictures against the one before that can be used: where the two say 0.5 to 1 degree the picture's x moves 1.58 and 1.22 pixels a degree
+      (the lens's length says 1.40 at the middle, 1.5 for the whole picture), where they say 2 to 4 degrees 0.93 and 1.30, where 4 to 9 0.49 (51). A made
+      pan of 2.7 degrees a picture, blurred, noisy and a row at a time, gives 1.49, so it is not the stage alone.
+    - Why: `follow` looks for a point where the gyro and the head say it is: in a fast turn it looks in the wrong place.
+    - To close: the same split by who turned (the head's keys, the body's gyro) over the next boots: the head lags its keys more than
+      `model.servo_lag_ms` and servo_tau_ms say, or a picture's stamp is later than its light by more than its rows and its exposure.
+
+458. **How long the estimator waits for the body is chosen.**
+    - Gap: `[loops.sight]` body_wait_ms and body_keep_ms: a picture's tracks wait up to 100 ms for the samples of their moment, which
+      come some 5 ms after it; what the body said is kept half a second for a picture still under way on sight's core.
+    - Why: too short and a picture is worked out without the turn it was taken in.
+    - To close: the estimator's `TIMING` start against `FRAME`, once it runs on Kilo.
+
+459. **Where his own face is in the picture is worked out twice.**
+    - Gap: `state/view.h` his_face() for a place, and `self_motion` in whole pixels of its own picture, which its records are made again by
+      bit for bit. They are up to a pixel apart.
+    - Why: two definitions of one edge drift apart.
+    - To close: `self_motion` on his_face(), and MOTION of a boot with pictures compared before and after.
+
+460. **The made scenes leave out what a real room does to a picture.**
+    - Gap: no light that changes, no shine, no shadow, no colour, nothing that moves by itself, and a noise nobody has measured; the servos
+      follow the keys exactly as late as the model has them, and his feet do not slip but by one share. The distance sensor hears a flat
+      face at any angle steeper than one, chosen from the tilt at which it first hears the floor.
+    - Why: a stage that is right on them can still be wrong in the owner's room.
+    - To close: the noise from two pictures in a row of him still (HALF, a session); a thing that moves in a scene when a stage has to tell one.

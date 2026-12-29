@@ -353,7 +353,7 @@ std::vector<Agreed> agreed(const char* name, const made::Seeing& seeing, const s
 }
 
 void test_the_stages_agree() {
-  // (a turn moves the picture's edges further than its middle, and MOTION is the mean of all of it: 7 % more than the middle's)
+  // (a turn moves the picture's edges further than its middle, and MOTION is the mean of all of it: 6 % more than the middle's)
   const Agreed pan = agreed("pan", made::Seeing(), {0})[0];
   CHECKF(pan.pairs > 100 && pan.used > pan.pairs * 9 / 10 && pan.off < 0.3 && pan.worst < 0.5 && pan.worst_roll < 0.5, "pan");
   const Agreed turn = agreed("turn", made::Seeing(), {0})[0];

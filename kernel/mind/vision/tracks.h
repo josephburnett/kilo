@@ -2,9 +2,9 @@
 // and where each is in the working picture. `follow` makes it; the estimator (map/) reads it and
 // nothing else of sight. docs/how-it-works.md, "Sight, the map and where he is".
 #pragma once
-#include <cstdint>
+#include <stdint.h>
 
-namespace vision {
+namespace kilo::vision {
 
 // One followed point in one picture.
 struct Track {

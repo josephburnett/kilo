@@ -43,7 +43,7 @@
 namespace kilo {
 namespace record {
 
-// The storage the platforms allocate, of the Pi's 1 GB: about half an hour with the camera's pictures (157 KB/s
+// The storage the platforms allocate, of the Pi's 1 GB: about a quarter of an hour with the camera's pictures (227 KB/s
 // of them), most of a day without (4 KB/s idle, 7 KB/s walking).
 constexpr uint32_t kStoreBytes = 256u << 20;
 
@@ -141,6 +141,9 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   // taken by boots nobody has fetched (card_pct); the limits: [loops.sight] shed_*. One turned away is counted and said (SHED), and so is
   // the end of it. What the body, the mind and he himself did is never asked: it always goes in.
   bool admit(const ModelNumbers& n, uint8_t kind, uint32_t seq, uint32_t unsaved_seq, uint32_t card_pct);
+  // In a sight session what gives way but the whole frames (gives_way 1) may wait as far as [loops.sight] session_kb, and after it
+  // until no more waits than the whole frames may.
+  void session(bool on) { session_ = on, roomy_ = roomy_ || on; }
   // One part of a picture: h, then n bytes.
   void picture(uint8_t kind, const kilo_rec_picture_t& h, const uint8_t* data, uint32_t n) {
     flight_.append(kind, clock_.now_us(), &h, sizeof h, data, n);
@@ -241,6 +244,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
     uint64_t said_us = 0;
   };
   Shed shed_[streams::kGivers];  // by streams::giver
+  bool session_ = false, roomy_ = false;  // session()
 };
 
 }  // namespace record

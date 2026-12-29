@@ -1,20 +1,21 @@
 //
-// cores.cpp: the card's core and the camera's (see cores.h).
+// cores.cpp: the card's core and the two of sight (see cores.h).
 //
 #include "cores.h"
 #include <circle/synchronize.h>
 #include <circle/timer.h>
 
 CKiloCores::CKiloCores (CMemorySystem *pMemorySystem, kilo::record::CardHand *pHand, CRecordCard *pCard,
-			kilo::vision::Worker *pVision)
+			kilo::stream::Worker *pVision, kilo::stream::Worker *pMap)
 :	CMultiCoreSupport (pMemorySystem),
 	m_pHand (pHand),
 	m_pCard (pCard),
-	m_pVision (pVision),
+	m_pWorker {pVision, pMap},
 	m_bCardRuns (FALSE),
-	m_bVisionRuns (FALSE)
+	m_bRuns {FALSE, FALSE}
 {
 	m_pHand->set_wake (Wake, this);
+	pMap->set_wake (Wake, this);	// (core 2 has the camera's interrupt)
 }
 
 void CKiloCores::Start (void)
@@ -27,7 +28,7 @@ void CKiloCores::Start (void)
 	// Initialize() returns once each core has taken its start address;
 	// they are in Run() a moment later.
 	unsigned nStart = CTimer::GetClockTicks ();
-	while (   (!m_bCardRuns || !m_bVisionRuns)
+	while (   (!m_bCardRuns || !m_bRuns[0] || !m_bRuns[1])
 	       && CTimer::GetClockTicks () - nStart < 100000)
 	{
 		DataMemBarrier ();
@@ -39,8 +40,9 @@ void CKiloCores::Run (unsigned nCore)
 	switch (nCore)
 	{
 	case 1:		RunCard ();	break;
-	case 2:		RunVision ();	break;
-	default:	break;		// halt
+	case 2:
+	case 3:		RunWorker (nCore - 2);	break;
+	default:	break;
 	}
 }
 
@@ -60,13 +62,13 @@ void CKiloCores::RunCard (void)
 	}
 }
 
-void CKiloCores::RunVision (void)
+void CKiloCores::RunWorker (unsigned nWorker)
 {
-	m_bVisionRuns = TRUE;
+	m_bRuns[nWorker] = TRUE;
 	DataSyncBarrier ();
 	for (;;)
 	{
-		if (!m_pVision->step ())
+		if (!m_pWorker[nWorker]->step ())
 		{
 			asm volatile ("wfe");
 		}
@@ -83,9 +85,10 @@ void CKiloCores::Wake (void *pParam)
 boolean CKiloCores::Quiesce (unsigned nTimeoutUs)
 {
 	m_pHand->close ();
-	m_pVision->close ();
+	m_pWorker[0]->close ();
+	m_pWorker[1]->close ();
 	unsigned nStart = CTimer::GetClockTicks ();
-	while (!m_pHand->idle () || !m_pVision->idle ())
+	while (!m_pHand->idle () || !m_pWorker[0]->idle () || !m_pWorker[1]->idle ())
 	{
 		if (CTimer::GetClockTicks () - nStart > nTimeoutUs)
 		{

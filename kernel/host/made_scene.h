@@ -58,6 +58,13 @@ struct Seeing {
   bool face = true;         // his own face is in the picture's corner ([model.camera] hidden_*)
   double fps = 15;
   uint32_t seed = 1;        // of the noise
+  // About as his own camera is: its rows' time the model's, its exposure as it was in bright rooms (EXPOSURE, b51: 8 to 16 ms),
+  // the noise a guess: nobody has measured it.
+  static Seeing his(const kilo::state::Body& body) {
+    Seeing s;
+    s.exposure_ms = 10, s.exposure_steps = 4, s.rows_ms = body.numbers.model.camera.rows_ms, s.noise = 6;
+    return s;
+  }
 };
 
 struct Hit {

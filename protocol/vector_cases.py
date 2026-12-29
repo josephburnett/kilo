@@ -349,6 +349,8 @@ def host_frame_cases():
          "in maintenance, on his way down"),
         ("maintenance_status_held", "MAINTENANCE_STATUS", 28,
          {"on": 1, "limp": 0, "mover": 0, "for_s": 9, "why": 6}, "in maintenance, stopped on his way down by C7"),
+        ("sight_session_on", "SIGHT_SESSION", 29, {"mode": 1}, "every working picture for a while"),
+        ("sight_session_status", "SIGHT_SESSION_STATUS", 29, {"on": 1, "left_s": 60, "pictures": 0, "why": 0}, "it began"),
         ("lie_down", "LIE_DOWN", 28, {"mode": 1}, "he is laid down before an update"),
         ("lying", "LYING", 28, {"lying": 1, "limp": 0, "mover": 0, "why": 0}, "he lies in REST"),
         ("lying_not", "LYING", 29, {"lying": 0, "limp": 0, "mover": 0, "why": 7}, "he has fallen: he is not laid down"),

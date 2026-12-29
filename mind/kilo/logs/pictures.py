@@ -1,7 +1,7 @@
 """Sight, read back from a recording: the camera's frames, the stages' timing, what was not kept, and the pictures.
 
     python -m kilo.logs pictures FILE.krec [--against OTHER.krec] [--json]
-    python -m kilo.logs pictures FILE.krec --export [--out DIR] [--kind raw|reduced]
+    python -m kilo.logs pictures FILE.krec --export [--out DIR] [--kind raw|half|reduced]
 
 The report: how many frames came and how many the worker missed; how many of the pictures' motions (MOTION) can be
 used and what was wrong with the others; how the sensor exposed (EXPOSURE: how long a line gathers light, so how far a
@@ -31,7 +31,7 @@ from kilo.logs import events, flight
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES
 
-KINDS = {"reduced": P.WalkRecord.REDUCED, "raw": P.WalkRecord.RAW}
+KINDS = {"reduced": P.WalkRecord.REDUCED, "half": P.WalkRecord.HALF, "raw": P.WalkRecord.RAW}
 
 
 def stages(s: flight.Stream) -> dict[str, dict[str, Any]]:

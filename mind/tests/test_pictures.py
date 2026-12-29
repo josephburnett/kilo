@@ -238,6 +238,7 @@ def test_the_rates_and_the_cards_room():
     size = lambda n: n + -(-n // part) * head
     assert STREAMS["RAW"].bytes == size(w * h * 5 // 4)
     assert STREAMS["REDUCED"].bytes == size((w // P.LOOP_SIGHT_PICTURE_BIN) * (h // P.LOOP_SIGHT_PICTURE_BIN))
+    assert STREAMS["HALF"].bytes == size((w // 2) * (h // 2))
     r = streams.rates()
     assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.LOOP_SIGHT_RAW_EVERY_S)
     assert "HEARTBEAT" not in r, "counted, not stored"

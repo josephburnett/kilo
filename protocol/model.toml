@@ -1253,10 +1253,17 @@ quiet_ms = 2000                # a started camera with no whole frame for this l
 exposure_us = 5000             # us: the sensor is asked how it exposes for at most this long, and only when the next frame is further off. A guess: six short transfers at 400 kHz come to about 800 (EXPOSURE took_us says)
 raw_every_s = 5                # s: the RAW stream's filter: one whole raw picture in this long
 blocks_every_s = 1             # s: the BLOCKS stream's filter: they can be made again from the REDUCED pictures; this many tell whether that gives the same
+body_wait_ms = 100             # ms: a picture's tracks wait this long for what the body said up to the moment it came, then the estimator goes on without (map/worker.h)
+body_keep_ms = 500             # ms: ... and what the body said is kept this long for a picture still to come: longer than one takes through sight's core
+half_every_s = 1               # s: the HALF stream's filter: one working picture in this long; in a sight session every one
+session_s = 60                 # s: a sight session ends by itself after this long: 80 MB of working pictures, and the RAM holds what the card is behind with
 shed_raw_kb = 4096             # KB of RAM waiting for the card (at most 1/4 of the ring) from which RAW pictures are not recorded ...
+shed_half_kb = 6144            # ... no HALF (at most 3/8 of it) ...
 shed_reduced_kb = 8192         # ... and REDUCED ones and BLOCKS (at most 1/2 of it), so that the body's records always have room and a power-off loses little of them
 shed_raw_pct = 75              # of the card's room taken by boots nobody has fetched: from here no RAW ...
+shed_half_pct = 82             # ... from here no HALF ...
 shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sight never pushes out the body's records
+session_kb = 98304             # KB of RAM waiting for the card up to which a sight session's pictures but RAW are kept (at most 1/2 of the ring), and until it is behind by less than shed_raw_kb again: what a power-off then loses
 
 # His sources held against each other (cross/checks.h on Kilo; learn/lag.h over a recording): over how long two are
 # compared, and how the delay between them is looked for. What each source is off by is [sources].
@@ -2090,7 +2097,7 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "camera.distortion" = ["how far past a straight lens a ray lands: k1 of r^2, k2 of r^4", "", "CHOSEN: none; to measure it: what landmarks miss by towards the picture's corners (item 72)"]
 "camera.place_mm" = ["the lens from the neck: ahead, left, up", "mm", "CHOSEN: beside his right ear, where the owner says it looks out; to measure it: a ruler from the neck to the lens; near landmarks as he pans (item 72)"]
 "camera.turned_deg" = ["how the camera is turned in the head: to the left, up, its right side up", "deg", "CHOSEN: straight; to measure it: which way the picture goes when he pans and tilts, and a level edge while he stands level (item 72)"]
-"camera.rows_ms" = ["from the light of the picture's first row to its last row's", "ms", "GIVEN: 480 rows of 31.749 us, the line's time the sensor says (EXPOSURE line_ns, b44 to b54)"]
+"camera.rows_ms" = ["from the light of the picture's first row to its last row's", "ms", "GIVEN: 480 rows of 31.748 us, the line's time the sensor says (EXPOSURE line_ns, b51 to b54)"]
 "camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "MEASURED: on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
 "camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "MEASURED: as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
 "camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "CHOSEN: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]

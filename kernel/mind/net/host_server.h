@@ -141,6 +141,8 @@ class HostPostureHook {
   virtual void holds(bool /*control*/, bool /*flash*/, bool /*update*/) {}
   // MAINTENANCE: 0 off, 1 on, 2 only ask; how it stands then in *st. Why not, or null.
   virtual const char* maintenance(uint8_t /*mode*/, kilo_host_maintenance_status_t* /*st*/) { return "no maintenance"; }
+  // SIGHT_SESSION: 0 off, 1 on, 2 only ask; how it stands then.
+  virtual kilo_host_sight_session_status_t sight_session(uint8_t /*mode*/) { return {}; }
   // LIE_DOWN: laid down as A7 does (down), or only asked; how he lies then.
   virtual kilo_host_lying_t lie_down(bool /*down*/) { return {KILO_LIES_NOT_HEARD, 0, KILO_ACTIVITY_IDLE, KILO_KEY_REASON_NONE}; }
 

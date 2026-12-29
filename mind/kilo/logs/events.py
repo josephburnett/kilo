@@ -328,7 +328,7 @@ class ShedEvent:
 @dataclass
 class PictureEvent:
     """One picture, from its parts."""
-    kind: str                # REDUCED, RAW
+    kind: str                # REDUCED, HALF, RAW
     seq: int                 # the frame's
     width: int
     height: int
@@ -392,7 +392,7 @@ def sheds(s: flight.Stream) -> list[ShedEvent]:
 
 
 def pictures(s: flight.Stream, kind: int) -> list[PictureEvent]:
-    """The pictures of a kind (REDUCED, RAW), by their frame."""
+    """The pictures of a kind (REDUCED, HALF, RAW), by their frame."""
     out: dict[int, PictureEvent] = {}
     for p in s.parts:
         if p.kind == kind:

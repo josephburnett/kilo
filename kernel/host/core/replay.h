@@ -28,6 +28,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 #include "cross/checks.h"
 #include "cross/settle.h"
 #include "engine/walk_records.h"
@@ -37,6 +38,7 @@
 #include "power/draw.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
+#include "stream/worker.h"
 #include "turns.h"
 #include "watch/records.h"
 
@@ -47,6 +49,9 @@ class Replay {
   explicit Replay(const ModelNumbers& n = ModelNumbers(), const power::MoveTable& moves = power::spec_moves())
       : body_(moves, n), sensed_(body_, body_.numbers), battery_(body_.numbers, body_.battery), hold_(body_) {}
 
+  // A worker of sight (stream/worker.h) is told what the recording heard of the body and said to it, as the mind tells its own; the
+  // caller hands it its pictures and runs its step().
+  void tells(stream::Worker* w) { workers_.push_back(w); }
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     moved_ = false;
@@ -214,13 +219,18 @@ class Replay {
       if (settle_.due) checked_.settle = &settle_;
       timed_ = {r.at_us, r.settled};
       checked_.clock = &clock_;
-      samples_.add(cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us));
+      const cross::Sample s = cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us);
+      samples_.add(s);
+      for (stream::Worker* w : workers_) w->heard(s, &r);
       streams::TiltCheck::run(body_, r, samples_, clock_, &tilt_);
       if (tilt_.any()) checked_.tilt = &tilt_;
     } else if (type == KILO_MSG_IMU_RAW && clock_.heard_us != 0) {
       cross::Sample s[KILO_IMU_SAMPLES_MAX];
       const int k = cross::samples_of(body_.numbers, data, n, clock_, s);
-      for (int i = 0; i < k; i++) samples_.add(s[i]);
+      for (int i = 0; i < k; i++) {
+        samples_.add(s[i]);
+        for (stream::Worker* w : workers_) w->heard(s[i]);
+      }
     } else if (type == KILO_MSG_JOINTS && n == sizeof(kilo_joints_t)) {
       cross::Joints j;
       memcpy(&j.m, data, sizeof j.m);
@@ -420,6 +430,7 @@ class Replay {
       const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
       if (!own_moves_) moves_by(data[0], t_us, data + 2, n - 2);
       sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_ : reading_);
+      for (stream::Worker* w : workers_) w->said(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_ : reading_);
       return ran;
     }
     if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
@@ -489,6 +500,7 @@ class Replay {
   }
 
   state::Body body_;
+  std::vector<stream::Worker*> workers_;
   state::Owner owner_;
   kilo_now_want_t want_ = {};
   Turns old_;

@@ -210,7 +210,7 @@ void Recording::read_body(uint32_t start, uint32_t n, int64_t t0) {
     } else if (r.kind == KILO_WALK_RECORD_LOG ? r.len < 1 : !is_text(r.kind) && layout_of(r.kind) == nullptr) {
       bad_records_++;
       continue;
-    } else if (r.kind == KILO_WALK_RECORD_REDUCED || r.kind == KILO_WALK_RECORD_RAW) {
+    } else if (kept_as_digest(r.kind)) {
       if (r.len < sizeof(kilo_rec_picture_t) || (as<kilo_rec_picture_t>(it).flags & KILO_PICTURE_FLAGS_BLOCK)) {
         bad_records_++;  // (BLOCK: a stretch nothing could be read in)
         continue;

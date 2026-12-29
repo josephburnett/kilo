@@ -440,6 +440,13 @@ class HostLink:
             raise HostError(f"MAINTENANCE: unexpected reply {type(r).__name__}")
         return r
 
+    def sight_session(self, mode: int = 2) -> Any:
+        """SIGHT_SESSION: 0 end it, 1 begin it, 2 only ask. P.HostSightSessionStatus."""
+        r = self.command(P.HostSightSession(mode=int(mode)))
+        if not isinstance(r, P.HostSightSessionStatus):
+            raise HostError(f"SIGHT_SESSION: unexpected reply {type(r).__name__}")
+        return r
+
     def guard(self, mode: int = 2) -> Any:
         """GUARD: 0 off, 1 on, 2 only ask. P.HostGuardStatus (HostRefused UNKNOWN_TYPE from a mind without it)."""
         r = self.command(P.HostGuard(mode=int(mode)))

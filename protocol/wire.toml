@@ -703,7 +703,7 @@ fields = [
 # blocks, the run index and the log go to the card from the card's own core,
 # moving or not, host.record_write_chunk at most a card call; REC_SAVE saves
 # at once. A write slower than host.record_slow_write_ms is a warning.
-# The camera's pictures are in the same stream (REDUCED, RAW: walk_record_long_header, a picture in parts of
+# The camera's pictures are in the same stream (REDUCED, HALF, RAW: walk_record_long_header, a picture in parts of
 # host.record_picture_part), and what the stages of sight made of them block by block (BLOCKS). They alone give
 # way when there is no room ([loops.sight] shed_*), counted in SHED;
 # the repository's copy has their digests (picture_digest) in place of their bytes.
@@ -756,7 +756,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 33               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; bump on any change
+walk_format = 34               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; 34: the working picture (HALF), a sight session (SIGHT_SESSION, and its REQUEST), what the estimator's core did not get (SHED MAP); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -982,6 +982,8 @@ CARD = 82                      # rec_card: something that should be on the SD ca
 WAY_TIPS = 83                  # rec_way_tips: ways from one posture to another the model says tip him, set aside
 TOO_FAST = 84                  # rec_too_fast: a move of a play turns him faster than the board's balance follows
 BOARD_ASK = 85                 # rec_board_ask: what the mind asks of the board after each of its starts (its streams, its calibration, its params) and did not get
+HALF = 86                      # rec_picture, then a part of the working picture of a frame: grey, half the frame's width
+SIGHT_SESSION = 87             # rec_sight_session: a stretch in which every working picture is recorded began, or is over
 BOARD_CLOCK = 100              # rec_board_clock: the board's clock by the mind's, and how late its readings were read
 TILT_EXPECTED = 101            # rec_tilt_expected: the attitude the gyro says, from the board's own a moment before
 TILT_RESIDUAL = 102            # rec_tilt_residual: the board's attitude less that, and the accelerometer's less the board's
@@ -1220,6 +1222,7 @@ RAM = 1                        # too much waits for the card ([loops.sight] shed
 CARD = 2                       # the card is nearly full of recordings nobody has fetched ([loops.sight] shed_*_pct)
 NOTES = 3                      # the worker's small records came faster than the loop took them
 SIGHT = 4                      # recorded, but sight's core had no room for it: what the pictures are held to lacks it (kind RX: motion samples, TX: frames that move the joints)
+MAP = 5                        # ... the estimator's core had none: where he is is worked out without it (kinds as SIGHT's; FRAME: a picture's tracks)
 
 [flags.picture_flags]          # rec_picture.flags
 DIGEST = 0                     # the bytes are not here: a picture_digest in their place (the repository's filter)
@@ -1357,6 +1360,13 @@ POSTURE = 2                    # a SET_POSTURE goal (posture: which)
 MAKE = 3                       # a move asked of the maker (id: the ticket); its play is a PLAY
 RELEASE = 4                    # what had the body has it no more (asker: whose it was; id: the PLAY's, or the grant's its request was given; reason: why)
 MEASURE = 5                    # the self-measurement
+SIGHT = 6                      # a sight session: every working picture is recorded for a while; nothing moves him
+
+[enums.sight_session_event]    # rec_sight_session.event
+BEGAN = 0
+ASKED = 1                      # over: the laptop ended it
+TIME = 2                       # ... it had its time ([loops.sight] session_s)
+MAINTENANCE = 3                # ... he is put into maintenance
 
 [enums.turn_event]             # rec_turn.event: what the arbiter is told (kernel/mind/state/owner.h)
 ASKED = 0                      # may this move him now? It rules (the REQUEST that follows says how it came out)
@@ -1803,7 +1813,7 @@ fields = [
   { name = "state", type = "u8", count = 48, enum = "block_state" },
 ]
 
-[structs.rec_picture]          # 20 B: REDUCED, RAW: then len - 20 bytes of the picture from `offset` on
+[structs.rec_picture]          # 20 B: REDUCED, HALF, RAW: then len - 20 bytes of the picture from `offset` on
 fields = [
   { name = "seq", type = "u32", note = "the frame it is of (FRAME)" },
   { name = "offset", type = "u32", unit = "B" },
@@ -1813,6 +1823,15 @@ fields = [
   { name = "format", type = "u8", enum = "camera_format" },
   { name = "flags", type = "u8", flags = "picture_flags" },
   { name = "was_len", type = "u16", unit = "B", note = "DIGEST: the record's payload before (more than it held when the recording ends within it); 0 from the mind" },
+]
+
+[structs.rec_sight_session]    # 7 B: SIGHT_SESSION
+record = "SIGHT_SESSION"
+texts = []
+fields = [
+  { name = "event", type = "u8", enum = "sight_session_event" },
+  { name = "for_s", type = "u16", unit = "s", note = "BEGAN: how long it will last; else how long it did" },
+  { name = "pictures", type = "u32", note = "over: the working pictures recorded in it" },
 ]
 
 [structs.picture_digest]       # 36 B: in place of a picture record's bytes in the repository (picture_flags DIGEST)
@@ -3432,6 +3451,17 @@ fields = [
 ]
 
 [[host_messages]]
+name = "SIGHT_SESSION"
+id = 0x61
+dir = "client_to_mind"
+kind = "command"
+query = true
+doc = "A sight session: every working picture (HALF) is recorded, not one a second, until it is ended, it has had its time ([loops.sight] session_s) or he is put into maintenance. Mode 0 ends it, 1 begins it (or gives it its whole time again), 2 only asks. It never moves him. Answered by SIGHT_SESSION_STATUS; a refusal is in it. Any client (kilo sight session on|off|status --host)."
+fields = [
+  { name = "mode", type = "u8", range = [0, 2] },
+]
+
+[[host_messages]]
 name = "LIE_DOWN"
 id = 0x60
 dir = "client_to_mind"
@@ -3679,6 +3709,20 @@ fields = [
   { name = "mover", type = "u8", enum = "activity", note = "what still moves him (IDLE: nothing)" },
   { name = "for_s", type = "u32", unit = "s", note = "how long it has been on; 0 while off" },
   { name = "why", type = "u8", enum = "key_reason", note = "on, not limp, and nothing is laying him down: why (FROZEN: C7 stopped him; what refused the lie-down; OTHER: not known). NONE: he is limp or on his way" },
+]
+
+[[host_messages]]
+name = "SIGHT_SESSION_STATUS"
+id = 0x95
+dir = "mind_to_client"
+kind = "event"
+reply_to = "SIGHT_SESSION"
+doc = "Whether every working picture is being recorded."
+fields = [
+  { name = "on", type = "u8" },
+  { name = "left_s", type = "u16", unit = "s", note = "until it ends by itself; 0 while off" },
+  { name = "pictures", type = "u32", note = "recorded in it, or in the last one" },
+  { name = "why", type = "u8", enum = "key_reason", note = "mode 1 was refused: why (MAINTENANCE; OTHER: no camera looks). NONE: it was not" },
 ]
 
 [[host_messages]]
