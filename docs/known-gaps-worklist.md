@@ -2071,12 +2071,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: at the bound he rocks more than he need, or the sway asks for what is not so.
     - To close: `at_bound` beside the tips of the first recorded trots (`python -m kilo.logs walk`); the bound from them.
 
-546. **A number of the link that only the mind uses makes another board.**
-    - Gap: `board_spec` is of the whole of `[link]`, `[[messages]]` and `[[params]]`, some of which only the mind reads (its retries, the
-      goals' rate). One that changes has the mind refuse a board that would do.
-    - Why: it costs a flash that was not needed, never a wrong pose.
-    - To close: those numbers in a table of the mind's own (`[loops.link]` has the others).
-
 547. **What still keeps a move from being made on the model's word.**
     - Gap: the planner of a change of posture finds no way where every one of them comes nearer the edge than `[loops.change] margin_mm` or
       tips him (`NO_WAY`; the stretch goes by it too), and the get-up is not made where his head would meet a front leg.

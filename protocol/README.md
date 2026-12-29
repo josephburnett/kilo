@@ -81,7 +81,8 @@ attitude.
 
 The mind refuses to drive a body that is not built from its own spec: whose protocol (`proto_major` or
 `proto_minor`) differs, or whose `HELLO.board_spec` does. That is a digest `gen.py` makes of all the
-board's program takes from the spec (`board_part`): the messages, and the tables and limits of the model.
+board's program takes from the spec (`board_part`), and of nothing else: the messages with their kinds, the
+link's numbers it goes by, and the tables and limits of the model.
 So a change to a posture, a joint's limit or a servo's zero needs the board flashed, whether or not
 anybody moved the protocol's number for it.
 
