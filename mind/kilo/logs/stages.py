@@ -53,7 +53,7 @@ MAP = (R.WHERE, R.SEEN_RESIDUAL, R.STEP_RESIDUAL, R.HEADING_RESIDUAL, R.RANGE_MA
 
 def of_the_estimator(kind: int, p: bytes) -> bool:
     """Whether a record is one the estimator's worker makes (that the card took the map is the loop's to say)."""
-    return kind in MAP and not (kind == R.MAP_FILE and P.RecMapFile.unpack(p).event in (P.MapFileEvent.SAVED, P.MapFileEvent.SAVE_FAILED))
+    return kind in MAP and not (kind == R.MAP_FILE and P.RecMapFile.unpack(p).event in (P.MapFileEvent.SAVED, P.MapFileEvent.SAVE_FAILED, P.MapFileEvent.LOAD_FAILED))
 
 
 def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int, int, bytes]]:

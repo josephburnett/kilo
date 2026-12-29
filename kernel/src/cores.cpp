@@ -8,6 +8,8 @@
 
 CKiloCores *CKiloCores::s_pThis = 0;
 
+static_assert (KERNEL_STACK_SIZE == kilo::kCoreStackBytes, "mind/platform.h kCoreStackBytes is each core's stack");
+
 CKiloCores::CKiloCores (CMemorySystem *pMemorySystem, kilo::record::CardHand *pHand, CRecordCard *pCard,
 			kilo::stream::Worker *pVision, kilo::stream::Worker *pMap)
 :	CMultiCoreSupport (pMemorySystem),

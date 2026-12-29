@@ -655,7 +655,7 @@ bool Estimate::place(const Landmark& l, float out[3]) const {
 void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Estimate* e) {
   const ModelNumbers& n = body.numbers;
   const auto& k = n.loops.map;
-  e->told = Estimate::Told();
+  renew(&e->told);
   e->key_new = false;
   if (!e->began) {
     e->began = true;

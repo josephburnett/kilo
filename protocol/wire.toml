@@ -1086,6 +1086,7 @@ BEHIND = 2                     # nothing saved for long with records waiting (wh
 SAVING_AGAIN = 3               # ... and that is over: all of it is on the card
 BLOCKS_LOST = 4                # the RAM was needed again before these blocks could be saved
 RESULT_LOST = 5                # body-result.txt could not be written: the card does not say how the flash went
+MAP_NEXT = 6                   # its recordings are listed; the map's file (what) is read once this is on the card. A recording with no MAP_FILE after it is of a start that ended there
 
 [enums.card_why]               # rec_card.why: BEHIND: what keeps the records from the card
 NONE = 0
@@ -1434,6 +1435,7 @@ SAVED = 4                      # the map is on the card as it is now
 SAVE_FAILED = 5                # the card did not take it: the file there is the one before
 CLEARED = 6                    # asked to forget it: no map, and none on the card
 NO_CARD = 7                    # there is no card, or none that can be read: he begins with no map, and one found on a card that comes later is set aside
+LOAD_FAILED = 8                # the estimator's core stopped with the card's file in its hands (CORE_FAULT says where): set aside, no map in this boot
 
 [enums.turn_event]             # rec_turn.event: what the arbiter is told (kernel/mind/state/owner.h)
 ASKED = 0                      # may this move him now? It rules (the REQUEST that follows says how it came out)
@@ -4226,7 +4228,7 @@ fields = [
   { name = "keys", type = "u16", note = "keyframes in the map now" },
   { name = "landmarks", type = "u16", note = "landmarks with a place" },
   { name = "flags", type = "u8", flags = "map_status", note = "" },
-  { name = "began", type = "u8", enum = "map_file_event", note = "how the boot began: NONE, LOADED, OTHER_VERSION or DAMAGED" },
+  { name = "began", type = "u8", enum = "map_file_event", note = "how the boot began: NONE, LOADED, OTHER_VERSION, DAMAGED, NO_CARD or LOAD_FAILED" },
   { name = "saved_bytes", type = "u32", note = "the file last put on the card in this boot; 0: none yet" },
   { name = "saves", type = "u16", note = "times it was saved in this boot" },
   { name = "failed", type = "u16", note = "... and times the card did not take it" },

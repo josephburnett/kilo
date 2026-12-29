@@ -1213,7 +1213,13 @@ same on Kilo and over a recording. Its state is where he is and the map.
 (`kernel/mind/map/store.h`), apart from the recordings: the keyframes, the
 landmarks with their looks, the scale, his steps' share and the grid. It is written
 when a keyframe was taken, no more often than `[loops.map]` `save_every_s`,
-and when he goes limp or into maintenance; it is read at the start. A start
+and when he goes limp or into maintenance; it is read at the start, after
+the first save, so that the boot's recording and log are on the card and
+say the map is next (`CARD` MAP_NEXT): a start that ends in the map leaves
+that, and the run card counts it. Nothing about the file keeps him from
+starting: it is waited for no longer than a card is (he then begins
+without, as with no card), and one over which the estimator's core stops
+is set aside (`MAP_FILE` LOAD_FAILED) while everything else goes on. A start
 is not where he was when it was saved, nor at the map's origin: he begins
 not knowing where he is in it (`WHERE` says lost), makes a piece of map of
 his own from where he stands, and is in the old map from the picture whose
@@ -1223,7 +1229,11 @@ version, or a damaged one, is set aside on the card and not loaded. The
 card has a whole one at every moment of a save (the new one is written beside
 the old, which is removed before the new one takes its name; a start that
 finds only the new one takes that). With no card to read he begins with none.
-`MAP_FILE` says each of these. The map is of the rooms he lives in, so it is
+`MAP_FILE` says each of these. The map is larger than a core's stack on
+the Pi (`kCoreStackBytes`), which nothing guards: it is never built on a
+stack (`renew()`), the Pi's build stops at a function whose frame is more
+than a quarter of one, and the tests measure how deep the estimator goes.
+The map is of the rooms he lives in, so it is
 never data of the repository: a fetch backs it up beside the pictures'
 store, a card written from the repository keeps it, and `kilo map --host`
 shows what it holds, the grid's size too, and can have him forget it.

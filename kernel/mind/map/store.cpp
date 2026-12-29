@@ -125,8 +125,8 @@ uint32_t pack(const Estimate& e, const Gridded& grid, uint8_t* out) {
 }
 
 bool unpack(const uint8_t* file, uint32_t n, Estimate* e, Gridded* grid) {
-  *e = Estimate();
-  if (grid != nullptr) *grid = Gridded();
+  renew(e);
+  if (grid != nullptr) renew(grid);
   const Stored s = stored(file, n);
   if (s.event != KILO_MAP_FILE_EVENT_LOADED) return false;
   In h{file + 8 + 2 * 3};
@@ -174,8 +174,8 @@ bool unpack(const uint8_t* file, uint32_t n, Estimate* e, Gridded* grid) {
   }
   if (ok && s.grid && grid != nullptr) ok = grid_unpack(in.at, grid);
   if (!ok) {
-    *e = Estimate();
-    if (grid != nullptr) *grid = Gridded();
+    renew(e);
+    if (grid != nullptr) renew(grid);
     return false;
   }
   // The keyframes are numbered anew, 1 on, in the order they were taken: the numbers never come round within a map.

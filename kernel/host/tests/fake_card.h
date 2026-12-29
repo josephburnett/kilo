@@ -7,6 +7,7 @@
 // below) does not: the simulated core takes that time instead.
 #ifndef KILO_HOST_TESTS_FAKE_CARD_H
 #define KILO_HOST_TESTS_FAKE_CARD_H
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -38,6 +39,7 @@ class FakeCard final : public RecordCard {
   uint64_t cost_us = 0;         // every call's time, summed
   std::map<std::string, std::vector<uint8_t>> files;   // what is on the card
   std::map<std::string, size_t> synced;                // the open file's bytes that survive a cut
+  std::function<void(const char*)> on_open;            // before each open(): what the card holds at that moment is the test's to look at
 
   uint64_t size = 512ull << 20;  // the partition
   uint64_t capacity() override { return size; }
@@ -71,6 +73,7 @@ class FakeCard final : public RecordCard {
     return Result::Ok;
   }
   Result open(const char* p) override {
+    if (on_open) on_open(p);
     tick(500);
     if (!open_.empty()) return Result::Failed;
     if (files.count(p) == 0) return Result::Missing;
