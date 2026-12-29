@@ -162,7 +162,7 @@ def test_refusals_before_the_card_is_touched(tmp_path, no_key, capsys):
     before = sorted(p.name for p in card.iterdir())
     assert kcard(str(card), "--force-dir", "KILO REAR=1", "--no-body") == 1
     assert "not a NAME=VALUE build option" in capsys.readouterr().err
-    assert kcard(str(card), "--force-dir", "KILO_BEHAVIOUR=1", "--no-build") == 1
+    assert kcard(str(card), "--force-dir", "KILO_SOUND=0", "--no-build") == 1
     assert "need a kernel build" in capsys.readouterr().err
     assert kcard(str(card), "--force-dir", "--no-kernel", "--no-body") == 1
     body, _ = body_files(tmp_path)
@@ -209,11 +209,11 @@ def test_builds_with_options(tmp_path, no_key, monkeypatch, capsys):
             raise AssertionError(cmd)
         return subprocess.CompletedProcess(cmd, 0)
 
-    args = cli.parse_args(["card", str(card), "KILO_BEHAVIOUR=1", "KILO_LIGHT_SLEEP=0", "--force-dir",
+    args = cli.parse_args(["card", str(card), "KILO_SOUND=0", "KILO_LIGHT_SLEEP=0", "--force-dir",
                            "--sketch", str(sketch), "--build-dir", str(build_dir)])
     assert cli_card.cmd_card(args, run=run) == 0
     make = calls[0]
-    assert make[:3] == ["make", "-C", str(cli_card.KERNEL_DIR)] and make[-2:] == ["KILO_BEHAVIOUR=1", "KILO_LIGHT_SLEEP=0"]
+    assert make[:3] == ["make", "-C", str(cli_card.KERNEL_DIR)] and make[-2:] == ["KILO_SOUND=0", "KILO_LIGHT_SLEEP=0"]
     assert calls[1][0] == "arduino-cli" and any("-DKILO_BUILD=0x" in c for c in calls[1])
     assert (card / "kernel7.img").read_bytes() == kernel_out.read_bytes()
     assert (card / "body.bin").read_bytes() == data
@@ -481,4 +481,4 @@ def test_fetch_and_status_refuse_a_foreign_folder(tmp_path, capsys):
     (d / "holiday.jpg").write_bytes(b"x")
     assert kcard(str(d), "--force-dir", "--status") == 1
     assert "not a Kilo boot card" in capsys.readouterr().err
-    assert kcard(str(d), "--force-dir", "--status", "KILO_BEHAVIOUR=1", "--force") == 1
+    assert kcard(str(d), "--force-dir", "--status", "KILO_SOUND=0", "--force") == 1

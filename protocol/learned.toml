@@ -1,7 +1,7 @@
 # The one model of Kilo, the part learned from his recordings. Tools write it, in place, keeping these comments;
 # it is the kept output of the stages of [learning] (streams.toml), each number set by one of them:
 #   python -m kilo.logs refresh          [battery], [limits] and [evidence] below and, with --write, [model.travel] *_yaw_dps,
-#                                        *_ground_frac, *_steer_frac, *_turn_frac and trot_rock_extra_ms (every fetch ends with it)
+#                                        *_ground_frac, *_steer_frac and *_turn_frac (every fetch ends with it)
 #   kilo model fit --apply   what a self-measurement found: [model] servo_*, [model.correction],
 #                                        the tail's and the head's sign
 # and each writes [model.about]'s source of the number with it. The numbers of a stage that no command writes ([learning]
@@ -67,8 +67,6 @@ since_boot = 36
 floor_mv = 5000
 
 [battery.pack.moves]
-be_sitting = { limit_mv = 5118, plays = 11, design = 1, first_boot = 37, last_boot = 52, last_ms = 112303 }
-be_standing = { limit_mv = 5124, plays = 12, design = 1, first_boot = 36, last_boot = 52, last_ms = 25439 }
 butt_up = { limit_mv = 5831, plays = 1, design = 1, first_boot = 37, last_boot = 37, last_ms = 43244 }
 come_here = { limit_mv = 5211, plays = 4, design = 1, first_boot = 44, last_boot = 51, last_ms = 539562 }
 crawl = { limit_mv = 5279, plays = 3, design = 1, first_boot = 44, last_boot = 51, last_ms = 441843 }
@@ -246,24 +244,6 @@ tripod_lean_deg = 3.7
 # 64 mm/s), nor the trot's own turn with speed or the pack; one boot's trot
 # turned left in place twice as fast as another's on the same plan. The
 # crawl has never turned in place.
-#
-# trot_rock_extra_ms: on a diagonal pair the trot falls sideways about the line
-# between its two feet, an inverted pendulum (kernel/mind/engine/gait.h
-# Pendulum) whose mass is the model's centre of mass at the trot's height. Each
-# diagonal rocks him as if it lasted this much longer than the plan's two-foot
-# ticks: the rotation runs on through the touchdown. The trot lands each pair
-# where this pendulum ends the diagonal upright. FITTED to the tip each
-# diagonal ends with in every recorded trot with an 8-tick swing lifting the
-# feet 8 mm (mind/tests/fixtures/trot_rock.json, mind/tests/test_model_score.py;
-# `kilo log learn` reads it from new recordings): eleven groups of three
-# kernels' trots, 0.86 deg rms; 78 fits best (0.84), and resampling the boots
-# puts the best between 67 and 90, because the boots disagree with each other
-# at one speed by up to 4 deg. It is not the servos' dead time and response
-# (50 + 70 ms): with 120 the pendulum misses by 1.5 deg rms. The fit trades it
-# against where the centre of mass is: 1 mm further forward fits about 35 ms
-# less. No value fits the longer swings (9 to 11 ticks): they end tipped
-# 2.3 to 2.9 deg away from the front foot in the air, where the pendulum says
-# up to 1.9 toward it (docs/known-gaps-worklist.md, "The trot's rock").
 [model.travel]
 walk_ground_frac = 0.76
 trot_ground_frac = 1.0
@@ -280,7 +260,6 @@ crawl_yaw_dps = 1.1
 walk_turn_yaw_dps = 3.8
 trot_turn_yaw_dps = 3.8
 crawl_turn_yaw_dps = 0.0
-trot_rock_extra_ms = 86.0
 
 # How he sways on his legs as he walks (kernel/mind/engine/sway.h): each leg on the floor a spring and a damper, one way
 # only, under his whole weight. FITTED, the two together, to what the tilt sensor read in the step clock's walks of every
@@ -325,7 +304,6 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "MEASUR
 "travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "LEARNED: six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)"]
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "LEARNED: 11 turns in place in 7 boots: -0.7 to +9.2 by boot, sd 4.0; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "CHOSEN: not measured; to measure it: recorded crawls that turn (kilo.logs.walks) (item 15)"]
-"travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "MEASURED: fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
 "sway.leg_stiffness_g_s2" = ["a leg on the floor as a spring, as he sways walking", "g/s^2", "MEASURED: fitted to the walks of every other boot from 19 to 44, judged on the rest"]
 "sway.leg_damping_g_s" = ["...and its damping", "g/s", "MEASURED: fitted with it"]
 
@@ -353,22 +331,26 @@ load_held = [
   { move = "hi", group = "HIND_SHOULDER", plays = 1, first_boot = 51, last_boot = 51, past_s = [1.54, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "hi", group = "HIND_SHOULDER", plays = 1, first_boot = 44, last_boot = 44, past_s = [2.69, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 37, last_boot = 51, past_s = [5.18, 1.67, 1.00, 0.81, 0.74, 0.63, 0.53, 0.39, 0.18, 0.00, 0.00] },
-  { move = "be_standing", group = "FRONT_KNEE", plays = 8, first_boot = 36, last_boot = 52, past_s = [0.12, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_standing", group = "FRONT_KNEE", plays = 8, first_boot = 36, last_boot = 52, past_s = [0.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "be_resting", group = "FRONT_KNEE", plays = 7, first_boot = 37, last_boot = 52, past_s = [0.19, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
-  { move = "handshake", group = "FRONT_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [0.33, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
-  { move = "scratch", group = "FRONT_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [0.33, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "handshake", group = "FRONT_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [0.35, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "scratch", group = "FRONT_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [0.35, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "sniff", group = "FRONT_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [0.49, 0.03, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "rear_up", group = "HIND_KNEE", plays = 3, first_boot = 37, last_boot = 51, past_s = [0.04, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
-  { move = "be_standing", group = "HIND_KNEE", plays = 8, first_boot = 36, last_boot = 52, past_s = [0.31, 0.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_standing", group = "HIND_KNEE", plays = 8, first_boot = 36, last_boot = 52, past_s = [0.12, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "be_resting", group = "HIND_KNEE", plays = 7, first_boot = 37, last_boot = 52, past_s = [0.40, 0.26, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
-  { move = "handshake", group = "HIND_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [0.71, 0.39, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "handshake", group = "HIND_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [0.52, 0.24, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "scratch", group = "HIND_KNEE", plays = 2, first_boot = 44, last_boot = 51, past_s = [1.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
-  { move = "scratch", group = "HIND_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [1.82, 0.39, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "scratch", group = "HIND_KNEE", plays = 1, first_boot = 51, last_boot = 51, past_s = [1.65, 0.24, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
   { move = "scratch", group = "HIND_KNEE", plays = 1, first_boot = 52, last_boot = 52, past_s = [1.84, 0.11, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
 ]
 load_gave = [
 ]
 plays = [
+  { move = "be_resting", body = 1, design = 1, from = "SIT", held = 6, off = 0, fell = 0, gave = 0, off_deg = 2.8, first_boot = 19, last_boot = 32 },
+  { move = "be_resting", body = 1, design = 1, from = "STAND", held = 15, off = 0, fell = 0, gave = 0, off_deg = 6.8, first_boot = 19, last_boot = 35 },
+  { move = "be_resting", body = 2, design = 1, from = "SIT", held = 5, off = 0, fell = 0, gave = 0, off_deg = 4.2, first_boot = 37, last_boot = 52 },
+  { move = "be_resting", body = 2, design = 1, from = "STAND", held = 2, off = 0, fell = 0, gave = 0, off_deg = 1.9, first_boot = 38, last_boot = 44 },
   { move = "be_sitting", body = 1, design = 1, from = "REST", held = 2, off = 0, fell = 0, gave = 0, off_deg = 2.0, first_boot = 26, last_boot = 35 },
   { move = "be_sitting", body = 1, design = 1, from = "STAND", held = 17, off = 0, fell = 0, gave = 0, off_deg = 2.9, first_boot = 19, last_boot = 35 },
   { move = "be_sitting", body = 2, design = 1, from = "STAND", held = 11, off = 0, fell = 0, gave = 0, off_deg = 3.9, first_boot = 37, last_boot = 52 },
@@ -430,9 +412,9 @@ plays = [
 "battery.curve_mv" = { by = "charge_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 52], n = 2506, what = "rested readings, over 717 of the curve's 1800 mV at most", unit = "mV", left_out = 127.0, left_out_sd = 45.6, nothing = 140.0 }
 "battery.draw" = { by = "draw_learn", bodies = [2], boots = [36, 37, 38, 42, 44, 51, 52], n = 1482, what = "seconds of him doing something", unit = "mV", left_out = 21.0, left_out_sd = 4.54, nothing = 23.2 }
 "battery.move_floor_mv" = { by = "bounds_learn", bodies = [], boots = [], n = 0, what = "failures that raise the floor (none: it is the cells' own)", unit = "mV" }
-"battery.pack" = { by = "need_learn", bodies = [2], boots = [36, 37, 38, 44, 51, 52], n = 64, what = "plays that had their move's hardest part", unit = "mV too little", left_out = 26.9, left_out_sd = 9.64, nothing = 122.0 }
+"battery.pack" = { by = "need_learn", bodies = [2], boots = [37, 44, 51, 52], n = 41, what = "plays that had their move's hardest part", unit = "mV too little", left_out = 3.4, left_out_sd = 2.41, nothing = 131.0 }
 "limits.load_held" = { by = "limits_learn", bodies = [2], boots = [36, 37, 38, 44, 51, 52], n = 35, what = "plays whose servos held or gave way", unit = "of them judged wrongly", left_out = 0.0, wrong_allowed = 0, wrong_refused = 0 }
-"limits.plays" = { by = "limits_learn", bodies = [1, 2], boots = [2, 8, 9, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 37, 38, 44, 51, 52], n = 188, what = "plays that held or failed", unit = "of them judged wrongly", left_out = 0.069, wrong_allowed = 5, wrong_refused = 8 }
+"limits.plays" = { by = "limits_learn", bodies = [1, 2], boots = [2, 8, 9, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 37, 38, 44, 51, 52], n = 216, what = "plays that held or failed", unit = "of them judged wrongly", left_out = 0.06, wrong_allowed = 5, wrong_refused = 8 }
 "loops.battery.follow_s" = { by = "gains_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54], n = 640817, what = "readings of the pack", unit = "mV", left_out = 7.25, left_out_sd = 2.33, best = 15.0, leaves = 11.0, leaves_best = 7.25, says = "END" }
 "loops.card.pack_off_mv" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54], n = 640817, what = "readings of the pack", unit = "mV", past = 284, usual = 45.48 }
 "loops.cross.disagree_gravity_deg" = { by = "bounds_told", bodies = [2], boots = [50, 51, 52, 53, 54], n = 3586, what = "readings of an axis while he was still", unit = "deg", past = 0, usual = 0.7 }
@@ -454,7 +436,7 @@ plays = [
 "loops.percepts.tap_min_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54], n = 23520, what = "seconds his own doing did not move him", unit = "deg", past = 136, usual = 5.1 }
 "loops.percepts.tilt_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54], n = 23520, what = "seconds his own doing did not move him", unit = "deg", past = 127, usual = 14.83 }
 "loops.percepts.trick_move_s" = { by = "gains_told", bodies = [1, 2], boots = [2, 6, 8, 9, 11, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 37, 38, 44, 51, 52], n = 4265, what = "seconds his own doing did not move him (the root of the share past a tap's bound)", unit = "", left_out = 0.304, left_out_sd = 0.0374, best = 0.5, leaves = 0.304, leaves_best = 0.304, says = "END" }
-"loops.posture.model_error_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 42, 44, 51, 52], n = 35392, what = "readings of an axis in a posture held", unit = "deg", past = 33, usual = 5.83 }
+"loops.posture.model_error_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 42, 44, 51, 52], n = 35394, what = "readings of an axis in a posture held", unit = "deg", past = 41, usual = 7.12 }
 "loops.remote.trick_stop_ms" = { by = "waits_told", bodies = [2], boots = [44, 51, 52], n = 28, what = "moves stopped", unit = "ms", past = 0, usual = 2974.9 }
 "loops.walk.catch_deg" = { by = "bounds_told", bodies = [2], boots = [37, 44, 51, 52], n = 8974, what = "readings of an axis in a walk", unit = "deg", past = 0, usual = 5.09 }
 "loops.walk.error_offset_s" = { by = "gains_told", bodies = [1, 2], boots = [2, 3, 6, 8, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 31, 32, 34, 35, 37, 44, 51, 52], n = 116662, what = "readings of an axis in a walk", unit = "deg", left_out = 1.75, left_out_sd = 0.596, best = 0.5, leaves = 1.96, leaves_best = 1.75, says = "END" }
@@ -466,7 +448,7 @@ plays = [
 "model.correction.imu_pitch_deg" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52], n = 48740, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.67, left_out_sd = 1.82, best = 2.7, leaves = 3.67, leaves_best = 3.66, says = "END" }
 "model.correction.imu_roll_deg" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52], n = 48740, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.65, left_out_sd = 1.83, best = 0.1, leaves = 3.67, leaves_best = 3.65, says = "END" }
 "model.correction.leg_dz_mm" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52], n = 48740, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.68, left_out_sd = 1.81, best = -0.06, leaves = 3.67, leaves_best = 3.66, says = "ITS OWN" }
-"model.correction.sag_deg_per_kg_cm" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52], n = 48740, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.66, left_out_sd = 1.83, best = 6.0, leaves = 3.67, leaves_best = 3.65, says = "END" }
+"model.correction.sag_deg_per_kg_cm" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52], n = 48740, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.67, left_out_sd = 1.83, best = 6.0, leaves = 3.67, leaves_best = 3.65, says = "END" }
 "model.servo_lag_ms" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52], n = 48740, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.66, left_out_sd = 1.82, best = 30.0, leaves = 3.67, leaves_best = 3.65, says = "END" }
 "model.servo_tau_ms" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52], n = 48740, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.66, left_out_sd = 1.82, best = 50.0, leaves = 3.67, leaves_best = 3.66, says = "END" }
 "model.sway.leg_damping_g_s" = { by = "gains_told", bodies = [1, 2], boots = [2, 3, 6, 8, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 31, 32, 34, 35, 37, 44, 51, 52], n = 116878, what = "readings of an axis in a walk", unit = "deg", left_out = 1.98, left_out_sd = 0.845, best = 50400.0, leaves = 1.97, leaves_best = 1.97, says = "ITS OWN" }
@@ -477,7 +459,6 @@ plays = [
 "model.travel.crawl_turn_yaw_dps" = { by = "turn_learn", bodies = [], boots = [], n = 0, what = "turns in place", unit = "deg/s" }
 "model.travel.crawl_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [19, 20, 44, 51], n = 7, what = "straight stretches", unit = "deg/s", left_out = 1.07, left_out_sd = 0.38, nothing = 1.39, now = 0.67, now_boots = 2 }
 "model.travel.trot_ground_frac" = { by = "ground_learn", bodies = [], boots = [], n = 0, what = "walks toward a wall", unit = "of the push" }
-"model.travel.trot_rock_extra_ms" = { by = "rock_learn", bodies = [1, 2], boots = [2, 6, 8, 11, 18, 19, 20, 21, 23, 26, 31, 32, 34, 35, 37, 44], n = 715, what = "diagonals of like short trots", unit = "deg", left_out = 1.33, left_out_sd = 0.206, nothing = 1.73 }
 "model.travel.trot_steer_frac" = { by = "share_learn", bodies = [1, 2], boots = [19, 20, 21, 22, 23, 26, 27, 31, 32, 34, 35, 37, 44], n = 31, what = "straight stretches, steered or trimmed", unit = "deg/s", left_out = 2.17, left_out_sd = 0.316, nothing = 3.44 }
 "model.travel.trot_turn_frac" = { by = "share_learn", bodies = [1, 2], boots = [20, 21, 22, 26, 27, 37, 44], n = 11, what = "turns in place", unit = "deg/s", left_out = 5.22, left_out_sd = 0.642, nothing = 25.2 }
 "model.travel.trot_turn_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [20, 21, 22, 26, 27, 37, 44], n = 11, what = "turns in place", unit = "deg/s", left_out = 4.26, left_out_sd = 0.566, nothing = 5.31, now = 0.19, now_boots = 2 }

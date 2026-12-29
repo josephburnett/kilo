@@ -7,7 +7,7 @@
 // map mm is (the scale) and how far a push of his feet carries him in it. Where he is is not in it: a start is not
 // where he was when it was saved, nor at its origin. He begins lost in it (map/estimate.h Estimate::lost), is carried
 // on by his steps and the gyro from where he stands, and is in the map from the moment a picture's looks find him in
-// it (map/adjust.h); the piece of map he makes until then is moved with him to where that is.
+// it (map/adjust.h); the piece of map he makes until then is let go.
 //
 // The file: a header (kMagic, kVersion, the counts, its length and the CRC-32 of all that follows the header), the
 // keyframes in use, the landmarks in use, every number by itself, low byte first. Another version's, a shorter or

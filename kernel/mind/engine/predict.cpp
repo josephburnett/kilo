@@ -309,7 +309,7 @@ PlanState Predictor::plan(uint32_t steps) {
       }
       // a corner in another stance is a rock, not a wider band (the band stays the nominal's)
       if (d > m_[0].foresee.stance_deg) rock("within the model's uncertainty he rocks onto another stance: degrees off the nominal", f, d, m_[0].foresee.stance_deg);
-      else wide_ = m_max(wide_, d);
+      else if (!t_->nominal_band) wide_ = m_max(wide_, d);
     }
     // the nominal's path, kept for the knot (the end is known once the move is done)
     if ((si_ % stride_ == 0 || si_ == sn_) && n_path_ < kPathSamples) {

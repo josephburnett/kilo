@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import pytest
 from kilo import calibration as C
 from kilo import cli_cal
 from kilo.log import DEFAULT_DIR
+from kilo.logs import flight, watch
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.planner.model import BodyModel, zeros_in
@@ -63,6 +65,25 @@ def test_the_zeros_are_what_the_board_reported():
         assert z["last_boot"] in said and czp[z["joint"]] != z["czp"], z
 
 
+def test_the_rest_he_lay_in_is_the_one_his_boot_is_read_with():
+    """He ended every recorded way to lying (boots 51 and 52, and the newest) nearer the attitude its boot is read with
+    ([[old_postures]] up to its last boot, the model's after) than the other: a boot made with an older build moves last_boot."""
+    *was, last = P.OLD_POSTURES["rest"]
+    boots = [b["boot"] for b in json.loads((DEFAULT_DIR / "index.json").read_text())["boots"]]
+    seen = 0
+    for boot in sorted({51, 52, *boots[-2:]}):
+        path = DEFAULT_DIR / f"rec-card-b{boot}.krec"
+        if not path.exists():
+            continue
+        for p in watch.plays(flight.load(path)):
+            if p.name == "be_resting" and p.reason == "DONE":
+                m = p.telemetry[-1][1]
+                off = [math.hypot(m.pitch / 16 - pitch, m.roll / 16 - roll) for pitch, roll in (was, P.POSTURE_ATTITUDE["rest"])]
+                assert off[boot > last] < off[boot <= last], (boot, p.t_us, m.pitch / 16, m.roll / 16)
+                seen += 1
+    assert seen >= 4
+
+
 def test_asked_table_is_current():
     assert C.compute_asked() == C.ASKED, "stale: python -m kilo.calibration, paste into kilo/calibration.py"
 
@@ -87,7 +108,7 @@ def test_the_right_hind_shoulder():
 
 def test_show_flags_every_short_joint():
     text = "\n".join(C.range_lines(kilo_offsets_a16(zeros_in(5))))  # as he was: the right hind upper leg short too
-    assert "joint 12 (left front lower leg): -45 (REST) stops at -32.3" in text
+    assert "joint 12 (left front lower leg): -60 (handstand) stops at -32.3" in text  # (and no posture asks past it)
     assert "joint 10 (right hind upper leg): -80 (SIT) stops at -57.3" in text
     assert "joint 10: an offset of +6.7 .. +25.0 reaches all the postures and gaits ask" in text  # (rc's +100 went with it)
     flagged = {int(m) for m in re.findall(r"^ ?(\d+) \w+ .*SHORT$", text, re.M)}

@@ -3,7 +3,7 @@
 # hand, or the /mnt/e mount went stale): the same thing as `kilo card`, with
 # Windows doing the copying.
 #
-#   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_BEHAVIOUR=1)
+#   tools/card-via-windows.sh write [NAME=VALUE ...]   build and write (e.g. KILO_SOUND=0)
 #   tools/card-via-windows.sh status                   what the Pi left on the card
 #   tools/card-via-windows.sh fetch                    recordings -> the repository's data/
 #   DRIVE=F tools/card-via-windows.sh ...              another drive letter (default E)
@@ -47,6 +47,9 @@ ps -Command "\$ErrorActionPreference='Stop'
 case "$cmd" in
 status|fetch)
   ps -Command "if (Test-Path ${DRIVE}:\\kilorec) { Copy-Item ${DRIVE}:\\kilorec\\* '$WSTAGE\\kilorec' -Force }"
+  # (his map: a fetch backs it up outside the repository, kilo.recordings.keep_map; it stays on the card)
+  mkdir -p "$STAGE/kilomap"
+  ps -Command "if (Test-Path ${DRIVE}:\\kilomap\\map.kmap) { Copy-Item ${DRIVE}:\\kilomap\\map.kmap '$WSTAGE\\kilomap' -Force }"
   SPACE=()   # the staging folder is not the card: its size said
   if [ "$cmd" = status ]; then
     size="$(ps -Command "(Get-Volume -DriveLetter ${DRIVE}).Size" | tr -cd '0-9')"

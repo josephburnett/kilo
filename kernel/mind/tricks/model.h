@@ -74,14 +74,6 @@ const char* gate_how_name(uint8_t how);
 // right side (mirrored: his left): 0 upright, 90 on that side, 180 on his back, 270 on the other side.
 int32_t roll_to_go_a16(int16_t roll_a16, bool mirror);
 
-// What says whether a move may play. A move with other checks than the predictor's is followed on the nominal model
-// alone while it plays: no corners, so no widening by them and no verdict.
-enum class Checks : uint8_t {
-  Predictor,  // the predictor's, its corners' verdict
-  Screen,     // one of the original's: its margins, on the nominal model (engine/skill.h)
-  Own,        // the rear-up's and the get-up's: made with their own (engine/rear.h, engine/pop.h)
-};
-
 struct Trick {
   const char* name;    // the Kilo name ("sniff", "be_standing", "paw_wash")
   const char* legacy;  // the original's token ("snf"), "" for the engine's own moves
@@ -110,7 +102,11 @@ struct Trick {
   uint8_t watch_until = 0;
   const char* const* frame_names = nullptr;
   const uint8_t* land_to = nullptr;
-  Checks checks = Checks::Predictor;
+  //   nominal_band   the watch's band is widened by the nominal model's path alone, not by the models with his centre of mass
+  //                  off (the original's tricks, the rear-up)
+  //   may_hold       the watch may hold the keys until he settles (not the rear-up's: it stands there on its hind feet)
+  bool nominal_band = false;
+  bool may_hold = true;
   // What its maker worked out of it, as built (the player mirrors it with the trick): the get-up's whole prediction
   // (FALL_OK: the predictor's rest finder cannot follow a throw), and the attitudes a skill's keys carry, of its
   // angles before they were cut to whole degrees (engine/skill.h). Null: the predictor's is all there is.

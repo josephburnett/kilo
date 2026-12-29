@@ -1,5 +1,5 @@
 // What he may be asked, by what he has been shown to do (limits/limits.h): the judge on evidence stated here, and a
-// move put to it by the Mind: played, probed or refused, and the VERDICT that says which and on what.
+// move put to it by the Mind: played whatever is expected of it, and the CHECK and VERDICT that say what and on what.
 #include <cstring>
 #include <vector>
 #include "engine/walker.h"
@@ -41,7 +41,7 @@ void test_a_load_against_the_plays() {
   CHECK(says(held, asks(kHind, 5, 2.2)) == KILO_LIMIT_SAYS_PROBE);
   CHECK(says(held, asks(kHind, 6, 1.0)) == KILO_LIMIT_SAYS_UNTRIED);
   const Verdict far = load(of(held), asks(kHind, 4, 3.0), kStep);
-  CHECKF(far.says == KILO_LIMIT_SAYS_UNTRIED && far.refuses() && far.group == kHind && far.asks_s == 3, "%d", (int)far.says);
+  CHECKF(far.says == KILO_LIMIT_SAYS_UNTRIED && far.expects() == KILO_MOVE_EXPECTS_PROBE && far.group == kHind && far.asks_s == 3, "%d", (int)far.says);
   // the probe held: its row moves the limit, and what was a step too far is one now
   std::vector<LoadRow> next = held;
   next.push_back(row(kHind, false, 1, 5, 2.2));
@@ -94,6 +94,8 @@ void test_balance_by_the_plays() {
 struct Asked {
   tricks::PlayResult result;
   kilo_rec_verdict_t verdict = {};
+  kilo_rec_check_t check = {};
+  bool played() const { return result.check.refused == KILO_MOVE_CHECK_NONE && result.state == tricks::PlayState::Done; }
 };
 Asked ask(const char* move, const Evidence& e) {
   MindConfig c = MindRig::remote_cfg();
@@ -108,36 +110,37 @@ Asked ask(const char* move, const Evidence& e) {
   r.run_ms(200);
   Asked a = {r.mind.player().result()};
   const std::vector<Rec> rs = r.records();
-  for (size_t i = 0; i < rs.size(); i++)
+  for (size_t i = 0; i < rs.size(); i++) {
+    if (rs[i].kind == KILO_WALK_RECORD_CHECK) a.check = fields<kilo_rec_check_t>(rs[i]);  // (the last play's)
     if (rs[i].kind == KILO_WALK_RECORD_VERDICT && texts(rs[i], sizeof(kilo_rec_verdict_t)).at(0) == move)
       a.verdict = fields<kilo_rec_verdict_t>(rs[i]);
+  }
   return a;
 }
 
-void test_the_mind_plays_probes_and_refuses() {
+void test_the_mind_plays_whatever_is_expected() {
   // hands up: his weight on the hind shoulders for seconds
   const LoadRow all = row(kHind, false, 5, kLoadLevels, 60), other = row(kFront, false, 5, kLoadLevels, 60);
   const LoadRow gave = row(kHind, true, 1, 1, 0.1);
   const BalanceRow held[] = {{"hands_up", KILO_POSTURE_STAND, tricks::move_design("hands_up"), 4, 0, 0}};
   Asked a = ask("hands_up", Evidence{&all, 1, held, 1});
-  CHECKF(a.result.check.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_HELD && a.verdict.limit_held == 5,
+  CHECKF(a.played() && a.check.expects == KILO_MOVE_EXPECTS_HOLDS && a.verdict.limit == KILO_LIMIT_SAYS_HELD && a.verdict.limit_held == 5,
          "refused %d limit %d", (int)a.result.check.refused, (int)a.verdict.limit);
   // his servos have been shown to hold it, but on this body and of this design he has not played it: a probe
   a = ask("hands_up", Evidence{&all, 1, nullptr, 0});
-  CHECKF(a.result.check.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_asks == 0,
+  CHECKF(a.played() && a.check.expects == KILO_MOVE_EXPECTS_PROBE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_asks == 0,
          "refused %d limit %d", (int)a.result.check.refused, (int)a.verdict.limit);
   a = ask("hands_up", Evidence{&other, 1, held, 1});
-  CHECKF(a.result.check.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_group == kHind &&
+  CHECKF(a.played() && a.check.expects == KILO_MOVE_EXPECTS_PROBE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_group == kHind &&
              a.verdict.limit_asks > 100, "refused %d limit %d", (int)a.result.check.refused, (int)a.verdict.limit);
   a = ask("hands_up", Evidence{nullptr, 0, nullptr, 0});
-  CHECK(a.result.state == tricks::PlayState::Failed && a.result.check.refused == KILO_MOVE_CHECK_UNTRIED);
-  CHECK(a.verdict.refused == KILO_MOVE_CHECK_UNTRIED && a.verdict.limit == KILO_LIMIT_SAYS_UNTRIED && a.verdict.limit_level > 0);
+  CHECK(a.played() && a.check.expects == KILO_MOVE_EXPECTS_PROBE && a.verdict.limit == KILO_LIMIT_SAYS_UNTRIED && a.verdict.limit_level > 0);
   a = ask("hands_up", Evidence{&gave, 1, nullptr, 0});
-  CHECK(a.result.check.refused == KILO_MOVE_CHECK_SERVO_LOAD && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 1);
-  // he fell in it more often than not: refused, whatever it asks of his servos
+  CHECK(a.played() && a.check.expects == KILO_MOVE_EXPECTS_FAILS && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 1);
+  // he fell in it more often than not: he is expected to again, and may try again
   const BalanceRow fell = {"table", KILO_POSTURE_STAND, tricks::move_design("table"), 1, 0, 2};
   a = ask("table", Evidence{&all, 1, &fell, 1});
-  CHECK(a.result.check.refused == KILO_MOVE_CHECK_FALLS && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 2);
+  CHECK(a.played() && a.check.expects == KILO_MOVE_EXPECTS_FAILS && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 2);
 }
 
 }  // namespace
@@ -147,6 +150,6 @@ int main() {
       CASE(test_a_load_against_the_plays),
       CASE(test_a_load_that_gave),
       CASE(test_balance_by_the_plays),
-      CASE(test_the_mind_plays_probes_and_refuses),
+      CASE(test_the_mind_plays_whatever_is_expected),
   });
 }

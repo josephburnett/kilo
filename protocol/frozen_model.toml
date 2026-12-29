@@ -185,7 +185,6 @@ crawl_yaw_dps = 1.7
 walk_turn_yaw_dps = 3.0
 trot_turn_yaw_dps = 5.3
 crawl_turn_yaw_dps = 0.0
-trot_rock_extra_ms = 86.0
 walk_stop_decel_mm_s2 = 400.0
 trot_stop_decel_mm_s2 = 700.0
 stop_slack_mm = 5.0

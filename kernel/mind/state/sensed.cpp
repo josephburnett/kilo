@@ -37,6 +37,7 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
                          (intent::Cmd)prior.asked}) ||
       first)
     s->turn = {before, s->estimator.estimate().confidence, pitch, roll};
+  s->laid = s->board_says.would || (s->laid && s->is() == intent::State::Moving);
 }
 
 kilo_rec_still_t still_record(const Reading& r, const Sensed& s) {
@@ -92,7 +93,7 @@ bool moved(const kilo_rec_posture_error_t& a, const kilo_rec_posture_error_t& sa
 }
 
 bool Sensed::down() const {
-  if (reflex) return true;
+  if (reflex || laid) return true;
   return intent::fallen(is()) || (is() == intent::State::Moving && intent::fallen(estimator.resting()));
 }
 
@@ -114,7 +115,7 @@ const char* Sensed::down_words() const {
     case intent::State::OnLeftSide: return "he lies on his left side";
     case intent::State::OnRightSide: return "he lies on his right side";
     case intent::State::OnEnd: return "he is on his end (nose or tail down)";
-    default: return reflex ? "his fall reflex holds him" : "he is moving after a fall";
+    default: return reflex ? "his fall reflex holds him" : laid ? "he fell as his board laid him down" : "he is moving after a fall";
   }
 }
 

@@ -26,7 +26,7 @@ What it prints, from the boot's flight recording (--card-log: the log saved with
 5. what the boot teaches the model (kilo.logs.learn, one table each): each play's predicted peak servo load
    against the pack's voltage and whether it held or sagged; the least margin the model gave each play and
    how it ended; the rested voltage against the time in each power state; the board's balance correction
-   and measured - reference per held pose; each straight trot's rock against the model's pendulum.
+   and measured - reference per held pose; each straight trot's rock against how the model has him sway.
    ``kilo log learn`` reads the same over every recording and fits
    them when there are enough;
 6. what this run says about the model (kilo.logs.errors), at most a screen: the residuals (measured - model)

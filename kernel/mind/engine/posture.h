@@ -100,6 +100,7 @@ uint8_t posture_of(const state::Moment& m);
 // The attitude the one model predicts TELEMETRY reads there (spec [[postures]], STANCE's too), degrees:
 // pitch nose down +, roll right side up +. The body's reference while it holds the posture. False for LIMP.
 bool posture_attitude(uint8_t posture, real* pitch, real* roll);
+int posture_row(uint8_t posture);  // its row in kPostureRows; -1: none
 // A posture the board carries out by its own change (the calibration's, STANCE, REST or STAND asked of it outright): every
 // joint at once along the cosine, over `ticks` (0: its own). As a trick of the one frame `f`, for the predictor to follow
 // as it follows any move. False: LIMP, or none.

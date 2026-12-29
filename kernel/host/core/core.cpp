@@ -6,6 +6,7 @@
 #include <vector>
 #include "core/numbers.h"
 #include "core/replay.h"
+#include "engine/check.h"
 #include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
@@ -98,6 +99,7 @@ struct kc_walk {
   BodyModel body;
   Solver solver;
   HeadingHold hold;
+  engine::Sway sway;
   bool holding = false;
 };
 
@@ -197,9 +199,31 @@ int kc_numbers_ok(const char* const* names, const double* values, int n, char wh
 }
 void kc_replay_free(kc_replay* r) { delete r; }
 int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, int n, kc_stages_says* says) {
-  return says_of(r, r->run.feed((uint8_t)kind, t_us, data, (uint32_t)n), says);
+  const bool ran = r->run.feed((uint8_t)kind, t_us, data, (uint32_t)n);
+  if (r->mapped != nullptr) r->mapped->feed((uint8_t)kind, t_us, data, (uint32_t)n);
+  return says_of(r, ran, says);
 }
-int kc_replay_finish(kc_replay* r, kc_stages_says* says) { return says_of(r, r->run.finish(), says); }
+int kc_replay_finish(kc_replay* r, kc_stages_says* says) {
+  if (r->mapped != nullptr) r->mapped->finish();
+  return says_of(r, r->run.finish(), says);
+}
+int kc_replay_maps(kc_replay* r, const uint8_t* file, int n) {
+  r->mapped = std::make_unique<kilo::Mapped>(r->run.body());
+  r->run.tells(r->mapped->worker());
+  return n > 0 ? r->mapped->begin_with(file, (uint32_t)n) : 1;
+}
+int kc_replay_mapped(const kc_replay* r, int k, uint8_t* out, int cap, int* bytes) {
+  if (r->mapped == nullptr || k < 0 || k >= (int)r->mapped->made().size()) return 0;
+  const kilo::stream::Note& n = r->mapped->made()[(size_t)k];
+  *bytes = n.len;
+  if (n.len <= cap) memcpy(out, n.data, n.len);
+  return n.kind;
+}
+int kc_map_file(const uint8_t* file, int n, kc_map_file_says* out) {
+  const kilo::map::Stored s = kilo::map::stored(file, n > 0 ? (uint32_t)n : 0);
+  *out = {s.event, s.version, s.keys, s.landmarks, s.bytes, s.crc};
+  return s.event == KILO_MAP_FILE_EVENT_LOADED;
+}
 int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks) {
   const kilo::vision::SelfMotionResult* m = r->run.moved();
   if (m == nullptr) return 0;
@@ -228,7 +252,7 @@ int kc_replay_owner(const kc_replay* r, kc_owner* o) {
   const kilo_now_activity_t a = w.now();
   *o = {};
   o->holder = a.holder, o->asker = a.asker, o->flags = a.flags;
-  o->left_lying = w.left_lying(), o->turns = r->run.turns(), o->ruled = r->run.ruled();
+  o->started = w.started(), o->turns = r->run.turns(), o->ruled = r->run.ruled();
   o->reason = w.ruling().reason;
   snprintf(o->name, sizeof o->name, "%s", w.name());
   snprintf(o->why, sizeof o->why, "%s", w.ruling().why != nullptr ? w.ruling().why : "");
@@ -297,7 +321,9 @@ int kc_walk_next(kc_walk* w, const float* yaw, int n, kc_tick* o) {
     w->hold.apply(w->solver);
     w->solver.set_trim(w->hold.trim());
   }
-  const TickPlan& p = w->solver.next();
+  const TickPlan& p = w->solver.next(&w->sway);
+  const engine::Sway before = w->sway;
+  engine::sway(w->solver, before, &w->sway);
   o->tick = p.tick;
   o->support = p.support;
   o->lifting = p.lifting;
@@ -466,7 +492,7 @@ int kc_rear(const kc_body* b, float tempo, float pitch_max, int paw, kc_trick* t
 }
 int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[160]) {
   auto s = std::make_unique<Skills>();
-  bool made = s->build(*b, name, Use::Laptop, at < 0 ? kOwnPosture : (uint8_t)at);
+  bool made = s->build(*b, name, at < 0 ? kOwnPosture : (uint8_t)at);
   snprintf(why, 160, "%s", !made && s->why() != nullptr ? s->why() : "");
   if (made) put(s->trick(), t);
   return made;
@@ -477,6 +503,11 @@ void kc_balance(const char* move, int from, int tips, int in_a_corner, kc_limit_
   const tricks::MoveId is = tricks::move_of(move);
   const limits::Verdict v = limits::balance(limits::spec_evidence(learn::numbers()), is.move, is.design, (uint8_t)from, tips != 0, in_a_corner != 0);
   *o = {v.says, v.group, v.held, v.gave, v.thin(), 0, 0};
+}
+int kc_expected(int balance_says, int load_says, int goes_over) {
+  limits::Verdict balance, load;
+  balance.says = (uint8_t)balance_says, load.says = (uint8_t)load_says;
+  return engine::expected(balance, load, goes_over != 0);
 }
 const char* kc_move_of(const char* played, int* design, int* known) {
   const tricks::MoveId is = tricks::move_of(played);

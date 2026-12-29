@@ -8,6 +8,7 @@ namespace map {
 Worker::Worker(Clock& clock, const state::Body& body) : stream::Worker(clock, body, KILO_SHED_WHY_MAP) {}
 
 void Worker::hand(const vision::Tracks& tracks, uint64_t t_us, uint32_t period_us) {
+  if (began() == 0xFF) return;  // (he takes none before he knows what map he has: MAP_FILE says from when he does)
   Seen* s = seen_.claim();
   if (s == nullptr) {
     __atomic_store_n(&lost_, lost_ + 1, __ATOMIC_RELAXED);
@@ -57,7 +58,7 @@ bool Worker::work(bool closed) {
   const auto& sight = numbers_.loops.sight;
   const uint64_t now = clock_.now_us(), kept = (uint64_t)sight.body_keep_ms * 1000u, wait = (uint64_t)sight.body_wait_ms * 1000u;
   if (!begun_) {
-    // (no picture is taken before he knows what map he has: those that find no room meanwhile are said, SHED MAP)
+    // (no picture is taken before he knows what map he has)
     if (__atomic_load_n(&begin_asked_, __ATOMIC_ACQUIRE) == 0) {
       if (now > kept) take_body(now - kept);
       return false;

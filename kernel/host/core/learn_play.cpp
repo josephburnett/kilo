@@ -130,7 +130,7 @@ class Plays {
     f.run = p.run, f.t_us = p.play_us, f.end_us = p.end_us;
     f.rule_s = f.load_kgcm = f.over_s = f.margin_mm = f.worst_deg = f.worst_nose_up = f.worst_roll = NAN;
     f.load_joint = f.tips = f.gave_group = -1;
-    f.own_path = kr_own_checks(p.trick.c_str());
+    f.own_path = kr_own_path(p.trick.c_str());
     const tricks::MoveId is = tricks::move_of(p.trick.c_str());
     say(f.asked, is.move);
     f.design = is.design != 0 ? p.design : 0, f.known = is.known;
@@ -251,7 +251,7 @@ class Plays {
     if (!again.any) return;
     const kr_asked& q = again.says;
     // (the corners' verdict on a move with checks of its own is not the mind's)
-    if (!f->own_path || j.by == Judged::Today) f->tips = q.tips && !q.own_checks;
+    if (!f->own_path || j.by == Judged::Today) f->tips = q.tips && !q.own_path;
     if (q.get_up || (!isnan(f->load_kgcm) && !isnan(f->margin_mm))) return;
     if (isnan(f->load_kgcm) && q.load_kgcm > 0)
       f->load_kgcm = rounded(q.load_kgcm, 2), f->over_s = rounded(q.over_s, 2), f->load_joint = q.load_joint;
@@ -283,6 +283,7 @@ Diagonal diagonal_of(const kl_diagonal& x) {
   d.boot = x.boot, d.build = x.build, d.tick = x.tick, d.direction = (uint8_t)x.direction, d.speed = x.speed, d.stride = x.stride;
   d.swing_ticks = x.swing_ticks, d.lift = x.lift, d.land = x.land, d.sign = x.sign;
   d.roll.assign(x.roll, x.roll + x.n_roll);
+  d.sway.assign(x.sway, x.sway + x.n_roll);
   return d;
 }
 }  // namespace
@@ -340,15 +341,16 @@ void kl_lasting_of(const double* v, int n, kl_lasting* o) {
   *o = {l.mean, l.sd, l.off_zero};
 }
 
-int kl_diagonals(const void* r, uint32_t run, int64_t lo, int64_t hi, kl_diagonal* o, int cap) {
+int kl_diagonals(const void* r, const void* body, uint32_t run, int64_t lo, int64_t hi, kl_diagonal* o, int cap) {
   Room<kl_diagonal> room{o, cap};
-  for (const Diagonal& d : diagonals_of(Walk(rec(r), recording::Run{run, KILO_RUN_KIND_WALK}, {lo, hi}))) {
+  for (const Diagonal& d : diagonals_of(Walk(rec(r), recording::Run{run, KILO_RUN_KIND_WALK}, {lo, hi}), *static_cast<const planner::BodyModel*>(body))) {
     if (d.roll.size() > (size_t)kKlRoll) continue;  // (no trot swings that long)
     kl_diagonal x{};
     x.build = d.build, x.tick = d.tick, x.direction = d.direction, x.speed = d.speed, x.stride = d.stride;
     x.swing_ticks = d.swing_ticks, x.lift = d.lift, x.land = d.land, x.sign = d.sign;
     x.n_roll = (int32_t)d.roll.size();
     std::copy(d.roll.begin(), d.roll.end(), x.roll);
+    std::copy(d.sway.begin(), d.sway.end(), x.sway);
     room.add(x);
   }
   return room.n;
@@ -360,12 +362,11 @@ double kl_tip(const kl_diagonal* like, int n) {
   for (const Diagonal& d : all) at.push_back(&d);
   return tip_of(at);
 }
-int kl_rocking(const void* body, const kl_diagonal* all, int n, kl_rock_says* says, kl_rock_group* o, int cap, uint32_t* boots, int boots_cap) {
-  const auto& m = *static_cast<const planner::BodyModel*>(body);
+int kl_rocking(const kl_diagonal* all, int n, kl_rock_says* says, kl_rock_group* o, int cap, uint32_t* boots, int boots_cap) {
   std::vector<Diagonal> ds;
   for (int i = 0; i < n; i++) ds.push_back(diagonal_of(all[i]));
-  const RockSays s = rocking(ds, m);
-  *says = {(int32_t)s.groups.size(), s.few, s.fitted, m.trot_rock_extra_ms, s.catch_deg, s.rms, s.fitted_rms, s.best_extra_ms, s.best_rms, s.longer_off};
+  const RockSays s = rocking(ds);
+  *says = {(int32_t)s.groups.size(), s.few, s.rms};
   Room<kl_rock_group> room{o, cap};
   Room<uint32_t> list{boots, boots_cap};
   for (const RockGroup& g : s.groups) {
@@ -375,23 +376,6 @@ int kl_rocking(const void* body, const kl_diagonal* all, int n, kl_rock_says* sa
     room.add(x);
   }
   return room.n;
-}
-void kl_rock_held_out(const void* body, const kl_diagonal* all, int n, double* sd_ms, kl_held_out* o) {
-  std::vector<Diagonal> ds;
-  for (int i = 0; i < n; i++) ds.push_back(diagonal_of(all[i]));
-  const HeldOut h = rock_held_out(ds, *static_cast<const planner::BodyModel*>(body), sd_ms);
-  *o = {h.boots, h.left_out, h.left_out_sd, h.told, h.nothing};
-}
-double kl_caught(const void* body, const kl_rock_group* groups, int n, double extra_ms, double* catch_deg) {
-  std::vector<RockGroup> gs((size_t)n);
-  for (int i = 0; i < n; i++) {
-    RockGroup& g = gs[(size_t)i];
-    g.like.direction = (uint8_t)groups[i].direction, g.like.speed = groups[i].speed, g.like.swing_ticks = groups[i].swing_ticks;
-    g.land = groups[i].land, g.tip = groups[i].tip;
-  }
-  const Catch c = caught(gs, *static_cast<const planner::BodyModel*>(body), extra_ms);
-  *catch_deg = c.deg;
-  return c.rms;
 }
 
 }  // extern "C"

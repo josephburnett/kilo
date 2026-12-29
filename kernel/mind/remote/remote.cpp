@@ -761,12 +761,12 @@ void RemoteControl::play_made() {
 }
 
 bool RemoteControl::laptop_trick(const char* name) {
-  int i = engine::find_skill(name);
+  const int i = engine::find_trick(name);
   if (i < 0) {
     logf(log_, LogLevel::Warn, "remote laptop: no trick %s", name);
     return false;
   }
-  laptop_key_ = {0, "laptop", "", Kind::Trick, engine::kSkills[i].name, "trick"};
+  laptop_key_ = {0, "laptop", "", Kind::Trick, engine::trick_name(i), "trick"};
   return take(laptop_key_, 0, request::Asker::Laptop);
 }
 

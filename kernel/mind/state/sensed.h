@@ -12,7 +12,8 @@
 //   board_rest the board holds a pose without balancing: IDLE, its servos on, no stream, no feet it balances on
 //
 // Each idea is defined here once:
-//   down()      the fall reflex holds him, or the estimate has him on a side, his back or his end, or moving
+//   down()      the fall reflex holds him; or, laying him down on a low pack or a lost link, the board says he went over
+//               (`laid`: from its first word until the estimate has him at rest); or the estimate has him on a side, his back or his end, or moving
 //               since it last had him so (carried, or the get-up under way); the behaviour's "fallen", its
 //               startle, the automatic righting, the remote's refusals and the request path's rule read it
 //   upright()   the estimate has him standing, sitting or resting
@@ -49,13 +50,14 @@ struct Sensed {
   double floor_mm = 0;
   bool reflex = false;
   bool board_rest = false;
-  // The board's own word that he is down (flag DOWN), what its attitude then makes of him, and whether he would be down
-  // by it where the mode hides the fall reflex. Recorded (BOARD_DOWN); nothing goes by it.
+  // The board's own word that he is down (flag DOWN), what its attitude then makes of him, and whether down() goes by it:
+  // where the mode hides the fall reflex (a get-up and a roll are past its angles by design). Recorded (BOARD_DOWN).
   struct Said {
     bool down = false, would = false;
     uint8_t mode = 0;
     intent::State lies = intent::State::Unknown;
   } board_says;
+  bool laid = false;  // down by the board's word: down()
   // The reading at which the estimate's state changed last, and the state before it.
   struct Turn {
     intent::State before = intent::State::Unknown;
@@ -70,6 +72,8 @@ struct Sensed {
   bool as_held(intent::State posture) const { return estimator.as_held(posture); }
   // For a person: "he lies on his left side", "he is on his back", ...; null when not down.
   const char* down_words() const;
+  // The board has him, laying him down on a low pack or a lost link, and he went over: no move of the mind's starts into it.
+  bool board_has_him() const { return board_says.would; }
 };
 
 // The stage. sensed: what it made of the readings before.

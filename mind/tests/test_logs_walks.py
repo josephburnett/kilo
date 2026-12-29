@@ -100,8 +100,8 @@ def test_a_gait_s_ground_fraction_is_the_model_s_once_measured():
 
 
 def test_the_plan_predicts_no_swing_in_the_trot():
-    """The trot rocks 3 to 6 deg of roll per cycle at every speed; the plan's prediction is flat (the
-    pendulum places the feet, the prediction does not carry its rock): worklist "The trot's rock"."""
+    """The trot rocks 3 to 6 deg of roll per cycle at every speed; the plan's own attitude is flat (the
+    rock is the sway's to say, learn/rock.h)."""
     for g in FIT["rock"]:
         if g["kernel"] == "engine" and g["gait"] == "trot":
             assert g["roll_swing"] > 3.0 and g["roll_swing_model"] == 0.0, g

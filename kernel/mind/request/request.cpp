@@ -449,18 +449,23 @@ void Requests::record(const Request& r, const Answer& a, const char* name) {
 Answer Requests::look(const Request& r) {
   // No picture is recorded of him lying there: not in maintenance, not limp, not asleep.
   if (r.on && owner_.maintenance()) return refuse(KILO_KEY_REASON_MAINTENANCE, "in maintenance no picture is recorded");
-  if (r.on && owner_.limp()) return refuse(KILO_KEY_REASON_OTHER, "he is limp: no picture is recorded");
-  if (r.on && owner_.asleep()) return refuse(KILO_KEY_REASON_OTHER, "he is asleep: no picture is recorded");
+  if (r.on && owner_.limp()) return refuse(KILO_KEY_REASON_LIMP, "he is limp: no picture is recorded");
+  if (r.on && owner_.asleep()) return refuse(KILO_KEY_REASON_ASLEEP, "he is asleep: no picture is recorded");
   if (const char* why = look_ != nullptr ? look_(look_ctx_, r.on, r.what == What::Sight) : "nothing looks at pictures") return refuse(KILO_KEY_REASON_OTHER, why);
   Answer a;
   a.accepted = true;
   return a;
 }
 
+namespace {
+constexpr const char* kBoardHasHim = "his board lays him down on a low battery or a lost link, and he fell";
+}  // namespace
+
 Answer Requests::ask(const Request& r) {
   Answer a;
   const state::Ruling by = r.what == What::Sight || r.what == What::SightUse ? state::Ruling() : ruled(r);
   if (by.why != nullptr) a = refuse(by.reason, by.why);
+  else if (board_has_him() && (r.what == What::Play || r.what == What::Walk)) a = refuse(KILO_KEY_REASON_BOARD, kBoardHasHim);
   else switch (r.what) {
     case What::Play: a = start_play(r); break;
     case What::Walk: a = start_walk(r); break;
@@ -541,6 +546,8 @@ Answer Requests::get_up(Asker who, const char* words) {
     a = refuse(by.reason, by.why);
   } else if (reading_.failed()) {
     a = unbelieved(false);
+  } else if (board_has_him()) {
+    a = refuse(KILO_KEY_REASON_BOARD, kBoardHasHim);
   } else {
     a = pose(r, intent::State::Standing, -1, words, 1, true);
   }

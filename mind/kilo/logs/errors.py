@@ -13,7 +13,7 @@ unit. Each is read by the code that already reads it (nothing here computes a re
 - **walk turn** (kilo.logs.walks): per stretch of a walk at one setting, the gyro's yaw rate against the
   model's share of what the feet ask plus the gait's own turn;
 - **walk swing** (kilo.logs.walks, learn.rock): the roll's and the nose up's swing per step cycle against the
-  plan's, and each straight trot's rock against the model's pendulum;
+  plan's, and each straight trot's rock against how the model has him sway;
 - **ground** (kilo.logs.wall through walks): the ground fraction of a walk toward a wall, where it counts;
 - **battery** (kilo.logs.battery): each counted play's dip against the dip the battery table allows the move
   (its limit less the floor);
@@ -137,7 +137,7 @@ QUANTITIES: dict[str, Q] = {
         "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
         (18, "The board is not told of the sway"), (11, "Each servo's own behaviour, and the sway"))),
     "trot_rock": Q("walk swing", "deg", "the tip a straight trot's diagonals end with", (
-        "model.travel.trot_rock_extra_ms",), ((17, "The trot's rock"),)),
+        "model.sway.leg_stiffness_g_s2", "model.sway.leg_damping_g_s",), ((17, "The trot's rock"),)),
     "ground_frac": Q("ground", "frac", "a walk's ground travel toward a wall, a share of the feet's", (
         "model.travel.{gait}_ground_frac",), ((14, "Ground travel of the trot and the crawl"),)),
     "dip": Q("battery", "mV", "a play's dip in the pack, against the table's", (
@@ -294,6 +294,8 @@ def pose_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int) -> list[
             continue
         name = h.pose.replace(" (by attitude)", "")
         att = P.POSTURE_ATTITUDE.get(name.lower())   # TELEMETRY pitch (nose down +), roll
+        if (was := P.OLD_POSTURES.get(name.lower())) and boot <= was[2]:
+            att = was[:2]
         ms = [m for t, m in tel if h.t_us <= t <= h.t_us + h.s * 1e6]
         if att is None or not ms:
             continue
@@ -308,7 +310,7 @@ def pose_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int) -> list[
 
 def walk_residuals(r: learn.Readings, boot: int, model: Any = None) -> list[Residual]:
     """Each walk's stretches against [model.travel] today (the turn) and against the plan's own swing; its
-    ground fraction toward a wall where it counts; each straight trot's rock against the pendulum."""
+    ground fraction toward a wall where it counts; each straight trot's rock against his sway on the model."""
     from kilo.logs import walks
     from kilo.planner.model import BodyModel
 
@@ -333,7 +335,7 @@ def walk_residuals(r: learn.Readings, boot: int, model: Any = None) -> list[Resi
                                 round(f.wall["ground_frac"] - m.ground_frac_of(f.wall["gait"]), 3), None, None,
                                 f.wall["gait"]))
     if r.diagonals:
-        rk = learn.rock(r.diagonals, m)
+        rk = learn.rock(r.diagonals)
         for g in rk["groups"]:
             out.append(Residual(boot, "trot_rock", f"trot {g['dir']} swing {g['swing_ticks']} lift {g['lift_mm']}",
                                 f"trot {g['dir']} {g['speed_mm_s']:.0f} mm/s, {g['diagonals']} diagonals",

@@ -20,12 +20,14 @@ Simulation only: nothing here was tried on Kilo.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from kilo import calibration
 from kilo import engine as EN
 from kilo.logs import states
 from kilo.planner.model import BodyModel, zeros_in
@@ -74,12 +76,17 @@ def test_rest_finder(servos):
 def test_sitting_and_lying_as_the_recordings_have_them():
     """TELEMETRY's attitude in SIT and REST, by the engine's model, against Kilo's recordings:
     sitting 26.8 nose up (13 runs, 26.1 to 27.2), level;
-    lying 1.4 nose down, either level or rolled 7.6 to his right."""
+    lying as REST was asked before (both front knees at -45, past the end of the left one's servo) 1.4 nose down, either level or
+    rolled 7.6 to his right; as it is now, both at what the left one reaches, level on four feet."""
     sit = EN.rest(angles("sit"), "calibrated")
     assert abs(-sit["telemetry"][0] - 26.8) < 1.5 and abs(sit["telemetry"][1]) < 2.0
     assert sit["contacts"] == {"lf_foot", "rf_foot", "rb_foot", "lb_foot"}
-    rest = EN.rest(angles("rest"), "calibrated")
-    assert abs(rest["telemetry"][0] - 1.4) < 1.5 and abs(rest["telemetry"][1] + 7.6) < 1.0
+    rest = angles("rest")
+    was = EN.rest(rest[:7] + [-45.0, -45.0] + rest[9:], "calibrated")
+    assert abs(was["telemetry"][0] - 1.4) < 1.5 and abs(was["telemetry"][1] + 7.6) < 1.0
+    now = EN.rest(rest, "calibrated")
+    assert abs(now["roll"]) < 0.5 and now["contacts"] == {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} and now["margin"] > 30
+    assert rest[7] == rest[8] == math.ceil(calibration.angle_window(12, P.MODEL_SERVO_CZP[12])[0]) > -45  # (joint 12: the left front knee)
     # the haunches: 2.8 mm off the floor sitting (an estimate of the frame's outline; the legs' give
     # may well put them down)
     assert sit["contacts"].isdisjoint({"haunch_l", "haunch_r"})
@@ -105,11 +112,9 @@ def test_the_ways_the_engine_chose(moves):
     # stand <-> sit: all at once, over the body's own 25 ticks
     for k in (("stand", "sit"), ("sit", "stand")):
         assert info[k]["stages"] == 1 and t[k].frames[0].dur == 25
-    # up from rest: the hind legs first; down to it: the front first
-    assert info[("rest", "stand")]["plan"].startswith("hind shoulders+hind knees, then front")
-    assert info[("stand", "rest")]["plan"].startswith("front shoulders+front knees, then hind")
-    # between sitting and resting: through standing
-    assert info[("sit", "rest")]["via"] == "stand" and info[("rest", "sit")]["via"] == "stand"
+    # lying level on four feet he goes from and to it as straight, his weight far inside them all the way
+    for k in (("rest", "stand"), ("stand", "rest"), ("rest", "sit"), ("sit", "rest")):
+        assert info[k]["stages"] == 1 and info[k]["margin"] > 30
 
 
 def _all_at_once(a: str, b: str) -> Trick:
@@ -160,9 +165,7 @@ def test_played_on_the_dynamics(moves, tempo):
         assert _ok(r, b) == [], (a, b, tempo, _ok(r, b))
         assert r["max_roll"] < ROLL_MAX - 10, (a, b, tempo, r["max_roll"])
         if tempo == 1.0:
-            # rolls about as much as the body's own change: lying down both end rolled 6 deg onto three
-            # feet (REST's left hind knee stops short), the engine's way 1.0 deg past that on the way, the
-            # same elsewhere
+            # rolls about as much as the body's own change
             old = _judge(_all_at_once(a, b), a, b, D.NOMINAL)
             assert r["max_roll"] <= old["max_roll"] + 1.5, (a, b, r["max_roll"], old["max_roll"])
 

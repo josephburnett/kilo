@@ -27,6 +27,7 @@
 // and tracks_check as sight's worker runs them, each on the tracks the one before left: tracked(). Between two that are
 // not one after the other the camera's turn is not asked for (the gyro's samples are not kept that long), so the tracks
 // are looked for where they were.
+// Where he is and the map (map/) are worked out by their own worker, which this tells of the body as the mind does: mapped.h.
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
 #include <stddef.h>
@@ -45,6 +46,7 @@
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
 #include "stream/worker.h"
+#include "mapped.h"
 #include "turns.h"
 #include "watch/records.h"
 
@@ -105,6 +107,7 @@ class Replay {
     return true;
   }
 
+  const state::Body& body() const { return body_; }
   const state::Reading& reading() const { return reading_; }
   const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
   const state::Sensed& sensed() const { return sensed_; }
@@ -384,7 +387,7 @@ class Replay {
       b.any = true;
       b.solver = solver_;
       b.sway = sway_;
-      streams::WalkPlan::run(body_, asked_, hold_, lean_, b.solver, &solver_);
+      streams::WalkPlan::run(body_, asked_, hold_, lean_, b.sway, b.solver, &solver_);
       streams::WalkSway::run(body_, solver_, b.sway, &sway_);
       if (r.sent) sways_[r.tick % kSways] = sway_;
       walked_.p = engine::plan_record(solver_.last(), r.sent != 0);
@@ -662,6 +665,7 @@ class Replay {
 struct kc_replay {
   explicit kc_replay(const kilo::ModelNumbers& n) : run(n) {}
   kilo::Replay run;
+  std::unique_ptr<kilo::Mapped> mapped;  // the estimator of where he is, when asked for (kc_replay_maps)
 };
 
 #endif

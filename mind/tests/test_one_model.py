@@ -264,12 +264,6 @@ def test_the_consumers_read_the_model():
     # the dynamics are done on the model itself: nothing of its own but the friction it reads from it
     assert D.NOMINAL.body == M and D.NOMINAL.mu == M.contact.foot_mu and not (D.NOMINAL.mu_at or D.NOMINAL.offsets)
     assert M.czp == tuple(P.MODEL_SERVO_CZP)
-    # the trot's pendulum: the model's own centre of mass and trot_rock_extra_ms
-    tip = engine.trot_tip_deg(8, 144.0, 20.0)
-    assert tip != engine.trot_tip_deg(8, 144.0, 20.0, replace(M, com_dx_mm=M.com_dx_mm + 2))
-    assert tip != engine.trot_tip_deg(8, 144.0, 20.0, replace(M, trot_rock_extra_ms=M.trot_rock_extra_ms + 20))
-    assert "n.model.travel.trot_rock_extra_ms" in code("kernel/mind/planner/model.cpp")
-    assert M.trot_rock_extra_ms == P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS
     # no part of the mind keeps numbers of its own beside the model
     assert "views" not in kilo_spec.load()["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))

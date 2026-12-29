@@ -7,7 +7,7 @@ today, and so what works here:
     kilo --host IP status [--json] [--lines N]     the mind and body builds, the body's HELLO and state, link
                                                    counters, and the card: body.json, body-result.txt, the saved
                                                    boots (what kilo card PATH --status reads)
-    kilo --host IP posture NAME [--transition T] [--for S]   hold a posture; REST when it ends
+    kilo --host IP posture NAME [--transition T] [--for S]   take a posture; he stays in it after
     kilo --host IP monitor [--rate HZ] [--duration S] [--json]   live telemetry
     kilo log --host IP [--lines N] [--level L] [--duration S] [--no-follow] [--save [DIR]]
                                                    the mind's log: all it kept (or the last N lines), then live,
@@ -25,7 +25,7 @@ today, and so what works here:
                                                    reboots into it, and this checks both builds when it is back
     kilo fetch --host IP [--out DIR]               every saved boot DIR lacks, as kilo card PATH --fetch
     kilo guard [on|off|status] --host IP [--json]  the distance guard
-    kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
+    kilo trick NAME --host IP      one of his tricks
     kilo camera [status|snap [-o FILE]|stream [--fps N] [--for S] [--dir DIR]] --host IP   Kilo's camera
                                              (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
@@ -47,7 +47,7 @@ key file, or a mind that does not know the key: one line saying what to
 do, exit status 1.
 
 ``posture`` takes control with keepalive and releases it at the end (Ctrl-C,
-``--for``); the mind then latches REST.
+``--for``); he stays as he is.
 If this process dies instead, the mind sees the socket close (or, if the
 machine vanished, two seconds without a keepalive) and does the same.
 """
@@ -218,7 +218,8 @@ def cmd_sight(args: argparse.Namespace, hl: HostLink) -> int:
     if args.json:
         print(json.dumps(P.to_dict(s), indent=2))
     elif refused:
-        print("no sight session: " + ("he is in maintenance (kilo maintenance off)" if s.why == P.KeyReason.MAINTENANCE else "the camera sends no pictures"))
+        print("no sight session: " + {P.KeyReason.MAINTENANCE: "he is in maintenance (kilo maintenance off)", P.KeyReason.LIMP: "he is limp: no picture is recorded of him lying there",
+                                      P.KeyReason.ASLEEP: "he is asleep"}.get(s.why, "the camera sends no pictures"))
     else:
         print(f"sight session ON: every picture is recorded for {s.left_s} s more, {s.pictures} so far" if s.on else
               f"sight session off; {s.pictures} pictures in the last one")
@@ -442,8 +443,8 @@ def cmd_posture(args: argparse.Namespace, hl: HostLink) -> int:
             time.sleep(0.1)
     except KeyboardInterrupt:
         pass
-    hl.release_control()  # the mind latches REST
-    print("released: the mind latched REST")
+    hl.release_control()
+    print("released: he stays as he is")
     return EXIT_OK
 
 
@@ -1033,7 +1034,7 @@ def _prepare_update(args: argparse.Namespace) -> int | None:
 
 def _release(hl: HostLink) -> None:
     try:
-        hl.release_control()  # the mind latches REST
+        hl.release_control()
     except HostError:
         pass
 
@@ -1050,7 +1051,27 @@ def _prepare_flash(args: argparse.Namespace) -> int | None:
     return None
 
 
-HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_monitor, "log": cmd_log,
+def cmd_map(args: argparse.Namespace, hl: HostLink) -> int:
+    """`kilo map [clear|save|status] --host IP`: what his map holds, and what the card has of it."""
+    m = hl.map({"clear": 1, "save": 2}.get(args.mode, 0))
+    if args.json:
+        print(json.dumps(P.to_dict(m), indent=2))
+        return EXIT_OK
+    F = P.MapStatus
+    if not m.flags & F.RUNS:
+        print("no map: nothing works out where he is")
+        return EXIT_ERR
+    began = {P.MapFileEvent.LOADED: "he began with the card's map", P.MapFileEvent.OTHER_VERSION: "the card's map was of another version: set aside",
+             P.MapFileEvent.DAMAGED: "the card's map was damaged: set aside"}.get(m.began, "the card had no map")
+    where = "not begun yet" if not m.flags & F.BEGUN else "he has not found himself in it since the start" if m.flags & F.ADRIFT else "he is lost in it" if m.flags & F.LOST else "he knows where he is in it"
+    print(f"map: {m.keys} keyframes, {m.landmarks} landmarks; {where}; {began}")
+    print(f"card: saved {m.saves} times in this boot" + (f", {m.saved_bytes} B the last time" if m.saved_bytes else "") + (f"; {m.failed} times the card did not take it" if m.failed else ""))
+    if args.mode == "clear":
+        print("forgotten: he begins a new map where he stands, and the card's file is removed")
+    return EXIT_OK
+
+
+HOST_COMMANDS = {"status": cmd_status, "map": cmd_map, "posture": cmd_posture, "monitor": cmd_monitor, "log": cmd_log,
                  "flash": cmd_flash, "reboot": cmd_reboot, "update": cmd_update, "guard": cmd_guard,
                  "maintenance": cmd_maintenance, "sight": cmd_sight,
                  "trick": cmd_trick,

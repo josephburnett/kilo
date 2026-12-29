@@ -43,6 +43,7 @@ class Mapped final : stream::Recorded {
     made_.clear();
     clock_.t = t_us;
     if (!begun_) begin_with(nullptr, 0);
+    if (worker_->began() == 0xFF) step();
     if (kind == KILO_WALK_RECORD_FRAME && n >= sizeof(kilo_rec_frame_t)) {
       kilo_rec_frame_t f;
       memcpy(&f, data, sizeof f);

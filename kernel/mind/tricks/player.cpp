@@ -103,7 +103,6 @@ uint32_t TrickPlayer::start(const Trick& trick, const state::Moment* from, bool 
   ask_.mirror = mirror;
   ask_.known = from != nullptr;
   if (from != nullptr) ask_.from = *from;
-  ask_.corners = trick.checks == Checks::Predictor;
   if (trick.flags & kTrickFallOk) {
     engine::Prediction own = *trick.own;
     if (mirror) engine::mirrored(*trick.own, &own);
@@ -119,7 +118,6 @@ uint32_t TrickPlayer::start(const Trick& trick, const state::Moment* from, bool 
         hit = true;
       }
     }
-    // (a move checked otherwise, the rear-up or one of the original's: the nominal model alone)
     predicting_ = !hit;
   }
   stops_.drop();
@@ -336,40 +334,19 @@ bool TrickPlayer::predict_step(uint64_t now) {
 
 // What the check found, into the play's result. True when it may play.
 bool TrickPlayer::say_check() {
-  static const char* const kGroup[] = {"front shoulders", "hind shoulders", "front knees", "hind knees"};
   const engine::Checked& c = result_.check;
-  const limits::Verdict& v = c.load;
   result_.load_kgcm = prediction().load_kgcm;
   result_.over_s = prediction().over_s;
   result_.load_joint = (int8_t)prediction().load_joint;
   result_.load_frame = (uint8_t)prediction().load_frame;
   result_.margin_mm = prediction().margin;
-  char asked[120] = "";
-  if (v.says != KILO_LIMIT_SAYS_NONE) {
-    const int level = planner::round_i(v.kgcm * 100), s = planner::round_i(v.asks_s * 100);
-    format(asked, sizeof asked, ": the %s past %d.%02d for %d.%02d s, %u plays held as much, %u gave way", kGroup[v.group],
-           level / 100, level % 100, s / 100, s % 100, (unsigned)v.held, (unsigned)v.gave);
+  if (c.refused != KILO_MOVE_CHECK_NONE) {
+    fail("refused: no prediction from the model");
+    return false;
   }
-  switch (c.refused) {
-    case KILO_MOVE_CHECK_NONE:
-      // the moves that turn him faster than the board's balance follows: recorded, played as planned
-      if (!(trick_->flags & kTrickFallOk)) result_.fast = too_fast(model_, *trick_, speed_, prediction());
-      return true;
-    case KILO_MOVE_CHECK_NO_PREDICTION: format(error_, sizeof error_, "refused: no prediction from the model"); break;
-    case KILO_MOVE_CHECK_FALLS:
-      format(error_, sizeof error_, "refused: he fell or lost his balance in %u of %u from here on this body (%u) with this design (%u)", (unsigned)c.limit.gave,
-             (unsigned)(c.limit.gave + c.limit.held), (unsigned)KILO_BODY, (unsigned)move_design(trick_->name));
-      break;
-    case KILO_MOVE_CHECK_TIPS:
-      format(error_, sizeof error_, "refused: the model says he tips over: %s", prediction().why != nullptr ? prediction().why : "?");
-      break;
-    case KILO_MOVE_CHECK_UNTRIED:
-      format(error_, sizeof error_, "refused: untested, beyond what he has been shown to hold%s", asked);
-      break;
-    default: format(error_, sizeof error_, "refused: it gave way before%s", asked); break;
-  }
-  fail(error_);
-  return false;
+  // the moves that turn him faster than the board's balance follows: recorded, played as planned
+  if (!(trick_->flags & kTrickFallOk)) result_.fast = too_fast(model_, *trick_, speed_, prediction());
+  return true;
 }
 
 // Where a stop would take him, worked out while the move plays (engine/stops.h), in what the pass has left.

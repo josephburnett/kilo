@@ -22,7 +22,6 @@ def test_model_masses_and_reach():
     assert abs(cy) < 1e-9 and cx == pytest.approx(7.5 + M.com_dx_mm, abs=0.2)
     assert cz == pytest.approx(-3.0 + M.com_dz_mm, abs=0.3)
     assert H == pytest.approx(76.0, abs=0.1)
-    assert M.tau_s(80) == pytest.approx(0.090, abs=0.001)  # the 90 ms tip time constant
     for leg in LEGS:
         for x, z in ((0, H), (20, 70), (-25, 60), (10, 85)):
             t1, t2 = M.ik(leg, x, z)

@@ -6,6 +6,7 @@
 #include <map>
 #include <vector>
 #include "flash/flasher.h"
+#include <algorithm>
 #include "map/worker.h"
 #include "tests/records.h"
 #include "vision/worker.h"
@@ -199,15 +200,18 @@ struct Order final : map::Worker {
   }
 };
 
+// in_use: sight is in use from the first frame on (the worker is told so itself: the tests of what it records then; the
+// switch and who may ask for it are test_sight_in_use's).
 struct VisionRig : MindRig {
   made::MadeCamera cam;
   vision::Worker vision;
-  explicit VisionRig(uint32_t ram = 32u << 20, made::MadeCamera::Paint paint = made::pattern)
+  explicit VisionRig(uint32_t ram = 32u << 20, made::MadeCamera::Paint paint = made::pattern, bool in_use = true)
       : MindRig(remote_cfg()), cam(body.clock, true, std::move(paint)), vision(body.clock, cam, mind.kilo().body) {
     attach_history();
     attach_recorder(ram);
     mind.attach_camera(cam);
     mind.attach_vision(vision, false);
+    vision.use(in_use);
   }
 };
 
@@ -402,30 +406,34 @@ void test_the_picture_moves() {
          (unsigned)alike, (unsigned)others);
 }
 
+// A wall of patches, seen square on, that goes `step` px of the working picture across a frame (and half that up).
+uint16_t wall(uint32_t x, uint32_t y, uint32_t seq, double step) {
+  static std::vector<uint16_t> cell(320 * 240);  // of 2 x 2 pixels: a pixel of the working picture
+  static uint32_t made_for = 0;
+  static double made_step = -1;
+  if (made_for != seq || made_step != step) {
+    made_for = seq, made_step = step;
+    const double dx = step * seq, dy = -step / 2 * seq;
+    for (uint32_t j = 0; j < 240; j++)
+      for (uint32_t i = 0; i < 320; i++) {
+        double sum = 0;  // the wall's mean over the pixel: four places of it
+        for (int k = 0; k < 4; k++) {
+          const double u = i + 0.25 + 0.5 * (k % 2) - dx, v = j + 0.25 + 0.5 * (k / 2) - dy, a = 0.87 * u + 0.5 * v, b = -0.5 * u + 0.87 * v;
+          sum += 500 + 300 * (2 * made::lattice((int)std::floor(a / 26), (int)std::floor(b / 26), 3) - 1) +
+                 120 * (2 * made::lattice((int)std::floor(a / 6.5), (int)std::floor(b / 6.5), 4) - 1);
+        }
+        cell[j * 320 + i] = (uint16_t)(sum / 4);
+      }
+  }
+  return cell[y / 2 * 320 + x / 2];
+}
+
 // A wall of patches that moves across the picture, a known way a frame: every working picture's corners are counted
 // (POINTS), the tracks through it are recorded (TRACKS) and go the way the wall goes, and what they did together is the
 // picture's own motion (TRACKS_RESIDUAL); the recording's whole frames through the stages again give tracks too.
 void test_the_tracks() {
   constexpr double kStep = 3;  // px of the working picture a frame
-  VisionRig r(32u << 20, [](uint32_t x, uint32_t y, uint32_t seq) {
-    static std::vector<uint16_t> cell(320 * 240);  // of 2 x 2 pixels: a pixel of the working picture
-    static uint32_t made_for = 0;
-    if (made_for != seq) {
-      made_for = seq;
-      const double dx = kStep * seq, dy = -kStep / 2 * seq;
-      for (uint32_t j = 0; j < 240; j++)
-        for (uint32_t i = 0; i < 320; i++) {
-          double sum = 0;  // the wall's mean over the pixel: four places of it
-          for (int k = 0; k < 4; k++) {
-            const double u = i + 0.25 + 0.5 * (k % 2) - dx, v = j + 0.25 + 0.5 * (k / 2) - dy, a = 0.87 * u + 0.5 * v, b = -0.5 * u + 0.87 * v;
-            sum += 500 + 300 * (2 * made::lattice((int)std::floor(a / 26), (int)std::floor(b / 26), 3) - 1) +
-                   120 * (2 * made::lattice((int)std::floor(a / 6.5), (int)std::floor(b / 6.5), 4) - 1);
-          }
-          cell[j * 320 + i] = (uint16_t)(sum / 4);
-        }
-    }
-    return cell[y / 2 * 320 + x / 2];
-  });
+  VisionRig r(32u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, kStep); });
   r.start();
   r.run_ms(3300);
   const std::vector<Rec> rs = ram_records(r.mind.recorder().flight());
@@ -571,10 +579,56 @@ void test_what_sight_did_not_get() {
   CHECK(shed_said(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_TX).records == 0);
 }
 
+// Sight in use: the one switch for the pictures a person could look at. By default it is off, and neither the working picture
+// nor the whole frame is recorded; a mode asks for it through the request path; it goes off by itself when he is put into
+// maintenance, and is refused there. What sight makes of the pictures is recorded either way.
+void test_sight_in_use() {
+  VisionRig r(64u << 20, made::pattern, false);
+  r.start();
+  r.run_ms(6000);
+  const auto recs = [&r] { return ram_records(r.mind.recorder().flight()); };
+  const auto looked = [&] { return pictures(recs(), KILO_WALK_RECORD_HALF).size() + pictures(recs(), KILO_WALK_RECORD_RAW).size(); };
+  CHECKF(looked() == 0 && !r.mind.kilo().now.sight.in_use(), "%zu pictures recorded with sight not in use", looked());
+  CHECK(pictures(recs(), KILO_WALK_RECORD_REDUCED).size() > 60 && count_kind(recs(), KILO_WALK_RECORD_TRACKS) > 60);
+  CHECK(r.vision.ledger().stage(KILO_STAGE_RAW_PACK).runs == 0);
+  // a mode asks for it
+  const char* why = r.mind.sight_wanted(true);
+  CHECKF(why == nullptr && r.mind.kilo().now.sight.by == KILO_SIGHT_USE_MODE, "%s", why != nullptr ? why : "");
+  r.run_ms(11000);
+  const size_t halves = pictures(recs(), KILO_WALK_RECORD_HALF).size(), raws = pictures(recs(), KILO_WALK_RECORD_RAW).size();
+  CHECKF(halves >= 10 && halves <= 12 && raws >= 2 && raws <= 3, "%zu working pictures and %zu whole frames in 11 s", halves, raws);
+  // a session beside it: every working picture; its end leaves the mode's use
+  CHECK(r.mind.sight_session(1).on == 1 && r.mind.kilo().now.sight.by == (KILO_SIGHT_USE_MODE | KILO_SIGHT_USE_SESSION));
+  r.run_ms(2000);
+  CHECK(pictures(recs(), KILO_WALK_RECORD_HALF).size() >= halves + 28);
+  CHECK(r.mind.sight_session(0).on == 0 && r.mind.kilo().now.sight.by == KILO_SIGHT_USE_MODE);
+  CHECK(r.mind.sight_wanted(false) == nullptr && !r.mind.kilo().now.sight.in_use());
+  r.run_ms(1000);
+  size_t from = looked();
+  r.run_ms(6000);
+  CHECKF(looked() == from, "%zu pictures after the mode let go", looked() - from);
+  // maintenance: off by itself, and refused
+  CHECK(r.mind.sight_wanted(true) == nullptr);
+  kilo_host_maintenance_status_t m = {};
+  CHECK(r.mind.maintenance(1, &m) == nullptr && !r.mind.kilo().now.sight.in_use());
+  CHECK(r.mind.sight_wanted(true) != nullptr && !r.mind.kilo().now.sight.in_use());
+  std::vector<std::pair<uint8_t, uint8_t>> said;
+  for (const auto& u : all<kilo_rec_sight_use_t>(recs(), KILO_WALK_RECORD_SIGHT_USE)) said.push_back({u.v.by, u.v.why});
+  const std::vector<std::pair<uint8_t, uint8_t>> want = {
+      {KILO_SIGHT_USE_MODE, KILO_SIGHT_SESSION_EVENT_BEGAN}, {KILO_SIGHT_USE_MODE | KILO_SIGHT_USE_SESSION, KILO_SIGHT_SESSION_EVENT_BEGAN},
+      {KILO_SIGHT_USE_MODE, KILO_SIGHT_SESSION_EVENT_ASKED}, {0, KILO_SIGHT_SESSION_EVENT_ASKED},
+      {KILO_SIGHT_USE_MODE, KILO_SIGHT_SESSION_EVENT_BEGAN}, {0, KILO_SIGHT_SESSION_EVENT_MAINTENANCE}};
+  CHECK(said == want);
+  size_t asked = 0, refused = 0;
+  for (const auto& q : all<kilo_rec_request_t>(recs(), KILO_WALK_RECORD_REQUEST))
+    if (q.v.what == KILO_REQUEST_WHAT_SIGHT_USE) asked++, refused += !q.v.accepted;
+  CHECKF(asked == 4 && refused == 1, "%zu asked through the request path, %zu refused", asked, refused);
+}
+
 // A sight session: every working picture is recorded until it has had its time, was ended or he is put into maintenance; it goes
 // through the one request path, is refused where it cannot be, and moves nothing.
 void test_a_sight_session() {
-  VisionRig r(256u << 20);
+  VisionRig r(256u << 20, made::pattern, false);
   const uint32_t lasts = (uint32_t)a_body().numbers.loops.sight.session_s;
   r.start();
   r.run_ms(3000);
@@ -592,7 +646,7 @@ void test_a_sight_session() {
   r.run_ms(500);
   from = halves();
   r.run_ms(4000);
-  CHECKF(halves() - from >= 3 && halves() - from <= 5, "one a second again: %zu in 4 s", halves() - from);
+  CHECKF(halves() == from, "none after it: %zu in 4 s", halves() - from);
   // by itself
   r.mind.sight_session(1);
   r.run_ms(lasts * 1000 + 100);
@@ -733,8 +787,8 @@ struct CardVisionRig : VisionRig {
   record::CardHand hand;
   SimCardCore core;
   record::Saver saver;
-  explicit CardVisionRig(FakeCard& c, uint32_t ram = 32u << 20)
-      : VisionRig(ram), card(c), core(hand, c, body.clock), saver(body.clock, mind.log(), mind.recorder(), mind.log(), c, hand) {
+  explicit CardVisionRig(FakeCard& c, uint32_t ram = 32u << 20, made::MadeCamera::Paint paint = made::pattern)
+      : VisionRig(ram, std::move(paint)), card(c), core(hand, c, body.clock), saver(body.clock, mind.log(), mind.recorder(), mind.log(), c, hand) {
     c.set_clock(body.clock);
     c.write_us = 33000;  // a block, as the Pi's bench measured it
     card_core = &core;
@@ -757,13 +811,27 @@ struct CardVisionRig : VisionRig {
 // A card as fast as the bench measured takes everything; one that stops for a while costs raw pictures, and
 // when it goes on they come back, and SHED says both.
 void test_card() {
+  {  // as he is by default, awake and sight not in use: no picture a person could look at, and the card keeps up
+    FakeCard card;
+    CardVisionRig r(card, 16u << 20);
+    r.vision.use(false);
+    r.start();
+    r.run_ms(20000);
+    const std::vector<Rec> rs = r.on_card(1);
+    CHECK(r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == 0 && r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == 0);
+    CHECKF(pictures(rs, KILO_WALK_RECORD_RAW).empty() && pictures(rs, KILO_WALK_RECORD_HALF).empty() && pictures(rs, KILO_WALK_RECORD_REDUCED).size() > 250 &&
+               count_kind(rs, KILO_WALK_RECORD_TRACKS) > 250, "%zu whole frames, %zu working pictures on the card", pictures(rs, KILO_WALK_RECORD_RAW).size(),
+           pictures(rs, KILO_WALK_RECORD_HALF).size());
+    CHECKF(r.saver.behind_max_s() <= 2 && r.saver.cap() == (512ull - KILO_HOST_RECORD_CARD_RESERVE_MB) << 20,
+           "%u s behind, room for %u MB", (unsigned)r.saver.behind_max_s(), (unsigned)(r.saver.cap() >> 20));
+  }
+  // with sight in use: the working picture once a second and a whole frame every five
   FakeCard card;
   CardVisionRig r(card, 16u << 20);
   r.start();
   r.run_ms(20000);
   CHECK(r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == 0 && r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == 0);
-  CHECKF(r.saver.behind_max_s() <= 4 && r.saver.cap() == (512ull - KILO_HOST_RECORD_CARD_RESERVE_MB) << 20,
-         "%u s behind, room for %u MB", (unsigned)r.saver.behind_max_s(), (unsigned)(r.saver.cap() >> 20));
+  CHECKF(r.saver.behind_max_s() <= 4, "%u s behind", (unsigned)r.saver.behind_max_s());
   r.core.extra_us = 60000000;  // one call that takes a minute
   r.run_ms(1500);
   r.core.extra_us = 0;
@@ -773,6 +841,73 @@ void test_card() {
   CHECKF(raw.count > 0 && raw.why == KILO_SHED_WHY_RAM && raw.last_why == KILO_SHED_WHY_RECORDED_AGAIN, "%u shed, last %u",
          (unsigned)raw.count, raw.last_why);
   check_body_whole(rs);
+}
+
+// The map on the card: a file of its own beside the recordings. It is written as he is put into maintenance, read at the
+// next start, set aside when it is not one he loads, and removed when he is asked to forget it; MAP_FILE says each.
+void test_the_map_on_the_card() {
+  FakeCard card;
+  const char* kFile = "kilomap/map.kmap";
+  struct Boot : CardVisionRig {
+    std::unique_ptr<map::Worker> map;
+    // (a wall that stands still before him: corners to follow, and a keyframe of them)
+    explicit Boot(FakeCard& c) : CardVisionRig(c, 64u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, 0); }), map(new map::Worker(body.clock, mind.kilo().body)) { mind.attach_map(*map, false); }
+    std::vector<uint8_t> files() {
+      std::vector<uint8_t> out;
+      for (const auto& f : all<kilo_rec_map_file_t>(ram_records(mind.recorder().flight()), KILO_WALK_RECORD_MAP_FILE)) out.push_back(f.v.event);
+      return out;
+    }
+  };
+  size_t recordings = 0;
+  {
+    Boot r(card);
+    r.start();
+    r.run_ms(8000);
+    CHECK(card.files.count(kFile) == 0);
+    kilo_host_map_status_t st = r.mind.map_asked(0);
+    int wheres = 0, no_view = 0, no_body = 0;
+    for (const auto& w : all<kilo_rec_where_t>(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE))
+      wheres++, no_view += (w.v.flags & KILO_WHERE_FLAGS_NO_VIEW) != 0, no_body += (w.v.flags & KILO_WHERE_FLAGS_NO_BODY) != 0;
+    CHECKF((st.flags & KILO_MAP_STATUS_BEGUN) != 0 && st.began == KILO_MAP_FILE_EVENT_NONE && st.keys >= 1 && st.saves == 0,
+           "%u keyframes, %u landmarks, flags %02x; %d pictures, the camera's place unknown in %d, nothing of the body in %d", st.keys, st.landmarks, st.flags, wheres,
+           no_view, no_body);
+    kilo_host_maintenance_status_t m = {};
+    CHECK(r.mind.maintenance(1, &m) == nullptr);
+    r.run_ms(4000);
+    CHECK(card.files.count(kFile) == 1 && card.files.count("kilomap/map.new") == 0);
+    const map::Stored s = map::stored(card.files[kFile].data(), (uint32_t)card.files[kFile].size());
+    st = r.mind.map_asked(0);
+    CHECKF(s.event == KILO_MAP_FILE_EVENT_LOADED && s.keys >= 1 && st.saves >= 1 && st.saved_bytes == card.files[kFile].size() && st.failed == 0,
+           "%u keyframes in %zu bytes, saved %u times", s.keys, card.files[kFile].size(), st.saves);
+    const std::vector<uint8_t> said = r.files();
+    CHECK(said.size() >= 2 && said[0] == KILO_MAP_FILE_EVENT_NONE && said.back() == KILO_MAP_FILE_EVENT_SAVED);
+    for (const auto& kv : card.files) recordings += kv.first.compare(0, 8, "kilorec/") == 0;
+    CHECK(recordings > 0);
+  }
+  const std::vector<uint8_t> kept = card.files[kFile];
+  if (kept.empty()) return;
+  {  // the next boot begins with it, and forgets it when asked
+    Boot r(card);
+    r.start();
+    r.run_ms(6000);
+    kilo_host_map_status_t st = r.mind.map_asked(0);
+    CHECKF(st.began == KILO_MAP_FILE_EVENT_LOADED && st.keys >= 1 && !r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_LOADED, "began %u with %u keyframes",
+           st.began, st.keys);
+    CHECK(card.files[kFile] == kept || map::stored(card.files[kFile].data(), (uint32_t)card.files[kFile].size()).event == KILO_MAP_FILE_EVENT_LOADED);
+    r.mind.map_asked(1);
+    r.run_ms(3000);
+    const std::vector<uint8_t> said = r.files();
+    CHECK(std::count(said.begin(), said.end(), (uint8_t)KILO_MAP_FILE_EVENT_CLEARED) == 1);
+  }
+  {  // one that is damaged is set aside, and he begins with none
+    card.files[kFile] = kept;
+    card.files[kFile][kept.size() / 2] ^= 0x40;
+    Boot r(card);
+    r.start();
+    r.run_ms(5000);
+    CHECK(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_DAMAGED && r.mind.map_asked(0).began == KILO_MAP_FILE_EVENT_DAMAGED);
+    CHECK(card.files.count("kilomap/map.aside") == 1 && card.files["kilomap/map.aside"].size() == kept.size());
+  }
 }
 
 // A card nearly full of a boot nobody has fetched: no picture is written over it, the body's records go on; the
@@ -802,7 +937,11 @@ void test_card_full() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char**) {
+  if (argc > 1) {  // (one test by itself, while working on it)
+    test_the_map_on_the_card();
+    return report("test_vision");
+  }
   test_runner();
   test_every();
   test_reduce();
@@ -813,12 +952,14 @@ int main() {
   test_while_the_board_is_flashed();
   test_no_camera();
   test_what_sight_did_not_get();
+  test_sight_in_use();
   test_a_sight_session();
   test_a_session_moves_nothing();
   test_the_estimators_worker();
   test_ram_shedding();
   test_card();
   test_card_full();
+  test_the_map_on_the_card();
   std::printf("  sizeof(Worker) %zu B\n", sizeof(vision::Worker));
   return report("vision");
 }

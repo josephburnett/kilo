@@ -5,6 +5,7 @@
 #include <string>
 #include "learn.h"
 #include "learn/bound.h"
+#include "learn/held.h"
 #include "over.h"
 #include "record/plays.h"
 
@@ -36,8 +37,12 @@ Residuals left_over(const recording::Recording& r) {
     const kilo_rec_posture_error_t e = state::posture_error_record(over.reading(), over.sensed());
     // (the posture he is in and his servos hold: limp he lies as he fell)
     if (e.against == (uint8_t)over.sensed().is() && over.sensed().upright() && (over.reading().t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0) {
-      if (e.has_pitch) out.add("posture off", e.err_pitch / 16.0);
-      out.add("posture off", e.err_roll / 16.0);
+      // (against the attitude the posture had in that boot)
+      double pitch = 0, roll = 0;
+      attitude_in(r.boot(), over.sensed().where(), &pitch, &roll);
+      const PitchRoll<double> off = tilt_off_deg(over.reading().t.pitch / 16.0, over.reading().t.roll / 16.0, pitch, roll);
+      if (e.has_pitch) out.add("posture off", off.pitch);
+      out.add("posture off", off.roll);
     }
     const perception::TouchResidual& touch = over.touch_residual();
     if (touch.due && touch.second.readings != 0) {

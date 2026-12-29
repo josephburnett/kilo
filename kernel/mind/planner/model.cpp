@@ -97,7 +97,8 @@ BodyModel::BodyModel(const ModelNumbers& n) {
   ground_frac[0] = (real)n.model.travel.walk_ground_frac;
   ground_frac[1] = (real)n.model.travel.trot_ground_frac;
   ground_frac[2] = (real)n.model.travel.crawl_ground_frac;
-  trot_rock_extra_ms = (real)n.model.travel.trot_rock_extra_ms;
+  leg_stiffness_g_s2 = (real)n.model.sway.leg_stiffness_g_s2;
+  leg_damping_g_s = (real)n.model.sway.leg_damping_g_s;
   stop.walk_decel_mm_s2 = (double)n.model.travel.walk_stop_decel_mm_s2;
   stop.trot_decel_mm_s2 = (double)n.model.travel.trot_stop_decel_mm_s2;
   stop.slack_mm = (double)n.model.travel.stop_slack_mm;

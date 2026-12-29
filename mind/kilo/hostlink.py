@@ -30,7 +30,7 @@ in protocol/wire.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
     hl.trick("hi")                              # one of the original firmware's tricks (TRICK; again: stop)
     hl.bench(count=32)                          # [P.HostBenchResult]: the SD card's write times (controller)
     hl.rec_save(); hl.rec_delete(boot)          # a save to the card now; earlier boots' recordings off the card
-    hl.close()                                  # the mind latches REST if this was the controller
+    hl.close()                                  # he stays as he is
 
 Every command gets exactly one reply carrying its seq (STATUS for
 STATUS_REQ, WALK_INFO for WALK_LIST, RESULT otherwise); ``command()`` raises
@@ -241,8 +241,8 @@ class HostLink:
         return self.request(P.HostStatusReq())
 
     def take_control(self, keepalive: bool = True) -> None:
-        """Become the controller. With keepalive the mind drops control (and
-        latches REST) after host.keepalive_timeout_ms of silence; a thread
+        """Become the controller. With keepalive the mind drops control after
+        host.keepalive_timeout_ms of silence; a thread
         here sends KEEPALIVE every host.keepalive_send_ms until close()."""
         self.command(P.HostControl(take=1, keepalive=int(keepalive)))
         if keepalive and self._keepalive is None:
@@ -447,6 +447,13 @@ class HostLink:
             raise HostError(f"SIGHT_SESSION: unexpected reply {type(r).__name__}")
         return r
 
+    def map(self, mode: int = 0) -> Any:
+        """MAP: 0 only ask, 1 have him forget his map, 2 have it saved now. P.HostMapStatus."""
+        r = self.command(P.HostMap(mode=int(mode)))
+        if not isinstance(r, P.HostMapStatus):
+            raise HostError(f"MAP: unexpected reply {type(r).__name__}")
+        return r
+
     def guard(self, mode: int = 2) -> Any:
         """GUARD: 0 off, 1 on, 2 only ask. P.HostGuardStatus (HostRefused UNKNOWN_TYPE from a mind without it)."""
         r = self.command(P.HostGuard(mode=int(mode)))
@@ -463,7 +470,7 @@ class HostLink:
         return r
 
     def trick(self, name: str) -> str:
-        """TRICK: one of the original firmware's tricks by name, the risky ones too; it sets the wish as a
+        """TRICK: one of his tricks by name; it sets the wish as a
         remote key does (the newest wins; a trick playing ends the safe way first). The RESULT's text ("asked");
         HostRefused BAD_ARG (no such trick), BUSY (a client holds the body), UNKNOWN_TYPE (a mind without it)."""
         r = self.command(P.HostTrick(name=name.encode("ascii", "replace")[:15]))

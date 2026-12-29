@@ -8,7 +8,7 @@
     kilo record status --host IP                    the RAM ring, what a power cut would lose, the card
     kilo record fetch --host IP [--last 10m | --since 20m [--until 5m] | --from S --to S | --all] [--boot N]
                       [--out DIR]                   a time range of everything recorded (DIR/rec-....krec)
-    kilo record save --host IP                      save to the card now (always on; takes control: REST after)
+    kilo record save --host IP                      save to the card now (always on; takes control)
     kilo record decode FILE [--csv OUT] [--json] [--log] [--plot PNG] [--from S --to S]   (no Kilo needed)
     kilo bench sd --host IP [--count N]             the SD card's write times (Kilo limp; takes control)
     kilo metrics --host IP                          the session's counters since boot
@@ -476,6 +476,8 @@ def _fetch(args: argparse.Namespace, hl: HostLink, did: dict[str, Any]) -> int:
         print(f"kilo fetch: stopped at boot {failed[0]}: nothing of it was kept; fetch again to go on from there",
               file=sys.stderr)
     elif not clash:  # a card numbered afresh: its boot numbers are not the folder's
+        for line in R.keep_map(hl.card_file(P.RecFetchWhat.MAP), rs.boot):  # (his map: outside the repository)
+            print(line)
         for line in R.write_card_files(out, rs.boot, {n: hl.card_file(w) for n, w in R.CARD_FILES.items()}):
             print(line, flush=True)
     _index(out, {b: "network" for b in wrote}, when)
@@ -571,8 +573,7 @@ def cmd_record(args: argparse.Namespace, hl: HostLink) -> int:
             return EXIT_ERR
         finally:
             _release(hl)
-        print(f"card saver: {text or 'saving now'}"
-              + " (taking control made the mind latch REST)")
+        print(f"card saver: {text or 'saving now'}")
         return EXIT_OK
     try:
         rs = hl.rec_status()

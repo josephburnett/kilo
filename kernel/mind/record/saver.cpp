@@ -11,7 +11,8 @@ namespace record {
 namespace {
 
 constexpr char kDir[] = "kilorec";
-constexpr char kMapDir[] = "kilomap", kMap[] = "kilomap/map.kmap", kMapNew[] = "kilomap/map.new", kMapAside[] = "kilomap/map.aside";
+constexpr char kMapDir[] = "kilomap", kMapNew[] = "kilomap/map.new", kMapAside[] = "kilomap/map.aside";
+constexpr const char* kMap = kMapFile;
 constexpr char kBench[] = "kilorec/bench.tmp";
 constexpr uint32_t kRunsMagic = 0x4E55524Bu;  // "KRUN"
 constexpr uint32_t kRunsVersion = 1;
@@ -388,7 +389,7 @@ void Saver::step_scan() {
         map_off_ += (uint32_t)n;
         return;
       }
-      // (the room is one byte more than the largest map: a file that fills it is no map of his)
+      // (a file longer than the room is cut short there: no map of his, as its keeper will find)
       return done(n < 0 ? 0 : map_off_);
     }
     default:

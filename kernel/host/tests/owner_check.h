@@ -45,7 +45,7 @@ inline OwnerTally check_who_had_him(const std::vector<Rec>& rs, const state::Own
   }
   CHECKF(n.turns > 0 && n.activities > 0, "%s: %u turns, %u activities", what, n.turns, n.activities);
   same(live.now(), live.name(), "at the end", rs.empty() ? 0 : rs.back().t_us);
-  CHECKF(live.left_lying() == o.left_lying(), "%s: left lying %d, replayed %d", what, live.left_lying(), o.left_lying());
+  CHECKF(live.started() == o.started(), "%s: started %d, replayed %d", what, live.started(), o.started());
   return n;
 }
 

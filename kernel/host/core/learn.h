@@ -259,7 +259,7 @@ struct kl_diagonal {
   uint32_t boot, build;
   int64_t tick;
   int32_t direction, swing_ticks, sign, n_roll;
-  double speed, stride, lift, land, roll[kKlRoll];
+  double speed, stride, lift, land, roll[kKlRoll], sway[kKlRoll];
 };
 struct kl_rock_group {
   uint32_t build;
@@ -267,8 +267,8 @@ struct kl_rock_group {
   double speed, stride, land, tip, tip_sd, model;
 };
 struct kl_rock_says {
-  int32_t groups, few, fitted;
-  double extra_ms, catch_deg, rms, fitted_rms, best_extra_ms, best_rms, longer_off;
+  int32_t groups, few;
+  double rms;
 };
 
 // The model against a run (learn/fit.h Score), a number a fit may change (Param), how well one is known (Known, and each
@@ -412,11 +412,9 @@ int kl_legs(int rule, int outcome);
 void kl_strength_of(const kl_pull* plays, int n, double hold_kgcm, kl_strength* o);
 void kl_margin_of(const kl_kept* plays, int n, kl_margin* o);
 void kl_lasting_of(const double* v, int n, kl_lasting* o);
-int kl_diagonals(const void* r, uint32_t run, int64_t lo, int64_t hi, kl_diagonal* o, int cap);  // the walk of that id (0: the only one), its records from lo to hi
+int kl_diagonals(const void* r, const void* body, uint32_t run, int64_t lo, int64_t hi, kl_diagonal* o, int cap);  // the walk of that id (0: the only one), its records from lo to hi
 double kl_tip(const kl_diagonal* like, int n);
-int kl_rocking(const void* body, const kl_diagonal* all, int n, kl_rock_says* says, kl_rock_group* o, int cap, uint32_t* boots, int boots_cap);
-void kl_rock_held_out(const void* body, const kl_diagonal* all, int n, double* sd_ms, kl_held_out* o);  // of trot_rock_extra_ms, in deg of the tips
-double kl_caught(const void* body, const kl_rock_group* groups, int n, double extra_ms, double* catch_deg);  // the rms
+int kl_rocking(const kl_diagonal* all, int n, kl_rock_says* says, kl_rock_group* o, int cap, uint32_t* boots, int boots_cap);
 
 // A run in which the mind streamed poses (learn/segment.h segment_of), and its lists, as long as it says; null: none.
 void* kl_segment_of(const void* r, uint32_t run, int tricks, int min_ticks, kl_segment* o);

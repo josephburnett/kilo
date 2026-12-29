@@ -73,7 +73,8 @@ std::vector<uint8_t> recording_of(Made& m, const std::string& mark, const state:
   body_said->tells(map.get());
   vision->hands_to(map.get());
   map->begin(how.map != nullptr ? how.map->data() : nullptr, how.map != nullptr ? (uint32_t)how.map->size() : 0);
-  if (how.session) vision->session(rec, true, clock.t);
+  map->step();
+  if (how.session) vision->use(true), vision->session(rec, true, clock.t);
 
   size_t next = 0;
   const std::vector<Record>& records = m.run->records();

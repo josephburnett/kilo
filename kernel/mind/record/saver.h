@@ -97,6 +97,8 @@ class BenchSink {
   ~BenchSink() = default;
 };
 
+constexpr const char* kMapFile = "kilomap/map.kmap";  // his map on the card
+
 // Who keeps the map (the Mind, for the estimator's worker: map/worker.h): the saver reads the card's file for it at the
 // start and writes it when asked. The saver knows nothing of what is in it.
 class MapStore {

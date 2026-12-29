@@ -31,7 +31,7 @@ he is doing, he goes there from where he is:
 - on a side or his back, he gets up first, with the same checked get-up he
   does by himself (it waits until he lies still), then does what was asked.
   On his nose or tail there is no get-up: the key is refused;
-- sitting or resting, a walk (or the rear-up) stands up first;
+- sitting or resting, a walk, the rear-up or come here stands up first;
 - then the key's own move.
 
 A key pressed while an earlier one is still on its way replaces it: only
@@ -96,6 +96,9 @@ at the latest (`[board_imu]` `settled_most_ticks`). Then press B6: he stands up 
 his eyes give the refused signal, it does not yet; the board goes on trying every 5 seconds while he is limp. If he still will not
 stand after a minute, switch him off and on with him lying still.
 
+**The laptop.** What the laptop asks he keeps doing when it lets go of him or the
+connection drops: he stays as he is, as after a key.
+
 **Maintenance.** For charging him or working on him, from the laptop:
 `kilo maintenance on --host IP` (`off`, `status`). He lies down, goes limp
 and then nothing moves him. Every key is refused but A7, which rests him and
@@ -103,18 +106,19 @@ makes him limp again, and C7 while he is still on his way down, which stops
 him where he is with his servos on: A7, or `kilo maintenance on` again, lays him
 down. `status` says whether he is limp, and if not, why. No pictures are
 recorded, and the battery tools leave the time out. After `off` he lies as
-he is, on his side too, until a key or the laptop moves him, as after every
-start. A restart ends it: `kilo reboot` says so, and `kilo update` switches it on again once he is
+he is, on his side too, until a key or the laptop asks something of him. A restart ends it: `kilo reboot` says so, and `kilo update` switches it on again once he is
 back.
 
 **Random mode.** A5 starts the behaviour. A5 again asks for one of its
 tricks. A trick key plays its trick and the random mode goes on after. Any
 other key ends it and does its own action. A trick asked for with A5 that
 cannot play is refused as a trick key's is (below): the orange flashes when
-the battery is too low for it, the purple ones when the model says it tips
-him or he does not sit or stand for it within 10 s. A trick the random
+the battery is too low for it, the purple ones when it cannot be made or he
+does not sit or stand for it within 10 s. A trick the random
 mode picks by itself is skipped without a signal when it cannot play, and
-another is drawn later; its small moves go on. When something rushes at him
+another is drawn later; its small moves go on. It picks from every trick he has
+that begins in the posture he is in, also those he is expected to fall in: those on
+no key and those he has played least come most often. When something rushes at him
 he always startles: he drops what he was doing by himself, stands braced and
 looks at it for two seconds; sitting because something came too close, he
 leans back instead. He cannot tell while he turns, or moves his head or his
@@ -123,12 +127,15 @@ he rests for a low battery.
 
 **Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from
 the model when asked. The same key again while it plays changes nothing.
-Another trick key replaces it. B6, A7, C7 and a walk key stop a trick. A
-trick is refused when the model says it tips him, or when the battery is
+Another trick key replaces it. B6, A7, C7 and a walk key stop a trick. No
+trick is refused because he may fall in it, or fell the last time: he tries, and the
+recording says how it went against what was expected. It is refused when the battery is
 too low for it (what its earlier plays on this pack took from the pack, and
-never below 6.6 V at rest, where the pack is empty). Tricks that are on no
-key play from the laptop: `kilo trick NAME --host IP`; the laptop's trick
-sets the wish as a key does.
+never below 6.6 V at rest, where the pack is empty), when his motion sensor has
+failed, or when it cannot be made. Tricks that are on no key play in the random
+mode, and from the laptop: `kilo trick NAME --host IP`; the laptop's trick
+sets the wish as a key does. C2, come here, begins standing: sitting or lying he
+stands up first.
 
 **A1, rear up.** The mind makes the rear-up from the body model: he
 crouches, puts the tail tip on the floor behind him, rears up onto his hind
@@ -143,9 +150,9 @@ that room, A1 gives the refused signal and the log says why.
 
 **B1, get up.** Lying on a side or his back, he rights himself once he lies
 still. The mind also does this by itself once he has lain still for 2 s,
-once per spell on the floor, but not before a key or the laptop has moved him
-since he was switched on or since maintenance: until then he stays as he
-lies. A5 there lets him get up by himself. A key always asks again. Refused when he is not
+once per spell on the floor. Not before a key or the laptop has moved him
+since he was switched on: until then he is limp and stays as he
+lies; and not where he was put down in maintenance. A5 there lets him get up by himself. A key always asks again. Refused when he is not
 lying there.
 
 **C5 twice.** C5 pressed twice with no key between runs the
@@ -189,7 +196,8 @@ He plays down to what the hardware can take, so these can happen; each is
 also in the log with the voltage and what he was doing. If the board's
 battery guard trips, he goes limp where he is and stays limp until he is
 switched off and on; if the board restarts, he freezes or drops limp for a
-moment. If the Pi's supply sags, the red light on the Pi goes out; if the
+moment. If he tips over while his board lays him down for a low battery or a lost link,
+the mind knows at once that he is down, and leaves him to the board. If the Pi's supply sags, the red light on the Pi goes out; if the
 Pi stops altogether, he halts mid-move, lies down within about two seconds
 and goes limp; if the pack cuts out, every light goes dark at once. A servo
 giving way shows as one leg folding while the others hold.

@@ -228,7 +228,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, FROZEN, BEHAVIOUR,
   // ASLEEP, MAINTENANCE). As the laptop's side takes the body, the self-measurement, a walk and any posture move not
   // its own are stopped (a walk by its quick stop; released REPLACED).
-  // asker: who switched it, where a person's hand in it counts (BEHAVIOUR: state/owner.h left_lying()).
+  // asker: who switched it, where a person's hand in it counts (BEHAVIOUR: state/owner.h started()).
   void mode(uint8_t what, bool on, uint8_t asker = state::kNobody);
   // What the board says of itself (the last reading), after the link's poll.
   void board(bool connected);
@@ -278,6 +278,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // Why r may not move him: his attitude is not to be believed (yet), or null. lying_down: it is his planned way down to
   // lying, which goes also with a motion sensor that has failed (the board plays its keys without one).
   Answer unbelieved(bool lying_down) const;
+  // The board has him, on a low pack or a lost link, and he fell (Sensed::board_has_him()): nothing is asked of it.
+  bool board_has_him() const { return sensed_ != nullptr && sensed_->board_has_him(); }
   Answer start_play(const Request& r);
   Answer start_walk(const Request& r);
   Answer latch(const Request& r);

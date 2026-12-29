@@ -209,12 +209,12 @@ says so after every fetch, and leaves it as it is: what to do about it is a pers
 to say. When the residual of an estimate got worse, the new value is told and
 not written (`kernel/mind/learn/evidence.h` holds these rules). A tally, which says what happened and not what will (what he has
 been shown to hold, the battery a move took), is written whatever it leaves.
-How much evidence is enough, for a number and for a limit that refuses a
-move, is one table: `[loops.evidence]` in `model.toml`. The limits have a
+How much evidence is enough, for a number and for what is expected of a
+move, is one table: `[loops.evidence]` in `model.toml`. What is expected has a
 residual too: each recorded play is judged by what the other boots showed, as
 the mind would have judged it, and every refresh says how many it would have
-got wrong and which. `python -m kilo.logs limits` says of each move what its
-permission rests on.
+got wrong and which. `python -m kilo.logs limits` says of each move what is
+expected of it and what that rests on.
 
 A gain, a wait or a number of the body that nobody measured is scored the same
 way (`kernel/mind/learn/score.h`): the stage it belongs to is run over the
@@ -318,7 +318,10 @@ The body never depends on the mind for safety:
   mind plans and streams with the `FALL_OK` flag.
 - **Battery.** The body goes limp below 5.0 V (2.5 V a cell) held for a
   second, until a restart: the one guard on the cells under load. Just above
-  it, below 5.1 V for 5 s, it lies down and refuses motion. It reads the pack
+  it, below 5.1 V for 5 s, it lies down and refuses motion. No fall reflex acts
+  meanwhile, but if he goes over the board says so (`TELEMETRY` `DOWN`), and
+  for the mind he is down from that moment: it starts nothing into it and
+  leaves the board to finish. It reads the pack
   against its own 5 V, which sags with the pack below about 6.4 V (a guess
   from the regulator and diode on the board), so it also reads its 1.1 V
   reference and scales the pack's reading by how far the 5 V has sagged
@@ -462,19 +465,20 @@ Every move takes the same path, whoever asked for it.
    sent, and says for each move how far the dynamics, and the keys' own attitudes, are from what he read;
    `--keep` writes that into `data/model-accuracy.json`, and a test holds the dynamics to it (`[loops.readers] worse_*`). A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
-   not refused (Kilo made such rocks in scratch and come here and held). The
+   no more (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips
    him is set aside for its next best, and there is no move only when none
    holds.
-   One check (`engine/check.h`) judges that prediction for every move. What it
-   finds is one thing and what refuses is another, and both are recorded
-   (`FORESEEN`, `CHECK`). A move that tips him is refused before anything
-   moves. The original Nybble's tricks are held to named margins instead
-   (`[loops.check]`: how far he may roll, pitch and topple, and on what he may
-   rest): past one, a trick plays only when the laptop asks. The two do not
-   agree on every trick, and the record says where: a finding that refuses
-   other moves and not this one is marked. The rear-up is made with checks of
-   its own (`engine/rear.h`).
+   One check (`engine/check.h`) judges that prediction for every move, and
+   says how the move is expected to end: he holds it, nobody knows (a probe),
+   or he fails. It goes by his recorded plays, and where none says anything by
+   whether the model has him go over. It refuses nothing for that: every trick
+   he has may be played, one that failed the last time too, for the play is
+   what tells. What was found and what was expected are recorded before
+   anything moves (`FORESEEN`, `CHECK`), and `python -m kilo.logs moves` holds
+   them against how the plays ended. What does keep a move from starting is a
+   battery too low for it, a motion sensor that has failed, a pose his servos
+   cannot reach, or no way to it from the posture he is in.
    A stop is a move too: into the planned way down, or straight back. It
    begins at the first tick that can still be changed, as a walk's quick stop does, from
    where the move has him then and on the feet he has down there; what the
@@ -492,16 +496,16 @@ Every move takes the same path, whoever asked for it.
    and writes down what each group of servos carried and for how long, in
    the plays that held and in those where he did not rise (the watch's own rule
    `NOT_UP`). A move that
-   asks no more than what held plays. One that asks as much as what gave way
-   is refused, unless more plays held as much. In between, or past anything
-   tried, a move plays as a probe if it is one step past what held: 0.1 kg cm
-   heavier and a quarter of a second longer, or as much as another group of
-   the same servos held. Further than that it is refused as untested, so the
-   limit is come up to over runs and never jumped past. The watch is on in a
+   asks no more than what held is expected to hold. One that asks as much as
+   what gave way is expected to fail, unless more plays held as much. In
+   between, or past anything tried, it is a probe, and the record says whether
+   it is one step past what held (0.1 kg cm heavier and a quarter of a second
+   longer, or as much as another group of the same servos held) or further.
+   The watch is on in a
    probe as in any move, and its recording moves the limit, up or down. His
    balance is judged the same way beside the predictor's verdict: a named move
    that has not played yet is a probe, unless the model says plainly that he
-   tips, and one that failed as often as he held it is refused: he fell in
+   tips, and one that failed as often as he held it is expected to fail: he fell in
    it, or the watch had to stop him off balance, since nobody knows whether he
    would have come back. The posture he began it in counts, too: what he holds
    from standing says nothing of the same move from sitting. A move played in
@@ -510,13 +514,9 @@ Every move takes the same path, whoever asked for it.
    (`kernel/host/core/falls.h`). All of this counts only for the body he has
    (`[[bodies]]` in `protocol/model.toml`: a new pack or a new part is a new
    body) and for the move as it is made now (`[designs]`): what a lighter body
-   held says nothing of this one. So a new body starts with every move a probe
-   or untested, and a move refused for its failures stays refused from there until his body
-   or its design changes. The older plays are kept as history. Every recording
+   held says nothing of this one. So a new body starts with every move a probe. The older plays are kept as history. Every recording
    says which body it is of. `python -m kilo.logs limits` lists every move:
-   what it asks, whether it may play and why, and its plays. A get-up is never refused for what it asks: nothing
-   is safer. The check that refused a move, and what the plays said of it, are
-   recorded (`CHECK`; `VERDICT` `refused`, `limit`).
+   what it asks, what is expected of it and why, and its plays.
    `python -m kilo.logs moves` makes every recorded play again from the posture
    he was in, holds its poses against the keys that were sent, and puts it to
    the check beside what happened; the records are held against the ones made
@@ -674,12 +674,12 @@ Every move takes the same path, whoever asked for it.
    had and whether it held, went off balance or fell; the pack at rest
    against the time spent lying, sitting, standing, walking and asleep; the
    board's balance correction in each pose it held; and the tip each trot's
-   diagonals end with against the model's pendulum. `kilo log learn
+   diagonals end with against the one his sway has. `kilo log learn
    RECORDINGS` reads the same over every recording (and the plays the test
    fixtures hold) and fits them: servo strength against voltage, the margin
    that separates the plays that held from those that fell, the fall of the
    pack per state and how much faster it falls as it empties, the poses
-   whose correction always goes the same way, the trot's rock number. Each
+   whose correction always goes the same way. Each
    fit says when the plays are too few for it.
    The boot check ends with what the run says about the model
    (`kilo.logs.errors`). Every number the model predicts and the recording
@@ -766,8 +766,8 @@ behaviour, then the idle moves.
   keys. From wherever he is the remote takes him there through the request
   module: what moves him ends the safe way (a walk's planned stop, a trick's
   way back or landing, recorded as replaced by a key), from a side or his
-  back the checked get-up comes first, sitting or resting a walk stands up
-  first, then the key's move. A key that comes while an earlier one is on
+  back the checked get-up comes first; sitting or resting, he stands up first for a walk
+  and for a trick that begins standing only (the rear-up, and come here), then the key's move. A key that comes while an earlier one is on
   its way replaces it. A speed or turn key while a walk is on its way does
   not: it changes that walk, by the rules it follows while he walks, and
   the change is recorded as a walk request. The same key again goes on. The get-up is never
@@ -805,7 +805,8 @@ behaviour, then the idle moves.
   trick that plays or lands is never written over.
 - **The laptop.** A laptop that takes control owns the body: a walk or a
   posture move under way is stopped, keys but C7 are refused and the
-  behaviour pauses until it lets go.
+  behaviour pauses until it lets go. When it does, or the connection drops, he
+  stays as he is, as after a key.
 - **Maintenance.** The laptop switches it on while he is charged or worked
   on. He is laid down by the checked path and goes limp, every request to
   move is refused, and the sight worker takes no pictures; the battery, the
@@ -815,11 +816,12 @@ behaviour, then the idle moves.
   `mind/kilo/logs/battery.py`). It is kept nowhere: a restart ends it. The
   laptop command that restarts him says so, and an update switches it on
   again.
-- **Left lying.** From every start, and from the end of maintenance, he
-  stays as he lies: the get-up he would start by himself is refused, and
-  recorded so (`LEFT_LYING`), until a key or the laptop has moved him or
-  switched the random mode on. So a dip in the power while he is worked on
-  does not set him moving.
+- **Started.** Switched on he is limp, and nothing moves him until a key or
+  the laptop does: the get-up he would start by himself is refused, and
+  recorded so (`LEFT_LYING`). So a dip in the power while he is worked on
+  does not set him moving. From then on he gets up by himself after every
+  fall, whatever was switched on or off in between. Put down on his side in
+  maintenance he has not fallen: he stays so until he is asked.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 
@@ -842,7 +844,9 @@ behaviour, then the idle moves.
   scores: it asks for a startle through the request path, which he always
   gives unless a person's move, the laptop, a fall or a tired battery has
   him (recorded as refused). The alive layer adds small idle moves of head,
-  tail and body. Each is planned and watched like any move.
+  tail and body, and now and then one of his tricks: any he has that begins in the posture
+  he is in, those on no key and those played least more often (`[loops.alive]` `trick_no_key_weight`,
+  `trick_plays_halve`). Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line, move and
   picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
   save's card calls run on the Pi's second core (`kernel/src/cores.h`),
@@ -1040,12 +1044,14 @@ say how the camera moved between pictures, so the search for each point is
 small and a wrong match shows as a miss no motion explains.
 
 **Frames of reference.** The world: fixed to the floor where he first
-stood in a boot, z up. The body: his frame, placed in the world by where he
+stood when the map was begun, z up. (A boot that begins with the map of an
+earlier one is in that map's world from the moment he finds himself in it.) The body: his frame, placed in the world by where he
 is (x, y, heading) with roll, pitch and height from the board's attitude and
 the posture's geometry. The head: on the body by the pan and tilt joints.
 The camera and the distance sensor: fixed in the head by numbers of the
 model (`[model.camera]`, `[model.sensor]`), the lens by its focal length,
-centre and distortion. Every one of these numbers is learned from
+centre and distortion: one set of numbers, which everything that turns a
+place in a picture into a direction goes by (`kernel/mind/state/view.h`). Every one of these numbers is learned from
 recordings or measured; none is typed as fact.
 
 **The front half: from a picture to tracks.** It runs on the sight core,
@@ -1087,16 +1093,22 @@ once a picture.
   it, or it moves by itself, or it is wrong, and the back half tells
   which. Its output, `TRACKS`, is the one thing the back half reads: for
   each track its number, where it is in the picture, how old it is, how
-  good the match was and the mark (`vision/tracks.h`). The front half
-  does not read the back half's estimate.
+  good the match was, the mark, and once for each track what it looks
+  like (`vision/tracks.h`). The front half does not read the back half's
+  estimate. A track's number is its own only while it is followed: the
+  numbers come round, so whoever keeps one lets it go once the track has
+  not been seen for longer than `follow` would still bring it back.
 - `tracks_check` holds the tracks against the first stage: what they did
   together, by the consensus the blocks have, less `MOTION`, and how far
   they lie from where the gyro, the head and the lens have them. What is
   left is `TRACKS_RESIDUAL`; `python -m kilo.logs sources` judges it.
-- For finding a place again much later there is a point's description
+- For finding a place again much later a track has a description
   (`vision/follow.h` `describe`): 256 bits, each whether one spot near
-  the point is brighter than another, the spots turned upright by his
-  roll. The back half says when one is kept.
+  the point is brighter than another, the spots turned upright by the
+  board's attitude and the head's joints, so that it is of the thing and
+  not of how he held his head. `follow` makes it once for each track, a
+  few a picture so that its time stays bounded, and hands it on with the
+  tracks. The estimator keeps it with the landmark the track becomes.
 - `lines` (later): long straight edges, for where the floor ends and for
   the outline of a thing. Checked against his roll: a level line tilts as
   he tilts.
@@ -1107,52 +1119,88 @@ once a picture.
 come as far as the picture, and are given no more than that, so they give the
 same on Kilo and over a recording. Its state is where he is and the map.
 
-- Where he is: x, y and heading in the world, his speed, the gyro's drift
-  in heading, and how far a step really carries him, each with its
-  uncertainty. Between pictures it is carried on by his steps (the walk's
-  model of travel) and the gyro. This is the prediction.
-- The map: landmarks (points with a place in the world and an uncertainty)
-  and keyframes (pictures from which landmarks were first placed, with
-  where he was and what each landmark looked like there).
-- Each picture's tracks correct where he is (a small, fixed cost per
-  picture). A new keyframe is taken when he has moved or turned enough;
-  then, more slowly and giving way first when time is short, the last few
-  keyframes and their landmarks are adjusted together so that every
-  landmark lands where it was seen in every one of them.
-- Scale. One camera cannot tell a small near room from a large far one.
-  Three sources give the size, and each is a source with its own offset,
-  noise and delay in `[sources]`: the camera's height above the floor (the
-  posture and the head's joints), his steps, and the distance sensor, whose
-  reading is the depth of the map along its beam.
-- Lost. When too few tracks hold (a fall, a fast turn, a hand over the
-  lens), where he is is carried on by steps and gyro with growing
-  uncertainty, and he finds himself again by matching the picture to the
+- Where he is: x, y and heading, and the gyro's drift about up, in one
+  filter with their uncertainty. Between pictures his feet's push (the keys
+  sent, `state/pose.h`) and the gyro's turn carry it on: the prediction. His
+  speed is said, not estimated: the push since the last picture by the
+  share of it he goes. Nothing but his steps and sight tells his speed, and
+  both are in the filter already.
+- The map: landmarks and keyframes. A landmark is a direction from the
+  keyframe it was first seen in and an inverse distance along it, with a
+  variance: "somewhere along this ray, perhaps very far" from the first
+  view on. It is a candidate until that distance is known to a share of
+  itself, and placed from then on. A candidate tells his heading; a placed
+  one tells his place, and only the adjustment moves it. A keyframe holds
+  where he was, how the camera stood, where each landmark was in its
+  picture, and, with each landmark, what it looked like.
+- Each picture's tracks correct where he is (`where_now`: a small, fixed
+  cost a picture, whatever the map's size). A new keyframe is taken when he
+  has moved or turned enough; then, more slowly and giving way first when
+  time is short (`map_adjust`), the last few keyframes and their landmarks
+  are adjusted together so that every landmark lands where it was seen in
+  every one of them.
+- Scale. One camera cannot tell a small near room from a large far one,
+  and his steps cannot either: he goes some share of what his feet push,
+  and a map made from steps is too large by exactly that share everywhere,
+  which no picture shows. So the share is not a state of the filter, which
+  would grow falsely sure of it. The filter and the map are kept in "map
+  millimetres" (his steps at the model's share), and one more number says
+  how long a map millimetre is. Only what knows a real length sets it: the
+  camera's height over landmarks on the floor, and the distance sensor
+  along its beam. Everything said in real millimetres carries that
+  number's uncertainty. Nothing tells the estimator which gait pushes him,
+  so it begins from the middle of the gaits' shares; how far a push
+  carries him in the map is learned from each stretch between two
   keyframes.
+- How sure. What he says of his own uncertainty adds, to the filter's,
+  that of the keyframe his landmarks hang on (each keyframe is as unsure
+  as he was when he took it) and that of the scale.
+- The gyro's drift. Standing or walking straight, sight tells it. Turning
+  on the spot it cannot: the camera swings sideways on the neck, and a
+  drift and the distances of what he sees then look the same, so the drift
+  stays as it was and his heading is the gyro's. It is the same quantity
+  the walk's `gyro_offset` learns between walks (`engine/heading.h`): the
+  estimator's is what is left of it about up after the model's offset.
+  They are two estimates of one thing, and are one once what the loop's
+  stages make reaches the estimator's core (the worklist says what that
+  takes).
+- Lost. When too few landmarks hold (a fall, a fast turn, a hand over the
+  lens), where he is is carried on by steps and gyro with growing
+  uncertainty, and `WHERE` says so. He finds himself again by looks: the
+  looks of a picture's tracks against those of placed landmarks he does
+  not follow, and one place of his that puts enough of them where the
+  tracks are (`FOUND` says from where to where: whoever keeps a place from
+  before moves it by that).
+- What does not stay. A track that misses its landmark while the rest of
+  the picture holds is set aside (`MOVING`) and its landmark forgotten; a
+  placed landmark that is not where it should be, from several keyframes
+  running, is forgotten.
 
-As built (`kernel/mind/map/`, the stages `where_now` and `map_adjust`): the filter holds x, y, heading and the gyro's
-drift; a landmark is a direction from its keyframe and an inverse distance, a candidate until that distance is known
-to a share of itself and placed from then on. A candidate tells his heading only while the camera has not left where
-it was first seen, and its distance is worked on picture by picture; a placed one tells his place, and only the
-adjustment moves it. One camera's map has no size of its own, and his steps give it one that is off by exactly the
-share of his feet's push he really goes, everywhere, which no picture shows. So the filter and the map are kept in
-"map millimetres", and one more number says how long a map millimetre is: the floor (the camera's height over
-landmarks on it) and the distance sensor set it, and everything said in real millimetres carries its uncertainty.
-How far a push carries him is learned from each stretch between two keyframes. His speed is said, not estimated:
-the push since the last picture by that share. What he says of his own uncertainty adds, to the filter's, that of
-the keyframe his landmarks hang on (each keyframe is as unsure as he was when he took it) and that of the scale.
-A track that misses its landmark while the rest of the picture holds is set aside (`MOVING`) and its landmark
-forgotten; a placed landmark that is not where it should be, from several keyframes running, is forgotten. When he
-finds himself again somewhere else than he held, he is put there at once and `FOUND` says from where to where:
-whoever keeps a place from before moves it by that, and `WHERE` counts the finds. `docs/known-gaps-worklist.md`
-items 485 to 497 say what of this is not built or not good enough yet.
+**The map outlives a boot.** It is a file of its own on the card
+(`kernel/mind/map/store.h`), apart from the recordings: the keyframes, the
+landmarks with their looks, the scale and his steps' share. It is written
+when a keyframe was taken, no more often than `[loops.map]` `save_every_s`,
+and when he goes limp or into maintenance; it is read at the start. A start
+is not where he was when it was saved, nor at the map's origin: he begins
+not knowing where he is in it (`WHERE` says lost), makes a piece of map of
+his own from where he stands, and is in the old map from the picture whose
+looks find him there; the piece made meanwhile is let go. A file of another
+version, or a damaged one, is set aside on the card and not loaded.
+`MAP_FILE` says each of these. The map is of the rooms he lives in, so it is
+never data of the repository: a fetch backs it up beside the pictures'
+store, a card written from the repository keeps it, and `kilo map --host`
+shows what it holds and can have him forget it.
 
-**Residuals, which are streams and are what he learns from.** Reprojection:
-the lens and how the camera sits in the head. Steps against sight: how far
-each gait really carries and turns him (`model.travel`), on every walk in
-view of anything. Gyro heading against sight: the gyro's drift. The distance
-sensor against the map's depth: the sensor's offset and delay, and the
-map's scale. Each has a learning stage over recordings like every other
-number.
+**Residuals, which are streams and are what he learns from.** Reprojection
+(`SEEN_RESIDUAL`): the lens and how the camera sits in the head. Steps
+against sight between two keyframes (`STEP_RESIDUAL`): how far each gait
+really carries and turns him (`model.travel`), on every walk in view of
+anything. Gyro heading against sight (`HEADING_RESIDUAL`): the gyro's
+drift, while he is not turning. The distance sensor against the map's depth
+(`RANGE_MAP_RESIDUAL`): the sensor's offset and delay, and the map's scale.
+`python -m kilo.logs sight` says what each left over a recording. What
+teaches the model from them is a learning stage over recordings like every
+other number's; the worklist says which of those are not in the table yet.
 
 **The grid.** Beside the landmarks, a flat grid of the floor around him:
 each cell free, blocked or unknown, with how sure. The distance sensor's
@@ -1195,13 +1243,20 @@ towards the border of the known floor for a room, round a thing for its
 shape. These are requests like any other, through the one request path;
 sight has no way of its own to move him.
 
-**Recording.** `TRACKS` every picture, keyframes and landmarks when they
-change, where he is every picture, and every residual. The back half can be
-run again from `TRACKS` and the body's streams alone, on the laptop, with
-other numbers. The front half needs pictures: the working picture is kept
-once a second, and every one of them in a sight session a laptop asks
-for. Pictures never go into the repository; tracks and landmarks are
-numbers and do.
+**Recording.** While he is awake and not in maintenance: the reduced
+picture, `TRACKS` every picture, keyframes and landmarks when they change,
+where he is every picture, and every residual. The back half is run again
+from `TRACKS` and the body's streams alone, on the laptop, as the recording
+says he ran it (`python -m kilo.logs stages`: a stage he left out for want
+of time is left out again), or with other numbers. The front half needs
+pictures a person could look at, and those are recorded only while sight
+is in use: one switch in what Kilo is now (`state/kilo.h` `Sight`), asked
+for through the request path by a sight session from a laptop or by a mode
+that looks about, and off by itself when he goes limp, falls asleep or is
+put into maintenance. While it is on the working picture is kept once a
+second and a whole frame every few seconds; in a sight session every
+working picture. `SIGHT_USE` says each change. Pictures never go into the
+repository; tracks and landmarks are numbers and do.
 
 **Proof before use.** Each stage is first held against made scenes, where a
 drawn room is seen from a known path and the right answer is known exactly,

@@ -78,7 +78,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   measure_.set_observer(this);
   intent_.set_host(this);
   remote_.set_posture_hook(&posture_hook_);  // B6, A7: be(STANDING), be(RESTING)
-  host_.set_posture_hook(&host_posture_hook_);  // the laptop's POSTURE and its hold's end: the same
+  host_.set_posture_hook(&host_posture_hook_);  // the laptop's POSTURE: the same
   remote_.set_righting(&righting_hook_);
   remote_.set_want(&kilo_.now.want);  // the wish: the keys' and the laptop's, recorded on every change
   kilo_.now.want.set_events(&recorder_);
@@ -118,7 +118,62 @@ void Mind::attach_saver(record::Saver& saver) {
   saver_ = &saver;
   sleep_.set_saver(&saver);
   saver.set_metrics(this);
+  saver.set_map(&map_keeper_);
   host_.attach_saver(saver);
+}
+
+// ---- the map's file: the estimator's worker has the bytes, the saver the card ----
+
+uint8_t* Mind::MapKeeper::map_room(uint32_t* most) {
+  *most = map::kFileMost;
+  return m_.map_ != nullptr && !asked_ ? m_.map_->file_room() : nullptr;
+}
+
+// The card's file is read (n 0: it has none): he begins with it, if it is one he loads; one that is not is set aside.
+void Mind::MapKeeper::map_read(uint32_t n) {
+  if (m_.map_ == nullptr || asked_) return;
+  asked_ = true;
+  const uint8_t event = m_.map_->begin(m_.map_->file_room(), n);
+  if (event == KILO_MAP_FILE_EVENT_OTHER_VERSION || event == KILO_MAP_FILE_EVENT_DAMAGED) file_ = File::Aside;
+}
+
+const uint8_t* Mind::MapKeeper::map_to_save(uint32_t* n) {
+  *n = 0;
+  return m_.map_ != nullptr && asked_ && file_ == File::Keep ? m_.map_->to_save(n) : nullptr;
+}
+
+void Mind::MapKeeper::map_saved(bool ok) {
+  uint32_t n = 0;
+  const uint8_t* file = m_.map_ != nullptr ? m_.map_->to_save(&n) : nullptr;
+  if (file == nullptr) return;
+  const map::Stored s = map::stored(file, n);
+  const kilo_rec_map_file_t r = {(uint8_t)(ok ? KILO_MAP_FILE_EVENT_SAVED : KILO_MAP_FILE_EVENT_SAVE_FAILED), s.version, s.keys, s.landmarks, n, s.crc};
+  m_.recorder_.typed(KILO_WALK_RECORD_MAP_FILE, &r, sizeof r);
+  if (!ok) {
+    failed_++;
+    return;  // (it stays to be saved: the saver tries again)
+  }
+  saved_bytes_ = n;
+  m_.map_->saved();
+}
+
+kilo_host_map_status_t Mind::map_asked(uint8_t mode) {
+  kilo_host_map_status_t st = {};
+  if (map_ == nullptr) return st;
+  if (mode == 1 && map_keeper_.asked_) {
+    map_->clear();
+    map_->saved();  // (one packed and not yet on the card is of the map he forgets)
+    map_keeper_.file_ = record::MapStore::File::Remove;
+  } else if (mode == 2) {
+    map_->save_now();
+  }
+  const map::Worker::Holds h = map_->holds();
+  st.keys = h.keys, st.landmarks = h.landmarks;
+  st.flags = (uint8_t)(KILO_MAP_STATUS_RUNS | (h.begun ? KILO_MAP_STATUS_BEGUN : 0) | (h.lost ? KILO_MAP_STATUS_LOST : 0) | (h.adrift ? KILO_MAP_STATUS_ADRIFT : 0));
+  st.began = map_->began() != 0xFF ? map_->began() : (uint8_t)KILO_MAP_FILE_EVENT_NONE;
+  st.saved_bytes = map_keeper_.saved_bytes_;
+  st.saves = saver_ != nullptr ? (uint16_t)saver_->map_saves() : 0, st.failed = map_keeper_.failed_;
+  return st;
 }
 
 void Mind::attach_camera(camera::Camera& c) {
@@ -202,12 +257,6 @@ void Mind::start() {
     logf(log_, LogLevel::Info, "balance on by default (Kp %d/256)%s", (int)kilo_.body.balance.kp_q8,
          ok ? "" : ": refused");
   }
-  behaviour_on_ = cfg_.behaviour;
-  behaviour_mode();
-  runner_started_us_ = started_us_;
-  if (cfg_.behaviour)
-    logf(log_, LogLevel::Info, "behaviour runner: seed %u, personality %s", (unsigned)cfg_.seed,
-         personality(cfg_).name);
   if (cfg_.remote) logf(log_, LogLevel::Info, "IR remote on");
   logf(log_, LogLevel::Info,
        "state estimate on; stand, sit and rest are the engine's moves from the model");
@@ -246,19 +295,30 @@ bool Mind::liveness(uint64_t now) {
 }
 
 // What the workers of sight made since the last pass goes into the recorder, and what is around him to whoever asks.
-void Mind::sight_step() {
-  // Asleep or in maintenance sight rests: nothing is taken and nothing recorded. And no picture is recorded of him lying
-  // there: sight goes out of use when he goes limp, falls asleep or is put into maintenance.
+// Asleep or in maintenance sight rests: nothing is taken and nothing recorded. And no picture is recorded of him lying
+// there: sight goes out of use when he goes limp, falls asleep or is put into maintenance. As he is put down (limp, or
+// into maintenance) the map goes onto the card.
+void Mind::sight_rules() {
   const state::Owner& o = kilo_.now.owner;
-  const bool rests = o.maintenance() || o.asleep();
+  const bool rests = o.maintenance() || o.asleep(), down = o.limp() || o.maintenance();
   const uint8_t ends = o.maintenance() ? KILO_SIGHT_SESSION_EVENT_MAINTENANCE : o.limp() ? KILO_SIGHT_SESSION_EVENT_LIMP
                        : o.asleep()    ? KILO_SIGHT_SESSION_EVENT_ASLEEP : 0;
   if (ends != 0 && kilo_.now.sight.in_use()) {
     if (vision_ != nullptr) vision_->session(recorder_, false, clock_.now_us(), ends);
     sight_use(0, ends);
   }
+  if (rests != sight_rests_) {
+    sight_rests_ = rests;
+    if (vision_ != nullptr) vision_->close(rests);
+    if (map_ != nullptr) map_->close(rests);
+  }
+  if (down && !was_down_ && map_ != nullptr) map_->save_now();
+  was_down_ = down;
+}
+
+void Mind::sight_step() {
+  sight_rules();
   if (vision_ != nullptr) {
-    vision_->close(rests);
     if (!vision_own_core_) vision_->step();
     vision_->record(recorder_, clock_.now_us(), saver_ != nullptr ? saver_->saved_seq() : 0,
                     saver_ != nullptr ? saver_->unfetched_pct() : 0);
@@ -266,6 +326,8 @@ void Mind::sight_step() {
       sight_use((uint8_t)(kilo_.now.sight.by & ~KILO_SIGHT_USE_SESSION), KILO_SIGHT_SESSION_EVENT_TIME);
   }
   if (map_ != nullptr) {
+    // With no card there is no map to wait for: he begins with none. (With one, the saver says when it has read it.)
+    if (!map_keeper_.asked_ && (saver_ == nullptr || saver_->scanned())) map_keeper_.map_read(0);
     if (!map_own_core_) map_->step();
     map_->record(recorder_, clock_.now_us());
     kilo_.around = &map_->around();
@@ -314,7 +376,7 @@ void Mind::poll() {
   lap("the intent (a posture move worked out)");
   intent_.warm();
   lap("the posture moves worked out ahead");
-  req_.maker().poll();  // the trick being made, a slice; then the stretch made ahead and the skills screened
+  req_.maker().poll();  // the trick being made, a slice; then the stretch made ahead
   req_.foresee_board();
   player_.foresee_stops();
   lap("the maker (a trick made)");
@@ -641,8 +703,7 @@ void Mind::signal_events() {
 // down, whatever he was doing (a get-up under way ends first); light sleep's part takes the servos off once he lies
 // still (power/sleep.h). Down on a side or his back he is not got up for it: limp where he lies. Asked again while it
 // is on, he is laid down again (C7 stopped him on the way). It is kept nowhere but here: a restart ends it, and who
-// asks for one is told so (kilo reboot, kilo update). Over, he lies as he is: the arbiter refuses the get-up he
-// starts by himself until a person has moved him.
+// asks for one is told so (kilo reboot, kilo update). Over, he lies as he is: that spell is no fall (righting_step).
 const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) {
   const state::Owner& o = kilo_.now.owner;
   const char* why = nullptr;
@@ -664,6 +725,7 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
     req_.mode(KILO_ACTIVITY_MAINTENANCE, false);
     logf(log_, LogLevel::Info, "maintenance off: he lies as he is until he is asked to move");
   }
+  if (mode != 2) sight_rules();
   if (why != nullptr) logf(log_, LogLevel::Warn, "maintenance: he was not laid down: %s", why);
   ask_posture();  // what was just asked is asked now: the answer rests on it
   st->on = o.maintenance();
@@ -862,7 +924,7 @@ void Mind::sensor_failed() {
 // Off the floor with a motion sensor that has failed, whatever he was doing: he is laid down as A7 lays him down, the one
 // move the request path still lets play (Requests::unbelieved); as it fails, and again once a pass while he is still up and
 // nothing is laying him down (a key came between; what refused it has let go). Who holds him by a mode keeps him, and it is
-// recorded once by whom: a laptop, whose hold ends with REST; frozen (C7), until B6 or A7. So does the calibration pose, until
+// recorded once by whom: a laptop, until it lets go; frozen (C7), until B6 or A7. So does the calibration pose, until
 // he is asked out of it. In maintenance he is laid down
 // already. If the way down cannot be made he is let go limp (Intent::give_up).
 void Mind::blind_step() {
@@ -910,7 +972,6 @@ void Mind::righting_began() {
   righting_battery_ = false;
   righting_cancels_ = intent_.counters().cancelled;
   lie_spent_ = true;  // not again by itself until he is up
-  lie_left_ = false;
 }
 
 // The get-up for a wish: the guards a person's get-up keeps (get_up_held), then the request path's get_up().
@@ -967,6 +1028,7 @@ const char* Mind::get_up_held(bool* wait) {
   if (!intent::get_up_from(e.state) || lie_from_us_ == 0 ||
       !is.still.still(perception::Still::Floor) || !is.estimator.settled())
     return "not lying still (carried or held?)";
+  if (is.board_has_him()) return "lying still, but his board has him (a low battery or a lost link)";
   if (e.confidence < righting().confidence_pct) return "the state estimate is not sure";
   if (lying_still_us() < ms_to_us(righting().lie_ms)) return "lying still, not long enough yet";
   *wait = false;
@@ -986,9 +1048,9 @@ uint64_t Mind::lying_still_us() const {
 // get-up has no way from there), in the first boot_ms, with
 // the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
 // laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
-// refused for the battery, stopped by a key) until he is up again, before a person has moved him (the request path
-// refuses it once a spell, LEFT_LYING). The battery is judged
-// per try (the intent asks battery_allows). Why it waits is logged once a spell and on each change.
+// refused for the battery, stopped by a key) or in one maintenance found him in, until he is up again or a person asks
+// (A5 too: RunnerHook), and before he is started (state/owner.h; the request path refuses it once a spell, LEFT_LYING).
+// The battery is judged per try (the intent asks battery_allows). Why it waits is logged once a spell and on each change.
 void Mind::righting_step() {
   uint64_t now = clock_.now_us();
   const state::Sensed& is = kilo_.now.sensed;
@@ -1002,7 +1064,7 @@ void Mind::righting_step() {
     return;
   }
   if (lie_from_us_ == 0) lie_from_us_ = now;
-  if (lie_left_ && !kilo_.now.owner.left_lying()) lie_spent_ = lie_left_ = false;
+  if (kilo_.now.owner.maintenance()) lie_spent_ = true;  // put down by hand, limp: no fall
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < ms_to_us(righting().boot_ms)   ? "just after the start"
@@ -1020,7 +1082,6 @@ void Mind::righting_step() {
   request::Answer a = req_.get_up(request::Asker::Mind, "automatic");
   if (!a.accepted) {
     lie_spent_ = true;
-    lie_left_ = a.reason == KILO_KEY_REASON_LEFT_LYING;
     return;
   }
   logf(log_, LogLevel::Info, "righting: he has lain %s and still for %u ms: he gets up by himself (as B1)",
@@ -1441,16 +1502,15 @@ bool Mind::forward_key(const remote::Key& key) const {
   return false;
 }
 
-// TRICK over the host channel: one of the original firmware's tricks, through the remote as a row 2-3 key
-// (remote.h: made from the model, played, logged and recorded the same), the risky ones too.
+// TRICK over the host channel: any trick he has, through the remote as a trick key (remote.h: made from the model, played,
+// logged and recorded the same).
 const char* Mind::laptop_trick(const char* name) {
-  if (kilo_.now.owner.maintenance() && engine::find_skill(name) >= 0) {
+  if (kilo_.now.owner.maintenance() && engine::find_trick(name) >= 0) {
     remote_.laptop_trick(name);  // recorded as refused
     return state::Owner::words(KILO_ACTIVITY_MAINTENANCE);
   }
   if (!cfg_.remote) return "the remote is off in this build (the tricks go through it)";
   if (kilo_.now.owner.laptop()) return "a laptop client holds the body";
-  if (engine::find_skill(name) < 0) return "no such trick";
   if (!remote_.laptop_trick(name)) return "no such trick";
   recorder_.laptop_asked();
   return nullptr;
@@ -1577,6 +1637,7 @@ void Mind::sit_and_behave() {
 bool Mind::RunnerHook::start(request::Asker who, const char** what) {
   Mind& m = m_;
   *what = nullptr;
+  if (state::Owner::person((uint8_t)who)) m.lie_spent_ = false;  // a person asks: lying, he gets up by himself for it
   if (m.behaviour_active()) return true;
   if (m.kilo_.now.reading.failed()) {
     *what = "his motion sensor has failed: he can only lie down";
@@ -1604,6 +1665,7 @@ void Mind::RunnerHook::stop() {
 
 // A5 while the runner runs: one of the alive layer's tricks (behaviour/alive.h).
 bool Mind::RunnerHook::trick(const char** what) {
+  m_.lie_spent_ = false;  // (as start())
   return m_.alive_.request_trick((double)m_.clock_.now_us() / 1e6, what);
 }
 

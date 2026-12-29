@@ -345,20 +345,12 @@ void take_in(const Adjusted& a, Estimate* e) {
     f.x = s32(a.x * e->scale * 10), f.y = s32(a.y * e->scale * 10), f.heading = s16(a.th / kRad * 100);
     f.lost = e->astray();
     e->told.found = true;
-    // The piece of map he made while adrift hangs on where he held himself to be: it goes with him to where he is.
-    bool with_him[kKeys] = {};
+    // The piece of map he made while adrift hangs on a place that was never in the map: it is let go, and what he sees
+    // from here on is added to the map he was given, from where he is in it.
     if (e->adrift) {
-      const double dth = wrapped(a.th - e->th), c = fcos(dth), s = fsin(dth);
-      for (int i = 0; i < kKeys; i++) {
-        Key& k = e->key[i];
-        if (!k.used || !k.adrift) continue;
-        const double rx = k.x - e->x, ry = k.y - e->y;
-        k.x = a.x + c * rx - s * ry, k.y = a.y + s * rx + c * ry, k.th = wrapped(k.th + dth);
-        for (int r = 0; r < 3; r++)
-          for (int q = 0; q < 3; q++) k.C[r][q] = a.P[r][q];
-        k.adrift = false, with_him[i] = true;
-        told_key(e, i, KILO_MAP_ITEM_FLAGS_MOVED);
-      }
+      for (int i = 0; i < kKeys; i++)
+        if (e->key[i].used && e->key[i].adrift) forget_key(e, i);
+      if (e->newest != kNone && !e->key[e->newest].used) e->newest = kNone;
       e->adrift = false;
     }
     e->x = a.x, e->y = a.y, e->th = a.th;
@@ -382,7 +374,7 @@ void take_in(const Adjusted& a, Estimate* e) {
     // never placed is forgotten), and begun again, or found again, from here.
     for (int j = 0; j < kLandmarks; j++) {
       Landmark& l = e->landmark[j];
-      if (!l.used() || l.track == kNoTrack || with_him[l.key]) continue;
+      if (!l.used() || l.track == kNoTrack) continue;
       bool bound = false;
       for (int i = 0; i < a.binds && !bound; i++) bound = a.bind[i].slot == j && a.bind[i].id == l.id;
       if (bound) continue;

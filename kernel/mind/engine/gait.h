@@ -14,9 +14,8 @@
 //   down.
 // - trot: the diagonal pairs LF+RB, RF+LB, one tick on four feet between
 //   them; the swing grows with the speed (8 ticks to 150 mm/s, a tick more
-//   every 18 mm/s, at most 11), each pair lands where the body, falling about
-//   the line between its two feet as an inverted pendulum, ends the diagonal
-//   upright (pendulum_land_x(): the body model's centre of mass and its trot rock).
+//   every 18 mm/s, at most 11), each pair lands where he rocks least on it by the
+//   sway the model has of him (engine/sway.h trot_shift()).
 //   No weight target: two feet carry him, the landing balances him.
 // - crawl: one leg at a time (backward reversed, as the walk), a 15-tick
 //   swing, the stance from the speed (the longer side's stride up to 60 mm,
@@ -58,13 +57,13 @@ struct Gait {
   uint8_t group_size;
   uint8_t groups[4][2];
   bool centre_com;      // the strides centred under the model's centre of mass
-  bool pendulum;        // the trot: its swing by the speed, its landing by the pendulum
+  bool trots;           // the trot: its swing by the speed, its landing by the sway
   bool stance_from_speed;  // the crawl: the speed sets the cycle (slower: a longer stance), not the stride
 };
 
 constexpr int kGaits = 3;
 extern const Gait kGaitTable[kGaits];  // walk, trot, crawl
-inline bool is_trot(const Gait& g) { return g.pendulum; }
+inline bool is_trot(const Gait& g) { return g.trots; }
 const Gait& default_gait();             // the trot
 int gait_index(const Gait& g);         // its place in the table; 0: none of it
 const Gait* find_gait(const char* name);  // by name, ignoring case; null if unknown
@@ -111,24 +110,6 @@ void offsets(const planner::BodyModel& m, const Gait& g, int w, real cycle, real
 
 // The trot's swing at |speed| (the build-up's target).
 int trot_swing_for(const planner::BodyModel& m, real speed_mm_s);
-// The trot's pendulum: on a diagonal pair the body falls sideways about the line between the two feet
-// down, an inverted pendulum from upright at the diagonal's start. Its mass is the body model's centre
-// of mass standing at the gait's height (mm ahead of the shoulders' middle, mm above the floor), and it
-// rocks as if each diagonal lasted the model's trot_rock_extra_ms longer than the plan's two-foot
-// ticks (the rotation runs on through the touchdown).
-struct Pendulum {
-  real com_x_mm, com_h_mm, extra_ms;
-};
-Pendulum trot_pendulum(const planner::BodyModel& m, const Gait& g);
-// Its gain for a w-tick swing, and where a pair walking at v (+ forward) lands for no tip (mm ahead
-// of its shoulder): com_x + k v tau.
-real pendulum_k(const Pendulum& p, int swing_ticks);
-real pendulum_land_x(const Pendulum& p, int swing_ticks, real speed_mm_s);
-// The tip a diagonal ends with (degrees of roll, + toward the front foot in the air) for a pair that landed
-// land_mm ahead of its shoulders: 0 at pendulum_land_x. The mass starts the diagonal (com_x - land) from the line
-// between the feet down, crosses it with the walk and falls about it.
-real pendulum_tip_deg(const planner::BodyModel& m, const Pendulum& p, int swing_ticks, real speed_mm_s, real land_mm);
-
 real default_speed(const planner::BodyModel& m, const Gait& g);
 // The longest stride a side may take in a w-tick swing: the gait's longest, at most swing_mm_per_tick
 // of swing (the walk and the crawl, forward and backward; the trot's swing has its own rule).

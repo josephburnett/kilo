@@ -10,7 +10,7 @@
 // their history.) A body that says nothing is not waited for longer than [loops.sight] body_wait_ms, or than the next picture.
 //
 // The map outlives a boot as a file on the card (map/store.h). The worker takes no picture until it has been told how he
-// begins (begin(): with the card's file, or with none); it packs the map for the card when a keyframe was taken, no
+// begins (begin(): with the card's file, or with none), and MAP_FILE says when that was; it packs the map for the card when a keyframe was taken, no
 // more often than [loops.map] save_every_s, and when asked (he goes limp, or into maintenance); and forgets it when
 // asked (clear()). MAP_FILE says each. Reading and writing the card is the loop's side and the saver's
 // (record/saver.h): here are only the bytes.

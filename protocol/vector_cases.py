@@ -379,7 +379,7 @@ def host_frame_cases():
         ("sound_list", "SOUND_LIST", 31, {"index": 0}, "the first sound in the image"),
         ("sound_info", "SOUND_INFO", 31, {"index": 0, "count": 7, "rate": 22050, "samples": 20948,
                                           "name": b"hiss".hex()}, "hiss, 0.95 s"),
-        ("trick", "TRICK", 32, {"name": b"push_up".hex()}, "push-ups (the model calls them risky: only from here)"),
+        ("trick", "TRICK", 32, {"name": b"push_up".hex()}, "push-ups, by name"),
         ("camera_req", "CAMERA_REQ", 33, {}, "how the camera stands"),
         ("camera_status", "CAMERA_STATUS", 33,
          {"now": {"state": 2, "error": 0, "sensor": 0x5647, "format": 1, "fps": 15, "width": 640, "height": 480},

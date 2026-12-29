@@ -187,7 +187,7 @@ struct Estimate {
   bool lost = false;
   // He began with a map from the card (map/store.h) and has not found himself in it yet: where he says he is, is where
   // his steps and the piece of map he has made since the start have him from where he began, not a place in that map.
-  // What he takes meanwhile (Key::adrift) is moved with him when a picture's looks find him in it.
+  // What he takes meanwhile (Key::adrift) is no part of that map, and is let go when a picture's looks find him in it.
   bool adrift = false;
   bool astray() const { return lost || adrift; }  // he does not know where he is in the map
   struct Loaded {

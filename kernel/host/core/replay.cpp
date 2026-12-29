@@ -32,10 +32,6 @@ const char* kc_lies(const kc_body* b, float pitch, float roll) {
 
 float kc_roll_to_go(float roll, int left) { return (float)tricks::roll_to_go_a16(a16(roll), left != 0) / 16; }
 
-float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float land_mm) {
-  return engine::pendulum_tip_deg(*b, engine::trot_pendulum(*b, engine::kGaitTable[kc_find_gait("trot")]), swing_ticks,
-                                  speed_mm_s, land_mm);
-}
 
 int kc_phase_ticks(int n, int speed_q6) { return (int)tricks::phase_ticks((uint32_t)n, (uint8_t)speed_q6); }
 

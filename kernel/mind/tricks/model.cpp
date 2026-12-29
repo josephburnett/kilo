@@ -40,7 +40,6 @@ MoveId move_of(const char* played) {
   static const char* const kVariants[][2] = {{"paw_wash", "wash_face"}, {"paw_wash_sit", "wash_face"}, {"pee_stand", "pee"},
                                              {"pee_sit", "pee"},        {"stretch_stand", "stretch"},  {"stretch_sit", "stretch"}};
   static const char* const kNoDesign[] = {
-      "be_resting",                // lying down is never refused for what is learned
       "alive_sit", "alive_stand",  // the idle layer's small moves: drawn anew each time
       kBoardChange,
       // moves he has no more, in the recordings of his first body

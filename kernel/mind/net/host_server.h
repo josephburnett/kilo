@@ -74,7 +74,7 @@
 // others are observers (STATUS, TELEM, LOG_LINE) and get NOT_CONTROLLER for
 // POSTURE and REBOOT. When the controller gives up
 // control, closes, goes out of step, or asked for keepalive and was silent for
-// KILO_HOST_KEEPALIVE_TIMEOUT_MS, the mind latches SET_POSTURE REST.
+// KILO_HOST_KEEPALIVE_TIMEOUT_MS, he stays as he is, as after a key: what it asked for goes on.
 //
 // Back-pressure: each client has a kTxBytes send ring. A reply
 // that does not fit drops the client (it stopped reading); TELEM that does not
@@ -125,7 +125,7 @@ class TrickHook {
   ~TrickHook() = default;
 };
 
-// Who moves him to a posture the laptop asks for (POSTURE; the end of a client's hold; REST before a restart):
+// Who moves him to a posture the laptop asks for (POSTURE; REST before a restart):
 // the Mind's, through the request path (request/request.h) as the Laptop's: stand, sit and rest the engine's
 // moves (intent/intent.h), the board's own states (calib, limp, stance, zero) its posture change. False:
 // refused. Without one nothing moves (the unit tests' bare server gives its own).
@@ -141,6 +141,8 @@ class HostPostureHook {
   virtual void holds(bool /*control*/, bool /*flash*/, bool /*update*/) {}
   // MAINTENANCE: 0 off, 1 on, 2 only ask; how it stands then in *st. Why not, or null.
   virtual const char* maintenance(uint8_t /*mode*/, kilo_host_maintenance_status_t* /*st*/) { return "no maintenance"; }
+  // MAP: 0 only ask, 1 forget it, 2 save it now; what it holds then.
+  virtual kilo_host_map_status_t map(uint8_t /*mode*/) { return {}; }
   // SIGHT_SESSION: 0 off, 1 on, 2 only ask; how it stands then.
   virtual kilo_host_sight_session_status_t sight_session(uint8_t /*mode*/) { return {}; }
   // LIE_DOWN: laid down as A7 does (down), or only asked; how he lies then.
@@ -176,7 +178,7 @@ class HostServer final : public record::BenchSink {
     uint32_t telem_sent;
     uint32_t telem_skipped; // a client's ring was full
     uint32_t log_sent;
-    uint32_t control_lost;     // ends of control that latched REST
+    uint32_t control_lost;     // ends of control
     uint32_t flash_status_sent;
     uint32_t flash_bytes_rx;   // FLASH_DATA bytes taken into the image
     uint32_t update_status_sent;

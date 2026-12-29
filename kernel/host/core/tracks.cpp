@@ -60,7 +60,15 @@ int kl_tracks_of(const void* recording, kl_tracks* o) {
   const auto& r = *static_cast<const recording::Recording*>(recording);
   *o = {};
   Truth truth;
-  std::map<uint32_t, int> lives;
+  // (a number is a track's while follow has it, and comes round: a life is a stretch it is seen in without a longer gap)
+  std::vector<int> lives;
+  struct Life {
+    uint32_t seq;
+    size_t at;
+  };
+  std::map<uint32_t, Life> alive;
+  const state::Body spec(power::spec_moves());
+  const uint32_t holds = (uint32_t)spec.numbers.model.follow.lost_pictures;
   double tracks = 0, begun = 0, dropped = 0;
   int with = 0;
   for (const recording::Item& i : r.items()) {
@@ -81,20 +89,62 @@ int kl_tracks_of(const void* recording, kl_tracks* o) {
     if (with++ == 0 || t.n < o->fewest) o->fewest = t.n;
     tracks += t.n, begun += t.begun, dropped += t.dropped;
     for (int k = 0; k < t.n; k++) {
-      lives[t.id[k]]++;
+      auto life = alive.find(t.id[k]);
+      if (life == alive.end() || t.age[k] == 0 || t.seq - life->second.seq > holds) {
+        lives.push_back(0);
+        life = alive.insert_or_assign(t.id[k], Life{t.seq, lives.size() - 1}).first;
+        truth.points.erase(t.id[k]);
+      }
+      life->second.seq = t.seq;
+      lives[life->second.at]++;
       if (truth.m.scene != nullptr) truth.see(t.seq, t.id[k], t.x[k] / 16.0, t.y[k] / 16.0);
     }
   }
   if (o->pictures == 0) return 0;
   o->tracks = with ? tracks / with : NAN, o->begun = with ? begun / with : NAN, o->dropped = with ? dropped / with : NAN;
   std::vector<double> life;
-  for (const auto& [id, n] : lives) life.push_back(n), o->longest = std::max(o->longest, n);
+  for (const int n : lives) life.push_back(n), o->longest = std::max(o->longest, n);
   o->lives = (int32_t)life.size();
   o->life = part(life, 0.5), o->life_long = part(life, 0.9);
   o->held = (int32_t)truth.off.size();
   o->off_px = part(truth.off, 0.5), o->off_most_px = part(truth.off, 0.95);
   o->strayed = (int32_t)truth.strayed.size(), o->strayed_px = kStrayedPx;
   o->unseen = truth.unseen;
+  return 1;
+}
+
+int kl_where_truth_of(const void* recording, kl_where_truth* o) {
+  const auto& r = *static_cast<const recording::Recording*>(recording);
+  *o = {};
+  Truth truth;
+  double place = 0, heading = 0;
+  int covered = 0, heading_covered = 0;
+  for (const recording::Item& i : r.items()) {
+    if (i.kind == KILO_WALK_RECORD_MARK) {
+      made::Which which;
+      if (!made::Which::of(std::string(r.chars(i)), &which)) continue;
+      truth.body = std::make_unique<state::Body>(power::spec_moves());
+      if (which.make(*truth.body, &truth.m)) snprintf(o->made, sizeof o->made, "%s", which.scene.c_str());
+      continue;
+    }
+    if (i.kind != KILO_WALK_RECORD_WHERE || i.len < sizeof(kilo_rec_where_t) || truth.m.scene == nullptr) continue;
+    kilo_rec_where_t w;
+    memcpy(&w, r.payload(i), sizeof w);
+    if ((w.flags & KILO_WHERE_FLAGS_LOST) != 0 || w.frame == 0 || w.frame > truth.m.scene->frames()) continue;
+    const state::Where t = truth.m.run->where(truth.m.scene->light_us(w.frame));
+    const double ex = w.x / 10.0 - t.x, ey = w.y / 10.0 - t.y, far = hypot(ex, ey), eh = remainder(w.heading / 100.0 - t.heading, 360.0);
+    o->held++;
+    place += far * far, heading += eh * eh;
+    o->place_most_mm = std::max(o->place_most_mm, far), o->heading_most_deg = std::max(o->heading_most_deg, fabs(eh));
+    // (three deviations of two numbers together, and of one; half a mm and a twentieth of a degree are the record's rounding)
+    const double sx = w.sd_x / 10.0 + 0.5, sy = w.sd_y / 10.0 + 0.5, c = w.corr / 127.0;
+    const double a = sx * sx, b = c * sx * sy, d = sy * sy, det = a * d - b * b;
+    covered += det > 0 && (d * ex * ex - 2 * b * ex * ey + a * ey * ey) / det <= 11.8;
+    heading_covered += fabs(eh) <= 3 * (w.sd_heading / 100.0 + 0.05);
+  }
+  if (o->held == 0) return 0;
+  o->place_mm = sqrt(place / o->held), o->heading_deg = sqrt(heading / o->held);
+  o->place_covered = (double)covered / o->held, o->heading_covered = (double)heading_covered / o->held;
   return 1;
 }
 

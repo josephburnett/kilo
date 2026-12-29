@@ -296,32 +296,12 @@ void each_sway(const Recording& r, const ModelNumbers& n, const std::function<vo
   for (const Run& run : runs(r)) {
     if (run.kind != KILO_RUN_KIND_WALK || run.begin_us == kNoTime) continue;
     const learn::Walk w(r, run);
-    engine::Sway sway;
-    int64_t swayed = 0;  // the tick of that sway
-    int gait = 0;
-    bool turning = false;
-    size_t set = 0;
-    for (const auto& [tick, t] : w.ticks()) {
-      for (; set < w.settings.size() && w.settings[set].tick <= tick; set++) {
-        if (!w.settings[set].walking) continue;
-        const engine::Gait* g = engine::find_gait(w.settings[set].gait.c_str());
-        gait = engine::gait_index(g != nullptr ? *g : engine::default_gait());
-        turning = engine::motion_of((engine::Direction)w.settings[set].v.direction) == engine::Motion::Turn;
-      }
-      if (t.plan != nullptr && t.sent != nullptr && t.sent->four_feet()) {
-        engine::TickPlan now = {};
-        now.tick = (uint32_t)tick, now.support = t.plan->support, now.lifting = t.plan->lifting;
-        now.pitch = from_a16((float)t.plan->pitch), now.roll = from_a16((float)t.plan->roll);
-        for (int leg = 0; leg < 4; leg++) now.xq[leg] = t.sent->pose.leg[2 * leg], now.zq[leg] = t.sent->pose.leg[2 * leg + 1];
-        const engine::Sway before = sway;
-        engine::sway(*body, now, gait, turning, before, &sway);
-        swayed = tick;
-      }
-      if (t.read == nullptr || t.read->t.mode != KILO_MODE_STREAM || !sway.any || tick - swayed > KILO_POSE_LOOKAHEAD_TICKS) continue;
+    learn::each_sway(w, *body, [&](int64_t, const learn::Tick& t, const engine::Sway& sway) {
+      if (t.read == nullptr || t.read->t.mode != KILO_MODE_STREAM) return;
       state::Reading reading;
       reading.t = t.read->t, reading.heard_us = (uint64_t)t.read->t_us;
       each(run.id, reading, sway);
-    }
+    });
   }
 }
 
