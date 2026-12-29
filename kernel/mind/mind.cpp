@@ -118,7 +118,62 @@ void Mind::attach_saver(record::Saver& saver) {
   saver_ = &saver;
   sleep_.set_saver(&saver);
   saver.set_metrics(this);
+  saver.set_map(&map_keeper_);
   host_.attach_saver(saver);
+}
+
+// ---- the map's file: the estimator's worker has the bytes, the saver the card ----
+
+uint8_t* Mind::MapKeeper::map_room(uint32_t* most) {
+  *most = map::kFileMost;
+  return m_.map_ != nullptr && !asked_ ? m_.map_->file_room() : nullptr;
+}
+
+// The card's file is read (n 0: it has none): he begins with it, if it is one he loads; one that is not is set aside.
+void Mind::MapKeeper::map_read(uint32_t n) {
+  if (m_.map_ == nullptr || asked_) return;
+  asked_ = true;
+  const uint8_t event = m_.map_->begin(m_.map_->file_room(), n);
+  if (event == KILO_MAP_FILE_EVENT_OTHER_VERSION || event == KILO_MAP_FILE_EVENT_DAMAGED) file_ = File::Aside;
+}
+
+const uint8_t* Mind::MapKeeper::map_to_save(uint32_t* n) {
+  *n = 0;
+  return m_.map_ != nullptr && asked_ && file_ == File::Keep ? m_.map_->to_save(n) : nullptr;
+}
+
+void Mind::MapKeeper::map_saved(bool ok) {
+  uint32_t n = 0;
+  const uint8_t* file = m_.map_ != nullptr ? m_.map_->to_save(&n) : nullptr;
+  if (file == nullptr) return;
+  const map::Stored s = map::stored(file, n);
+  const kilo_rec_map_file_t r = {(uint8_t)(ok ? KILO_MAP_FILE_EVENT_SAVED : KILO_MAP_FILE_EVENT_SAVE_FAILED), s.version, s.keys, s.landmarks, n, s.crc};
+  m_.recorder_.typed(KILO_WALK_RECORD_MAP_FILE, &r, sizeof r);
+  if (!ok) {
+    failed_++;
+    return;  // (it stays to be saved: the saver tries again)
+  }
+  saved_bytes_ = n;
+  m_.map_->saved();
+}
+
+kilo_host_map_status_t Mind::map_asked(uint8_t mode) {
+  kilo_host_map_status_t st = {};
+  if (map_ == nullptr) return st;
+  if (mode == 1 && map_keeper_.asked_) {
+    map_->clear();
+    map_->saved();  // (one packed and not yet on the card is of the map he forgets)
+    map_keeper_.file_ = record::MapStore::File::Remove;
+  } else if (mode == 2) {
+    map_->save_now();
+  }
+  const map::Worker::Holds h = map_->holds();
+  st.keys = h.keys, st.landmarks = h.landmarks;
+  st.flags = (uint8_t)(KILO_MAP_STATUS_RUNS | (h.begun ? KILO_MAP_STATUS_BEGUN : 0) | (h.lost ? KILO_MAP_STATUS_LOST : 0) | (h.adrift ? KILO_MAP_STATUS_ADRIFT : 0));
+  st.began = map_->began() != 0xFF ? map_->began() : (uint8_t)KILO_MAP_FILE_EVENT_NONE;
+  st.saved_bytes = map_keeper_.saved_bytes_;
+  st.saves = saver_ != nullptr ? (uint16_t)saver_->map_saves() : 0, st.failed = map_keeper_.failed_;
+  return st;
 }
 
 void Mind::attach_camera(camera::Camera& c) {
@@ -132,6 +187,45 @@ void Mind::behaviour_mode(uint8_t asker) { req_.mode(KILO_ACTIVITY_BEHAVIOUR, be
 void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
   vision_own_core_ = own_core;
+  v.hands_to(map_);
+  req_.set_look([](void* mind, bool on, bool session) -> const char* {
+    Mind& m = *static_cast<Mind*>(mind);
+    if (on && m.kilo_.now.camera.now().state != KILO_CAMERA_STATE_CAPTURING) return "the camera sends no pictures";
+    const uint8_t who = session ? KILO_SIGHT_USE_SESSION : KILO_SIGHT_USE_MODE;
+    if (session) m.vision_->session(m.recorder_, on, m.clock_.now_us());
+    m.sight_use((uint8_t)(on ? m.kilo_.now.sight.by | who : m.kilo_.now.sight.by & ~who), on ? KILO_SIGHT_SESSION_EVENT_BEGAN : KILO_SIGHT_SESSION_EVENT_ASKED);
+    return nullptr;
+  }, this);
+}
+
+// Who has sight in use now (state/kilo.h Sight): said when it changes, and sight's worker told.
+void Mind::sight_use(uint8_t by, uint8_t why) {
+  if (by == kilo_.now.sight.by) return;
+  kilo_.now.sight.by = by;
+  const kilo_rec_sight_use_t r = {by, why};
+  recorder_.typed(KILO_WALK_RECORD_SIGHT_USE, &r, sizeof r);
+  if (vision_ != nullptr) vision_->use(by != 0);
+}
+
+void Mind::attach_map(map::Worker& m, bool own_core) {
+  map_ = &m;
+  map_own_core_ = own_core;
+  if (vision_ != nullptr) vision_->hands_to(&m);
+}
+
+void Mind::sight_heard(const cross::Sample& s, const state::Reading* r) {
+  if (vision_ != nullptr) vision_->heard(s, r);
+  if (map_ != nullptr) map_->heard(s, r);
+}
+
+kilo_host_sight_session_status_t Mind::sight_session(uint8_t mode) {
+  kilo_host_sight_session_status_t st = {};
+  if (mode != 2) st.why = req_.ask(request::Request::looking(request::Asker::Laptop, mode == 1)).reason;
+  if (vision_ == nullptr) return st;
+  st.on = vision_->in_session();
+  st.left_s = (uint16_t)vision_->session_left_s(clock_.now_us());
+  st.pictures = vision_->session_pictures();
+  return st;
 }
 
 // The card saver's moment (record/saver.h). A save's calls run on the card's own core, moving or not, while
@@ -200,12 +294,44 @@ bool Mind::liveness(uint64_t now) {
   return ok;
 }
 
-// What the camera's worker made since the last pass goes into the recorder.
+// What the workers of sight made since the last pass goes into the recorder, and what is around him to whoever asks.
+// Asleep or in maintenance sight rests: nothing is taken and nothing recorded. And no picture is recorded of him lying
+// there: sight goes out of use when he goes limp, falls asleep or is put into maintenance. As he is put down (limp, or
+// into maintenance) the map goes onto the card.
+void Mind::sight_rules() {
+  const state::Owner& o = kilo_.now.owner;
+  const bool rests = o.maintenance() || o.asleep(), down = o.limp() || o.maintenance();
+  const uint8_t ends = o.maintenance() ? KILO_SIGHT_SESSION_EVENT_MAINTENANCE : o.limp() ? KILO_SIGHT_SESSION_EVENT_LIMP
+                       : o.asleep()    ? KILO_SIGHT_SESSION_EVENT_ASLEEP : 0;
+  if (ends != 0 && kilo_.now.sight.in_use()) {
+    if (vision_ != nullptr) vision_->session(recorder_, false, clock_.now_us(), ends);
+    sight_use(0, ends);
+  }
+  if (rests != sight_rests_) {
+    sight_rests_ = rests;
+    if (vision_ != nullptr) vision_->close(rests);
+    if (map_ != nullptr) map_->close(rests);
+  }
+  if (down && !was_down_ && map_ != nullptr) map_->save_now();
+  was_down_ = down;
+}
+
 void Mind::sight_step() {
-  if (vision_ == nullptr) return;
-  if (!vision_own_core_) vision_->step();
-  vision_->record(recorder_, clock_.now_us(), saver_ != nullptr ? saver_->saved_seq() : 0,
-                  saver_ != nullptr ? saver_->unfetched_pct() : 0);
+  sight_rules();
+  if (vision_ != nullptr) {
+    if (!vision_own_core_) vision_->step();
+    vision_->record(recorder_, clock_.now_us(), saver_ != nullptr ? saver_->saved_seq() : 0,
+                    saver_ != nullptr ? saver_->unfetched_pct() : 0);
+    if ((kilo_.now.sight.by & KILO_SIGHT_USE_SESSION) != 0 && !vision_->in_session())  // (it had its time)
+      sight_use((uint8_t)(kilo_.now.sight.by & ~KILO_SIGHT_USE_SESSION), KILO_SIGHT_SESSION_EVENT_TIME);
+  }
+  if (map_ != nullptr) {
+    // With no card there is no map to wait for: he begins with none. (With one, the saver says when it has read it.)
+    if (!map_keeper_.asked_ && (saver_ == nullptr || saver_->scanned())) map_keeper_.map_read(0);
+    if (!map_own_core_) map_->step();
+    map_->record(recorder_, clock_.now_us());
+    kilo_.around = &map_->around();
+  }
   lap("the pictures into the recorder");
 }
 
@@ -599,7 +725,7 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
     req_.mode(KILO_ACTIVITY_MAINTENANCE, false);
     logf(log_, LogLevel::Info, "maintenance off: he lies as he is until he is asked to move");
   }
-  if (vision_ != nullptr && mode != 2) vision_->close(o.maintenance());
+  if (mode != 2) sight_rules();
   if (why != nullptr) logf(log_, LogLevel::Warn, "maintenance: he was not laid down: %s", why);
   ask_posture();  // what was just asked is asked now: the answer rests on it
   st->on = o.maintenance();
@@ -982,7 +1108,10 @@ void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, 
   if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
   if (!tx) check_frame(type, payload, len);
-  else if (vision_ != nullptr && state::Sent::takes(type)) vision_->said(now, type, payload, len, kilo_.now.reading);
+  else if (state::Sent::takes(type)) {
+    if (vision_ != nullptr) vision_->said(now, type, payload, len, kilo_.now.reading);
+    if (map_ != nullptr) map_->said(now, type, payload, len, kilo_.now.reading);
+  }
 }
 
 // ---- his sources held against each other (cross/checks.h) ------------------------------------------
@@ -994,7 +1123,7 @@ void Mind::check_reading(const state::Reading& r) {
   }
   const cross::Sample s = cross::sample_of(r.t, board_clock_.clock.tick(), board_clock_.taken_us);
   samples_.add(s);
-  if (vision_ != nullptr) vision_->heard(s, &r);
+  sight_heard(s, &r);
   loop_.run<streams::TiltCheck>(r.count, 0, &tilt_, r, samples_, board_clock_);
   if (tilt_.gyro) recorder_.typed(KILO_WALK_RECORD_TILT_EXPECTED, &tilt_.expected, sizeof tilt_.expected);
   if (tilt_.any()) recorder_.typed(KILO_WALK_RECORD_TILT_RESIDUAL, &tilt_.residual, sizeof tilt_.residual);
@@ -1008,7 +1137,7 @@ void Mind::check_frame(uint8_t type, const uint8_t* payload, uint8_t len) {
     const int n = cross::samples_of(kilo_.body.numbers, payload, len, board_clock_, s);
     for (int k = 0; k < n; k++) {
       samples_.add(s[k]);
-      if (vision_ != nullptr) vision_->heard(s[k]);
+      sight_heard(s[k]);
     }
     loop_.run<streams::Landing>(kilo_.now.reading.count, 0, &landing_, samples_, kilo_.now.sensed);
     if (landing_.due) recorder_.typed(KILO_WALK_RECORD_HARD_LANDING, &landing_.record, sizeof landing_.record);
@@ -1323,22 +1452,25 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
           len += format(out + len, n - len, " %s_over=%u", kilo_stage_name(k), (unsigned)s.over);
         }
       } else if (i == 16 + power::Sleep::kMetricLines) {
-        // the stages of sight: each one's runs, those over its budget, those skipped, the slowest; and the
-        // pictures there was no room for
+        // the pictures there was no room for; and the stages of sight, both its cores': each one's runs and the slowest, and
+        // those over its budget and skipped
         if (vision_ == nullptr) {
           format(out, n, "stages: none");
           return;
         }
-        len = format(out, n, "stages: frames=%u", (unsigned)vision_->ledger().frames());
-        for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
-          if (streams::kLoop[k] || streams::kBudgetUs[k] == 0) continue;
-          const stream::Ledger::Stage& s = vision_->ledger().stage(k);
-          len += format(out + len, n - len, " %s=%u over=%u skipped=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
-                        (unsigned)s.over, (unsigned)s.skipped, (unsigned)s.max_us);
+        len = format(out, n, "stages: frames=%u shed_raw=%u shed_half=%u shed_reduced=%u", (unsigned)vision_->ledger().frames(),
+                     (unsigned)recorder_.shed(KILO_WALK_RECORD_RAW), (unsigned)recorder_.shed(KILO_WALK_RECORD_HALF),
+                     (unsigned)recorder_.shed(KILO_WALK_RECORD_REDUCED));
+        const stream::Worker* cores[] = {vision_, map_};
+        for (uint8_t k = 0; k < streams::kStages; k++) {
+          for (const stream::Worker* w : cores) {
+            if (w == nullptr || len >= n) continue;
+            const stream::Ledger::Stage& s = w->ledger().stage(k);
+            if (s.runs + s.skipped == 0) continue;
+            len += format(out + len, n - len, " %s=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs, (unsigned)s.max_us);
+            if (s.over + s.skipped != 0 && len < n) len += format(out + len, n - len, " over=%u skipped=%u", (unsigned)s.over, (unsigned)s.skipped);
+          }
         }
-        if (len < n)
-          format(out + len, n - len, " shed_raw=%u shed_reduced=%u", (unsigned)recorder_.shed(KILO_WALK_RECORD_RAW),
-                 (unsigned)recorder_.shed(KILO_WALK_RECORD_REDUCED));
       }
       return;
   }

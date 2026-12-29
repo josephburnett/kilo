@@ -27,7 +27,7 @@ still in it (over the network, the boot he is running) is partial: it carries
 "live": true and "to_s", his uptime at the last thing in it. The next
 fetch replaces it with all there is by then, and once it has ended, whole.
 
-The pictures in a boot (its records REDUCED and RAW) do not go into the folder, which may be the public
+The pictures in a boot (its records REDUCED, HALF and RAW) do not go into the folder, which may be the public
 repository's: each one's size and SHA-256 are there in its place, and its bytes go to the picture store
 (kilo.pictures), from which the recording as Kilo made it can be put together again.
 
@@ -46,12 +46,13 @@ mix them.
 
 from __future__ import annotations
 
+import ctypes as C
 import json
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from kilo import pictures
 from kilo.core import recording
@@ -69,6 +70,42 @@ def log_file(out: Path, boot: int) -> Path:
 
 # The card's own files both routes keep as they are: the name on the card, and the REC_FETCH that reads it
 CARD_FILES = {"body-result.txt": P.RecFetchWhat.RESULT, "body.json": P.RecFetchWhat.MANIFEST}
+
+
+# His map (kernel/mind/map/store.h): on the card in MAP_ON_CARD, read over the network by REC_FETCH MAP. It is of the
+# rooms he lives in, so it is no data of the repository: a fetch backs it up in MAP_DIR, beside the pictures' store.
+MAP_ON_CARD = "kilomap/map.kmap"
+MAP_DIR = Path.home() / "kilo-logs" / "maps"
+
+
+def map_says(data: bytes) -> dict[str, Any]:
+    """What a file of the map says of itself, by the mind's own check (map/store.h stored()): event (LOADED: one he would
+    load, or why not), version, keys, landmarks, bytes, crc."""
+    from kilo import core
+
+    says = core.struct("kc_map_file_says")()
+    core.lib().kc_map_file(data, len(data), C.byref(says))
+    return {**core.as_dict(says), "event": P.MapFileEvent(says.event).name}
+
+
+def keep_map(data: bytes | None, boot: int, store: Path | None = None) -> list[str]:
+    """The card's map as it was at a fetch during or after `boot` (None: the card has none), backed up in `store`:
+    map-after-bN-CRC.kmap, the one the next boot begins with. Never into the repository: a store inside it is refused.
+    What was done, one line each."""
+    from kilo import camera
+
+    store = camera.check_outside_repo(MAP_DIR if store is None else store)
+    if data is None:
+        return []
+    says = map_says(data)
+    if says["event"] != "LOADED":
+        return [f"the card's map is none he would load ({says['event'].lower().replace('_', ' ')}): not backed up"]
+    store.mkdir(parents=True, exist_ok=True)
+    p = store / f"map-after-b{boot}-{says['crc']:08x}.kmap"
+    if p.exists():
+        return [f"the card's map is backed up already: {p}"]
+    p.write_bytes(data)
+    return [f"the card's map ({says['keys']} keyframes, {says['landmarks']} landmarks) -> {p}"]
 
 
 def card_file(out: Path, boot: int, name: str) -> Path:

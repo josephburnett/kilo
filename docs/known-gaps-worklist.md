@@ -616,8 +616,8 @@ Where the code is not yet one path, one model and one stream.
 
 71. **The picture's motion has not been held against the gyro or the head on Kilo.**
     - Gap: the check is there (`SIGHT_EXPECTED`, `SIGHT_RESIDUAL`), and one
-      boot has fed it (51: 9623 motions). The turn about the optical axis is judged as it is, the
-      shift only once the lens's scale is in the model (72). What it finds is
+      boot has fed it (51: 9623 motions). The turn about the optical axis is judged; the
+      shift is held to the lens's length and not judged until that is measured (72). What it finds is
       reported (`kilo.logs.sources`) and nothing on Kilo acts on it.
     - Why: a thing that fills most of the picture and moves by itself, and a
       texture that repeats further apart than the search range, look like his
@@ -625,19 +625,22 @@ Where the code is not yet one path, one model and one stream.
       gyro's drift.
     - To close: what `kilo.logs.sources` finds of boot 51 and of one more; then motions that disagree are not used as his own.
 
-72. **The lens's scale and the camera's delay are not in the model.**
-    - Gap: how many pixels of the picture a degree of turning is, how the
-      camera sits in the head, the lens's distortion, and how long after
-      the light a frame's time stamp comes are unknown (`[sources.camera]`: 0,
-      UNMEASURED). `kilo.logs.sources` measures the scale and the delay
-      from any recording that has `MOTION`, or its pictures: boot 44 has a
-      panned head, and its pictures are on the laptop only. The rows are read
-      one after another, so a fast turn also skews a picture.
+72. **The lens, where the camera sits and its delay are not measured.**
+    - Gap: the lens's length is its maker's (`[model.camera]` focal: 52.9
+      degrees across); that it bends nothing, meets the picture in its
+      middle and looks straight ahead from beside his right ear is chosen, and how
+      long after the light a frame's time stamp comes is unknown
+      (`[sources.camera]` lag_ms 0). `kilo.logs.sources` measures the scale and
+      the delay from any recording that has `MOTION`. That scale is the whole
+      picture's, not the middle's: a turn moves the edges further, on made
+      scenes 6 % more than the lens's length says. The rows are read one
+      after another over 15 ms, so a fast turn also skews a picture.
     - Why: a shift in pixels cannot be compared with a rate in degrees a
-      second without them.
+      second without them, and every landmark's place rests on them.
     - To close: recordings with the head panned and the body turned; the
       scale and the delay that make the picture's motion and the gyro's
-      agree, as numbers of the model with their spread.
+      agree; then the centre, the bend, the place and the turn in the head from
+      what the landmarks miss by, as numbers of the model with their spread.
 
 73. **The picture motion's settings are chosen, not measured.**
     - Gap: the search range, the texture a block needs and the marks of
@@ -773,14 +776,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: `took_us` and the changes in the first boot with the camera;
       the lag that best explains the pictures' brightness, in the model.
 
-63. **Sight's budgets and picture size are not set from what was measured.**
-    - Gap: on Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
-      5.9 of 20 (boots 44 and 51), and `self_motion` 9.5 of 15 (51), at 16 frames a second; the budgets are still
-      the first guesses. The reduced picture's 80x60 was chosen from the
-      card's speed on its bench, not with pictures going to it.
-    - Why: a budget far above the time spent notices nothing.
-    - To close: the budgets set near the worst time seen; `kilo.logs
-      pictures` for the card, and `loops.sight.picture_bin` 4 if it has
+63. **The reduced picture's size is not set from what was measured.**
+    - Gap: the reduced picture's 80x60 was chosen from the card's speed on its bench, not with pictures going to it. (The
+      budgets of `reduce`, `self_motion` and `raw_pack` are their worst times in boots 51 and 52, 1.3, 9.5 and 6.0 ms, and
+      three tenths more; those of `half`, `points` and `follow` are item 471.)
+    - Why: a finer picture may give a better motion, if there is time and room for it.
+    - To close: `kilo.logs pictures` for the card, and `loops.sight.picture_bin` 4 if it has
       room for finer pictures and `self_motion` time for them.
 
 64. **A card fetched only over the network fills up.**
@@ -1272,7 +1273,7 @@ Where the code is not yet one path, one model and one stream.
     - Gap: the budgets of three of the mind's stages and of three of the board's steps are set
       from boot 51 (the worst run and three tenths more); the others are
       chosen (`python -m kilo.numbers stages`, `board_stages`), many ten times what they took there
-      (`kilo.logs stages` on it). Sight's are item 63.
+      (`kilo.logs stages` on it). Sight's are item 471.
     - Why: a budget far above the time spent notices nothing, one below it
       drops work.
     - To close: `TIMES` and `BOARD_TIMES` of one more boot of this build, and
@@ -1766,19 +1767,317 @@ Where the code is not yet one path, one model and one stream.
     - Why: an expectation nobody scores is a stream nobody judges.
     - To close: the first run with the random mode: the plays by what was expected of each, held and failed.
 
-500. **How often the trot's landing is at its bound is not known.**
+455. **Where the distance sensor sits in his head, and how wide it hears, is not measured.**
+    - Gap: the model has its place three times, and they do not agree: `[model.sensor]` ultrasonic_place_mm (chosen: 38 mm ahead of the
+      neck, level with the axles, 88 mm up as he stands), ultrasonic_height_mm (80, "taken a little low", what the range's floor goes by) and the
+      outline's nose (what the walks at a wall are read with, `learn/wall.cpp`). Its cone, 15 degrees off its axis, is chosen.
+    - Why: a range is a point of the map only when it is known from where, which way and how wide the sensor heard it.
+    - To close: a ruler from the neck and from the floor to the sensor's front, and a box moved into its beam from the side at 500 mm until it reads;
+      then the height and the wall's reading worked out from the one place (`state/view.h` sensor_in_world).
+
+456. **How far the card falls behind in a sight session is not known.**
+    - Gap: a session records 1.4 MB a second for `[loops.sight]` session_s. The slowest of 646 card calls of 16 KB in boot 52 took 13 ms, so the
+      card may keep up; its bench on another card had 33 ms a call, 0.5 MB a second, and then 55 MB wait at the end and take
+      three minutes to go, and a power-off in them loses the end of the recording, the body's records with it. The whole frames give way
+      meanwhile, and the others until less than shed_raw_kb waits.
+      With sight in use and no session such a card is up to 4 seconds behind (`test_vision` test_card); awake with sight not in
+      use, which is how he is unless something asks, 2 at most, as before sight had a working picture.
+    - Why: a session is asked for to look at what follows points; a gap in it is what it was to avoid.
+    - To close: one session on Kilo: `SHED`, `CARD` and the loop's longest pass in it; then session_s and session_kb from what it shows.
+
+457. **In a fast turn his pictures move less than the gyro and the head say.**
+    - Gap: boots 51 and 52, pictures against the one before that can be used: where the two say 0.5 to 1 degree the picture's x moves 1.58 and 1.22 pixels a degree
+      (the lens's length says 1.40 at the middle, 1.5 for the whole picture), where they say 2 to 4 degrees 0.93 and 1.30, where 4 to 9 0.49 (51). A made
+      pan of 2.7 degrees a picture, blurred, noisy and a row at a time, gives 1.49, so it is not the stage alone.
+    - Why: `follow` looks for a point where the gyro and the head say it is: in a fast turn it looks in the wrong place first,
+      and finds the point only where `MOTION` has it (on a made pan with the lens told a third too long, 97 % of tracks stay
+      right to half a pixel; `TRACKS_RESIDUAL` turn_x, turn_y say how far the two places lie apart).
+    - To close: the same split by who turned (the head's keys, the body's gyro) over the next boots: the head lags its keys more than
+      `model.servo_lag_ms` and servo_tau_ms say, or a picture's stamp is later than its light by more than its rows and its exposure.
+
+458. **How long the estimator waits for the body is chosen.**
+    - Gap: `[loops.sight]` body_wait_ms and body_keep_ms: a picture's tracks wait up to 100 ms for the samples of their moment, which
+      come some 5 ms after it; what the body said is kept half a second for a picture still under way on sight's core.
+    - Why: too short and a picture is worked out without the turn it was taken in.
+    - To close: the estimator's `TIMING` start against `FRAME`, once it runs on Kilo.
+
+459. **Where his own face is in the picture is worked out twice.**
+    - Gap: `state/view.h` his_face() for a place, and `self_motion` in whole pixels of its own picture, which its records are made again by
+      bit for bit. They are up to a pixel apart.
+    - Why: two definitions of one edge drift apart.
+    - To close: `self_motion` on his_face(), and MOTION of a boot with pictures compared before and after.
+
+460. **The made scenes leave out what a real room does to a picture.**
+    - Gap: no light that changes, no shine, no shadow, no colour, nothing that moves by itself, and a noise nobody has measured; the servos
+      follow the keys exactly as late as the model has them, and his feet do not slip but by one share. The distance sensor hears a flat
+      face at any angle steeper than one, chosen from the tilt at which it first hears the floor.
+    - Why: a stage that is right on them can still be wrong in the owner's room.
+    - To close: the noise from two pictures in a row of him still (HALF, a session); a thing that moves in a scene when a stage has to tell one.
+
+470. **The settings of points and follow are chosen on made rooms.**
+    - Gap: what makes a corner, the grid, how far a track is looked for, when a match counts and when a look is taken again
+      (`[model.points]`, `[model.follow]`) are set on made rooms with exact truth (`kernel/host/tests/test_points.cpp`,
+      `test_follow.cpp`): flat faces of random patches, sharp to the pixel. His own pictures have other corners, other noise
+      and soft edges. On whole raw frames of his (item 472) the same settings find corners; whether they are followed is not known.
+    - Why: a bound that is right for a made wall may drop his real tracks, or keep wrong ones.
+    - To close: a sight session (every working picture kept), its pictures through the stages with other values
+      (`kilo.logs stages --set`), scored by how long tracks live and by `TRACKS_RESIDUAL`.
+
+471. **The time points and follow take on Kilo is worked out, not measured.**
+    - Gap: their budgets are their times on the server over a made walk, times what `self_motion` takes on Kilo over what it
+      takes on the server (`kernel/host/tests/bench_points.cpp`: 13 to 19 times, by how busy the server was). So worked out, at worst `half`
+      takes 2.6 ms, `points` 6.0 and `follow` 16.3; their budgets are 6, 8 and 20. The Pi's cache and its memory are not the server's, and the
+      two stages touch 77 KB a picture where `self_motion` touches 5. With `reduce` (2), `self_motion` (12) and the two
+      checks the budgets come to 49 ms of a picture's 61.7, and to 57 in the one picture in 75 that is also packed whole.
+      When time is short the stage that could not end before the next picture is left out and says so (`TIMING`): the
+      whole frame first, then `follow` (its tracks are carried on by the turn), then `points`. What bounds their work is
+      `[model.points]` cells_most and `[model.follow]` tracks_most.
+    - Why: sight's stages share one picture's 61.7 ms; one that runs over is left out of the next picture.
+    - To close: `TIMING` of `half`, `points` and `follow` in the first boot that runs them (`kilo.logs pictures`), and the
+      budgets, `cells_most` and `tracks_most` set from it.
+
+472. **No two working pictures in a row from Kilo exist.**
+    - Gap: his recordings hold a whole frame every 5 s and the reduced 80 x 60 pictures, so `follow` has run only on made
+      rooms, and across the 5 s between two whole frames. On his own whole frames `points` finds fewer corners than in a
+      made room (`python -m kilo.logs corners`): 46 a frame in boot 51 and 41 in boot 52 (the middle frame) where a made room
+      gives 110, and 6 in boot 45, whose pictures are dim (a mean brightness of 57 of 255 at most). They are the same
+      ones again: of boot 45's 2191 pairs of frames 5 s apart with him still, the middle pair has 83 % of its corners
+      within 1.5 px in the other frame and 57 % within half a pixel.
+    - Why: the made rooms say the method is right; only his pictures say it sees.
+    - To close: the first sight session must show, picture by picture: how many tracks there are standing, panning the head,
+      and walking; how long they live; `TRACKS_RESIDUAL` against `MOTION` within the made rooms' 0.3 px of the reduced
+      picture; what the gyro's turn leaves (its `turn_x`, `turn_y`: the lens's scale and the camera's delay, both
+      unmeasured); and how many pictures are said smeared.
+
+473. **His camera gathers light for 16 ms, and what he sees while he trots is smeared past following.**
+    - Gap: the sensor sets its own exposure and indoors sits at its longest, 15.94 ms (boot 52, every picture). A turn of
+      56 degrees a second smears the picture 5 px in that time, `follow`'s bound, and 22 a second 2 px, `points`'. In boot 51's walks
+      half the gyro's readings are under 11 degrees a second and nine in ten under 33; in boot 52's trot half are over 48.
+      On made pictures a steady smear of 5 px still leaves 96 % of tracks right to half a pixel; past it nothing is followed.
+    - Why: where he most needs to know how he moves, he sees least.
+    - To close: the owner's decision (shorter exposure and more gain, so more noise; or tracks only between the trot's
+      beats), then the exposure set by the mind and a sight session in a trot.
+
+475. **A track that leaves the picture is a new one when it comes back.**
+    - Gap: he rocks, the picture swings by some tens of pixels, and the tracks at its edge end; the same corners begin new
+      tracks a quarter of a second later. `follow` carries an unseen track on by the turn for `lost_pictures` only, and
+      not past the picture's edge.
+    - Why: a point seen over a long time says more of where it is than two seen briefly.
+    - To close: tracks carried outside the picture for some pictures and looked for when the turn brings them back, held
+      to the made sway's truth; or the back half's landmarks found again by their description.
+
+476. **A corner between a near thing and what is behind it is followed as if it were a point.**
+    - Gap: where a box's edge crosses a line of the wall behind, the picture has a corner that is at no one place in the
+      room and slides as he walks. On the made walk 8 tracks of 331 went more than 2 px off the point they began on,
+      and 65 track-pictures of 15 600 were on a point by then hidden. In the made turn 8 of the 9 wrong tracks were marked as
+      moving otherwise than the turn; walking straight, few are.
+    - Why: the estimator takes each track for one point of the world.
+    - To close: the back half's reprojection residual on the made walk drops them; counted there.
+
+477. **A look is not reshaped as he comes nearer or sees a thing from another side.**
+    - Gap: the look is turned by his roll and nothing else. On the made walk 92 % of tracks are within half a pixel
+      against 98 % when only the head turns, and a look is taken again when the match falls, each time adding the
+      placing's own error.
+    - Why: the tracks of near things, which say most of how far he went, are the least exact.
+    - To close: the look scaled and slanted by the back half's estimate of where the point is, once there is one.
+
+478. **Nothing learns from TRACKS_RESIDUAL yet.**
+    - Gap: `python -m kilo.logs sources` reads it and says where the tracks and `MOTION` disagree. Its `turn_x` and
+      `turn_y` hold what the lens's scale and the camera's delay leave, and no learning stage fits either from it.
+    - Why: the lens and the delay are what every predicted place goes by.
+    - To close: a stage of `[learning]` over a sight session with the head panning: the scale from `turn_*` against the
+      turn, the delay as `learn/lag.h` measures the others.
+
+479. **The rows of a picture are of different moments, and follow takes them as one.**
+    - Gap: the sensor reads a picture a row at a time over some 15 ms (`[model.camera]` rows_ms, unmeasured), so its top
+      is of an earlier moment than its bottom. `follow` predicts every track's place for one moment
+      (`[sources.camera]` lag_ms, unmeasured, 0). On made pictures taken a row at a time over 15 ms, the model told the
+      delay of the picture's middle, a rocking walk has as many tracks within half a pixel as with all rows at once
+      (95 %); how long his own rows take, and how fast he really rocks, is not known.
+    - Why: while he turns, a track's place depends on its row.
+    - To close: `rows_ms` measured (a sight session with a fast pan: vertical edges lean), then each track predicted for
+      its own row's moment.
+
+480. **A picture unsharp for another reason than his turning is not told.**
+    - Gap: `points` says BLURRED from the gyro, the head and the exposure. A hand close to the lens, a thing that rushes
+      past, or a lens out of focus gives few or no corners and the say is OK.
+    - Why: "nothing to see" and "cannot see" ask for different things.
+    - To close: the picture's own sharpness (the gradient sums `points` has) beside the gyro's, on recorded pictures of
+      both kinds.
+
+481. **When a picture is too dark for points is chosen.**
+    - Gap: `[model.points]` dark_level, a mean brightness of 12 of 255, with nothing of his own behind it. In dim light
+      the sensor raises its gain first (1.3 to 15.5 in boot 52), so the noise grows long before the picture is dark.
+    - Why: corners of noise begin tracks that die at once.
+    - To close: the noise of two whole frames taken while he is still, against `EXPOSURE`'s gain; `corner_min` set
+      from it.
+
+485. **The estimator's own numbers are chosen on made rooms.**
+    - Gap: every number of `[loops.map]` (how far off a track may be, when a keyframe is taken, how unsure a step leaves him, when a
+      landmark is placed, set aside or forgotten) was set on made tracks with exact truth (`kernel/host/tests/test_map.cpp`), where the
+      noise is the test's own. No recording holds `TRACKS` yet.
+    - Why: a gate too tight throws good tracks away, one too wide lets a moving thing move him; neither shows without real pictures.
+    - To close: the first recorded sight session (he stands and looks about, walks 2 m past things, turns on the spot, walks a loop
+      back to a mark on the floor); then `SEEN_RESIDUAL`, `STEP_RESIDUAL` and `HEADING_RESIDUAL` with other values (`kilo.logs stages --set`),
+      and where he says he ends against the mark.
+
+488. **Back at a place he knows, he does not close the loop.**
+    - Gap: round a square of 800 mm and back he is 60 to 110 mm and 1 to 2 degrees off, and says he may be 30 mm off: his error
+      lies within three of his own deviations in 84 to 94% of the pictures where it should in all but one in a hundred. The old
+      landmarks are found by their looks, but they disagree with the ones he made on the way, are the fewer, and are not believed;
+      nothing moves the keyframes between. Small changes of a number change the 100 mm to 20.
+    - Why: sure and wrong is the failure the estimator must not have, and a room is a loop.
+    - To close: when landmarks of an old keyframe are found and land consistently somewhere else than he holds, the keyframes since
+      are moved to fit (each by its share of the difference, weighed by `Key::came`), and the adjustment takes the old keyframe in;
+      then the loop's cases hold the end to 20 mm and the coverage to 97%.
+
+489. **Turning on the spot, his heading is the gyro's; and the gyro's offset is estimated twice.**
+    - Gap: the camera swings sideways on the neck as he turns, and a drift of the gyro then looks like every landmark being a little
+      nearer or further: sight cannot tell them apart, so the drift is not learned while he turns (`drift_turn_dps`) and the landmarks
+      made in a turn are 7 to 24% off in distance. Once round he is up to 5 degrees off with a drift of 0.3 deg/s, and says so.
+      The gyro's resting offset about up is worked out in two places: the walk's `gyro_offset` between walks (`GYRO_OFFSET`,
+      `engine/heading.h`), and the estimator's drift, which begins each boot from the model's `[sources.gyro]` offset_dps. They are
+      one quantity and not one definition: see item 500 for what keeps them apart.
+    - Why: he turns on the spot often; and two estimates of one thing drift apart.
+    - To close: item 500, then `where_now` takes `GYRO_OFFSET` in place of the model's offset and its own drift is what is left
+      beyond it; a landmark on the floor given the distance the camera's height says, which a drift cannot move; and item 488
+      for the full turn.
+
+490. **How large the map is hangs on marks on the floor, and reads some 2 to 9% large.**
+    - Gap: the scale is told by the band of floor landmarks most of the downward-looking ones share (`scale_by_floor`). On made floors
+      with marks every 15 cm it ends 2% (the share right) to 9% (the share 30% low) off with 5% claimed; a floor with nothing to see
+      on it leaves the distance sensor alone, which tells the scale only from three landmarks at one distance in its beam. The camera's
+      height is taken as known to 5% (`height_sd_pct`), and is the model's, not measured (item 72).
+    - Why: every real millimetre he says is the map's times this number.
+    - To close: the floor's band found as a plane (three numbers) through the landmarks under the horizon in place of a band of
+      ratios; the first session on his floor says how many floor landmarks he gets; a walk at a wall from 1.5 m for the sensor.
+
+491. **STEP_RESIDUAL and SEEN_RESIDUAL teach in C++ only: no learning stage is in the table.**
+    - Gap: `learn::step_share` (the share of his feet's push he goes: 0.657 where it is 0.644, 0.915 where it is 0.920, on made walks)
+      and `learn::lens_wide` (+0.013 for a lens 5% long, -0.008 for the right one) are tested on made runs. Neither is a row of
+      `[learning]`: nothing joins a stretch to its gait (`WALK_GOAL`), keeps rows in `data/learned.json`, holds a boot out or tells
+      `model.travel.*_ground_frac` and `model.camera.focal` at a refresh. From `HEADING_RESIDUAL` the gyro's drift and from
+      `RANGE_MAP_RESIDUAL` the sensor's offset and lag are not worked out at all. The mechanism would take them as it stands (a
+      stage over a boot that makes a row a stretch with its gait and a row a boot for the lens; a stage over all boots that
+      tells, as `rock_told` does); they were left out of the change that wired the estimator, with no recording of his to run
+      them on. `python -m kilo.logs sight` reads all four residuals and says what each left.
+    - Why: a residual nothing learns from teaches nobody.
+    - To close: once a recording of his holds the streams: `step_shows` and `lens_shows` over a boot, `step_told` and `lens_told`
+      over all (told, not written: the wall sets the ground fractions, and the focal length is kept by hand), each with its boots left out.
+
+492. **The lens's focal length is told as too long or too short, not by how much.**
+    - Gap: `SEEN_RESIDUAL` wide reads a quarter to a half of the lens's error (away from the picture's middle a longer lens moves
+      things less than in proportion), and with a lens 5% long he gives landmarks distances while only his head turns, 90% off, and is
+      4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong.
+    - Why: the focal length is the maker's number (item 72); 5% off is likely.
+    - To close: the estimator run over a recorded look-about with other focal lengths (`kilo.logs scores`' way), the one that leaves
+      least of `SEEN_RESIDUAL` before; `sources.camera.lens_px_per_deg` is the same number at 80 pixels and is derived from it then.
+
+493. **The slow side's time grows with the map.**
+    - Gap: finding himself again holds every track's look against every placed landmark he does not follow: on the host 0.4 to
+      1.2 ms in the middle and 5.8 ms for one run in twenty with some 900 landmarks, on the Pi (18 times slower by the key exchange
+      it times) 7 to 21 ms and 100 ms against a budget of 30. A picture's own stage takes 0.08 to 0.17 ms on the host, 1.5 to 3 ms
+      on the Pi, against 6. Neither is measured on the Pi.
+    - Why: a stage over its budget is left out, and the slow side left out for long leaves the map as the filter made it.
+    - To close: the looks held against the landmarks of the nearest keyframes first, a bounded number a run, the rest at the next;
+      both stages' `TIMING` from Kilo.
+
+494. **A thing that moved is set aside and not followed.**
+    - Gap: a track that misses its landmark eight pictures running while the rest hold is said (`MOVING`) and no landmark is begun
+      from it again in this boot; its landmark is forgotten. Nothing follows the tracks set aside as a thing with a place and a speed,
+      nothing makes them part of the room again when the thing is put down, and a slow thing (a box pushed 75 mm a second across
+      his walk) is told from a near one only after it has dragged the scale by some per cent. The front half's own mark
+      (`Tracks::moved`) is not read. In a made room with nothing moving, 5 to 50 still points are set aside in a walk of 2 to 3 m.
+    - Why: people and what they carry are most of what happens in a room.
+    - To close: a stage that takes `MOVING` and `TRACKS` and holds the tracks that move together as one thing (`state/around.h`
+      Thing: place, size, speed), carried on between pictures; a thing still for some seconds gives its tracks back; the landmarks
+      of a thing that stood still and then moved go together.
+
+495. **The grid of the floor and the things are not made.**
+    - Gap: `state::Around` has where he is and the landmarks (`map::around_of`); its grid and its things stay empty.
+    - Why: walking plans against the grid, and behaviour asks about things.
+    - To close: the grid from the landmarks above the floor, the floor landmarks and the distance sensor's beam (needs items 490
+      and 455); the things from item 494.
+
+496. **The camera's height is the stand's whenever no key says where his legs are.**
+    - Gap: `where_now` works the body's height out of the legs' keys while a stream has them, and takes him to stand otherwise:
+      sitting or lying, the camera is held some 40 to 90 mm higher than it is, and every floor landmark tells the scale wrong by as much.
+    - Why: he sits and lies most of the time.
+    - To close: `POSTURE` as an input of the stage, and the posture's own joints (`engine/posture.h` posture_moment) for the height.
+
+500. **The estimator hears only the body link: not which gait pushes him, nor the gyro's offset the walk has learned.**
+    - Gap: the estimator's worker (`map/worker.h`) is told the frames sent to the board and the readings from it, as sight's is
+      (`stream/worker.h` heard(), said()). What the loop's own stages make does not reach it: `SWAY` and `WALK_GOAL` (which gait
+      pushes: a `POSE` does not say), `GYRO_OFFSET`. So he begins from the middle of the gaits' shares, 0.92 of the push, where the
+      walk goes 0.76: on the whole chain (made pictures through both workers, `test_sight`) a walk of 480 mm reads 100 mm long at
+      its end, and he says he is that unsure (his error lies within three of his deviations in every picture). In 8 s of the made
+      room neither the floor nor the distance sensor told the map's size; in the run that looks aside while walking they did, and
+      he was 18 to 37 mm off.
+    - Why: his steps are the first thing that says how far he went; a fifth off is more than sight should have to take back.
+    - To close: a third thing a worker of sight is told, in time order with the other two: the small records of the loop's stages
+      that a stage of it names as inputs (`SWAY`, `GYRO_OFFSET`), from the recorder on Kilo and from the recording on the laptop;
+      `where_now` then takes the walk's own travel in place of the feet's push by a share. Before that: a made walk long enough
+      for the floor to tell the size, to see what is left.
+
+501. **A boot that began with the card's map is gone over again only with the map as it was backed up before it.**
+    - Gap: the map is no part of a recording (it is of the rooms he lives in and never goes into the repository), so
+      `kilo.logs stages` gives a boot that began with one (`MAP_FILE` LOADED) the same records only with `--map FILE`, the backup
+      a fetch made after the boot before (`~/kilo-logs/maps/map-after-bN-CRC.kmap`). Two boots with no fetch between them leave
+      no backup of the map the second began with; `stages` then counts the records and does not hold them against each other.
+    - Why: what cannot be gone over again cannot be tried with other numbers.
+    - To close: the map he loaded recorded with the boot through the pictures' filter (its bytes to the store outside the
+      repository, a digest in the repository), or the card keeping the file of each boot's start until it is fetched.
+
+502. **The map on the card has not run on Kilo.**
+    - Gap: the file (`map/store.h`: 64 keyframes and 2048 landmarks are 290 KB at most; 8 keyframes and 163 landmarks of a made
+      walk were 29 KB) is read at the start in quiet passes of the loop, 4 KB a pass, and written by the card's core after a
+      keyframe, at most every `[loops.map]` save_every_s (30, CHOSEN), and when he goes limp or into maintenance. None of the
+      times is measured: the read at the start (no picture is taken before it is over), the save beside the recordings', what a
+      power cut in the rename leaves (`map.new` beside the old file: the old one is loaded). While he has not found himself in a
+      loaded map the slow side holds every track's look against every landmark's each picture: about 30 to 60 ms on the Pi by
+      the count, against its budget of 30, so it runs every other picture then.
+    - Why: a start that waits on the card, or a save that holds up the recordings, would show only on Kilo.
+    - To close: the first boots with a card that has a map: `MAP_FILE`, `CARD` and `TIMING` of `map_adjust` in them.
+
+503. **He finds himself in the card's map from the first picture whose looks agree, however few.**
+    - Gap: on the made restart (`test_sight`: a second boot 250 mm on and 12 degrees round from where the first began) he was found
+      at the third picture, from 14 looks, 760 mm from where he then turned out to be, and said so (218 mm of deviation); two
+      pictures later 119 old landmarks held and he was 20 mm off, which is the first boot's own error. The piece of map he made
+      before he was found is let go, not joined. A place that looks like another (two alike corners of a room) would put him in
+      the wrong one, and nothing but more landmarks failing to hold would take him out; a start in a place the map has never
+      seen leaves him "lost" for the whole boot, and what he maps then is not saved.
+    - Why: where he is in an old map is believed by everything that will use the map.
+    - To close: recorded restarts on Kilo, in the same place and elsewhere; then how sure a finding must be (`found_min`, the
+      deviation of the place found) from what they show, and the piece made while adrift joined to the map (item 488's work).
+
+504. **With his own camera's blur and noise he is lost for stretches of a slow walk.**
+    - Gap: the made runs as his camera would see them (10 ms exposure, rows a line at a time, noise): looking aside while walking
+      he was lost in 24 of 203 pictures, looking down over a table's edge in 14 of 119, and found his own piece again without
+      `FOUND`; his landmarks land 1.2 to 1.3 px off where a perfect camera's land 0.2 to 0.9 (`seen_px` is 0.6). Turning on the
+      spot he was 74 mm off at worst where a perfect camera had 30.
+    - Why: these are the pictures he will really have; item 473 (the exposure while he moves) decides how blurred.
+    - To close: the first sight session's `SEEN_RESIDUAL` and `WHERE` LOST against these; `seen_px` from what it shows.
+
+505. **Nothing asks for sight to be in use but a sight session.**
+    - Gap: the switch (`state/kilo.h` Sight, `request::Request::seeing`) is there for a mode that looks about; no mode is built that
+      sets it (the exploring mode is the owner's to shape), so the working picture and the whole frame are recorded only in the
+      60 s of a session a laptop asks for. A session is refused while he is limp, asleep or in maintenance.
+    - Why: until a mode uses it, pictures of his own doings exist only when somebody at a laptop asks.
+    - To close: the exploring mode asks `seeing(on)` as it begins and `seeing(off)` as it ends.
+
+545. **How often the trot's landing is at its bound is not known.**
     - Gap: the sway may ask for a landing further out than `[loops.walk] trot_land_past_mm` (6 mm, chosen) lets it; `PLANNER`
       `at_bound` counts those pairs, and no recording has it yet.
     - Why: at the bound he rocks more than he need, or the sway asks for what is not so.
     - To close: `at_bound` beside the tips of the first recorded trots (`python -m kilo.logs walk`); the bound from them.
 
-501. **A number of the link that only the mind uses makes another board.**
+546. **A number of the link that only the mind uses makes another board.**
     - Gap: `board_spec` is of the whole of `[link]`, `[[messages]]` and `[[params]]`, some of which only the mind reads (its retries, the
       goals' rate). One that changes has the mind refuse a board that would do.
     - Why: it costs a flash that was not needed, never a wrong pose.
     - To close: those numbers in a table of the mind's own (`[loops.link]` has the others).
 
-502. **What still keeps a move from being made on the model's word.**
+547. **What still keeps a move from being made on the model's word.**
     - Gap: the planner of a change of posture finds no way where every one of them comes nearer the edge than `[loops.change] margin_mm` or
       tips him (`NO_WAY`; the stretch goes by it too), and the get-up is not made where his head would meet a front leg.
       Neither happens on today's model.
@@ -1786,13 +2085,13 @@ Where the code is not yet one path, one model and one stream.
     - To close: the least bad way taken and the check's findings recorded, as the rear-up's maker does; ask the owner first, for
       a change of posture is most of what he does.
 
-503. **A rear-up that misses some of what it is meant to have has not been made on Kilo.**
+548. **A rear-up that misses some of what it is meant to have has not been made on Kilo.**
     - Gap: where no crouch, gather or stand keeps every number of `[loops.rear_up]` the one that misses fewest is made
       (`RearStand::misses`, in the log's words only), after up to 2.7 times the search.
     - Why: today's numbers give one that misses none, so this path has run in tests alone.
     - To close: the misses in a record, once a build's model has any.
 
-504. **A fall while the board was not heard is taken for a hand's doing.**
+549. **A fall while the board was not heard is taken for a hand's doing.**
     - Gap: he has fallen where he went down with his servos on by TELEMETRY (`Sensed::fell`). Falling as the link was lost, he is heard
       again limp and on his side, and does not get up by himself; nor does he after being dropped while limp.
     - Why: he waits for a key where he would have got up.

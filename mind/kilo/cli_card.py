@@ -796,11 +796,12 @@ class Fetched:
         return {"written": [str(p) for p in self.written], "had": self.had, "clash": self.clash, "index": self.index}
 
 
-def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> Fetched:
+def fetch(card: Path, out: Path, say: Callable[[str], None] = print, maps: Path | None = None) -> Fetched:
     """Every boot on the card that the folder does not hold whole yet, in the folder's layout
     (kilo.recordings: rec-card-bN.krec, kilo-card-bN.log, a run-bN-... file per run): the same files
     ``kilo fetch --host`` writes for the same boot. A boot the folder has is left as it is; one of the same
-    number that is another boot (a card whose numbering started again) is refused, saying so."""
+    number that is another boot (a card whose numbering started again) is refused, saying so. The card's map
+    (kilomap/map.kmap) is backed up in `maps` (kilo.recordings.MAP_DIR), never in the folder."""
     from kilo import recordings as R
 
     did = Fetched()
@@ -827,6 +828,9 @@ def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> Fetched:
     if boots and not did.clash:  # a card numbered afresh: its newest boot is not the folder's of that number
         got = {n: (card / n).read_bytes() if (card / n).is_file() else None for n in R.CARD_FILES}
         for line in R.write_card_files(out, max(boots), got):
+            say(line)
+    if (card / R.MAP_ON_CARD).is_file():  # (his map: backed up outside the repository, and left on the card)
+        for line in R.keep_map((card / R.MAP_ON_CARD).read_bytes(), max(boots, default=0), maps):
             say(line)
     if out.is_dir():
         from kilo.logs import index

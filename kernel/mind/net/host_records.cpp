@@ -191,7 +191,7 @@ void HostServer::rec_fetch(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t n
       if (saver_ == nullptr || !saver_->read_log(boot, i))
         return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no saved log for that boot on the card");
     } else {
-      const char* name = q.what == KILO_REC_FETCH_WHAT_RESULT ? kResultFile : kManifestFile;
+      const char* name = q.what == KILO_REC_FETCH_WHAT_RESULT ? kResultFile : q.what == KILO_REC_FETCH_WHAT_MAP ? record::kMapFile : kManifestFile;
       if (saver_ == nullptr || !saver_->read_file(name, i))
         return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no card, or it is not read yet");
     }
@@ -202,7 +202,8 @@ void HostServer::rec_fetch(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t n
     c.fetch_ram = false;
     c.fetch_on = true;
     return result(i, seq, type, KILO_HOST_RESULT_CODE_OK,
-                  q.what == KILO_REC_FETCH_WHAT_LOG ? "the saved log" : q.what == KILO_REC_FETCH_WHAT_RESULT ? kResultFile : kManifestFile);
+                  q.what == KILO_REC_FETCH_WHAT_LOG ? "the saved log" : q.what == KILO_REC_FETCH_WHAT_RESULT ? kResultFile
+                  : q.what == KILO_REC_FETCH_WHAT_MAP ? record::kMapFile : kManifestFile);
   }
   // from_ms, to_ms: the clock's ms modulo 2^32 (REC_STATUS.clock_ms): the most recent such time, for this boot
   auto unwrap = [&](uint32_t ms) -> uint64_t {

@@ -260,8 +260,8 @@ static bool ends_as_then(const learn::BoardPostures& postures, int64_t t_us, uin
          (pitch == now_pitch && roll == now_roll);
 }
 
-// host.walk_format from which the check says what it expects, and refuses nothing for it: an older one's is of another check.
-constexpr uint32_t kExpects = 35;
+// host.walk_format from which CHECK holds all that the check finds today (EDGE the last), and refuses nothing for it: an older one's is of another check.
+constexpr uint32_t kExpects = 36;
 
 extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row* loads, const kr_balance_row* played, kr_move* out, int cap,
                         const char* const* names, const double* values, int n_set, char why[160]) {

@@ -8,10 +8,16 @@ namespace {
 
 bool fits(const Frame& f) { return f.width <= kWidth && f.height <= kHeight; }
 
+// The one way the sensor's pixels are read into a grey picture: each square of kBin a side its mean, the high 8 bits.
 // Two pixels are added at a time, each in its half of a word: a square's half sum stays within 16 bits.
-template <uint32_t kBin>
-void bin(const Frame& f, Reduced* out) {
-  static_assert(kBin % 2 == 0 && kBin >= kMinBin && kBin * kBin / 2 * 1023u <= 0xFFFFu, "a square's sum fits");
+template <uint32_t kBin, class Picture>
+void bin(const Frame& f, Picture* out) {
+  static_assert(kBin % 2 == 0 && (kWidth / kBin) * (kHeight / kBin) <= sizeof out->px && kBin * kBin / 2 * 1023u <= 0xFFFFu,
+                "the picture has room, a square's sum fits");
+  out->seq = f.seq;
+  out->t_us = f.t_us;
+  out->width = out->height = 0;
+  if (!fits(f)) return;
   out->width = (uint16_t)(f.width / kBin);
   out->height = (uint16_t)(f.height / kBin);
   uint8_t* px = out->px;
@@ -37,13 +43,11 @@ void bin(const Frame& f, Reduced* out) {
 }  // namespace
 
 void reduce(const state::Body& body, const Frame& f, Reduced* out) {
-  out->seq = f.seq;
-  out->t_us = f.t_us;
-  out->width = out->height = 0;
-  if (!fits(f)) return;
   if (body.numbers.loops.sight.picture_bin == (int32_t)kMinBin) bin<kMinBin>(f, out);
   else bin<2 * kMinBin>(f, out);
 }
+
+void half(const state::Body&, const Frame& f, Working* out) { bin<kHalfBin>(f, out); }
 
 void pack_raw(const state::Body&, const Frame& f, Packed* out) {
   out->seq = f.seq;

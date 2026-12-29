@@ -47,6 +47,9 @@ ps -Command "\$ErrorActionPreference='Stop'
 case "$cmd" in
 status|fetch)
   ps -Command "if (Test-Path ${DRIVE}:\\kilorec) { Copy-Item ${DRIVE}:\\kilorec\\* '$WSTAGE\\kilorec' -Force }"
+  # (his map: a fetch backs it up outside the repository, kilo.recordings.keep_map; it stays on the card)
+  mkdir -p "$STAGE/kilomap"
+  ps -Command "if (Test-Path ${DRIVE}:\\kilomap\\map.kmap) { Copy-Item ${DRIVE}:\\kilomap\\map.kmap '$WSTAGE\\kilomap' -Force }"
   SPACE=()   # the staging folder is not the card: its size said
   if [ "$cmd" = status ]; then
     size="$(ps -Command "(Get-Volume -DriveLetter ${DRIVE}).Size" | tr -cd '0-9')"

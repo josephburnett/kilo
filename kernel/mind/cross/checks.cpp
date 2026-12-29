@@ -2,6 +2,7 @@
 #include "engine/rest.h"
 #include "planner/fmath.h"
 #include "state/kilo.h"
+#include "state/view.h"
 #include "tricks/model.h"
 #include "util/dmath.h"
 
@@ -173,18 +174,26 @@ bool head_turned(const state::Body& body, const state::Sent& sent, double tick0,
   return body.head.pan_sign != 0 || pan[0] == pan[1];
 }
 
-void sight_check(const state::Body& body, const vision::SelfMotionResult& m, const Samples& raw, const state::Sent& sent, Sight* o) {
-  o->any = o->seen = false;
-  if (raw.size() == 0 || m.before_us == 0 || m.t_us <= m.before_us) return;
-  const auto& camera = body.numbers.sources.camera;
-  const double early = camera.lag_ms * 1000, from = (double)m.before_us - early, to = (double)m.t_us - early;
-  double turned[3] = {0, 0, 0}, pan[2], tilt[2], way[3];
-  if (!over(raw, from, to, gap_us(body), [&](double dt, const double* rate) {
+bool picture_turned(const state::Body& body, const Samples& raw, const state::Sent& sent, double from_us, double to_us,
+                    double hold_us, double way[3]) {
+  if (raw.size() == 0 || !(to_us > from_us)) return false;
+  const double early = body.numbers.sources.camera.lag_ms * 1000, from = from_us - early, to = to_us - early;
+  const double heard = d_min(to, (double)raw.last().at_us), held = to - heard;
+  double turned[3] = {0, 0, 0}, pan[2], tilt[2];
+  if (held > hold_us || !over(raw, from, heard, gap_us(body), [&](double dt, const double* rate) {
         for (int k = 0; k < 3; k++) turned[k] += rate[k] * dt;
       }))
-    return;
-  if (!head_turned(body, sent, raw.tick_at(from), raw.tick_at(to), pan, tilt)) return;
+    return false;
+  for (int k = 0; k < 3; k++) turned[k] += raw.last().rate[k] * held / 1e6;
+  if (!head_turned(body, sent, raw.tick_at(from), raw.tick_at(to), pan, tilt)) return false;
   picture_turn(turned, pan[0], tilt[0], pan[1], tilt[1], way);
+  return true;
+}
+
+void sight_check(const state::Body& body, const vision::SelfMotionResult& m, const Samples& raw, const state::Sent& sent, Sight* o) {
+  o->any = o->seen = false;
+  double way[3];
+  if (m.before_us == 0 || !picture_turned(body, raw, sent, (double)m.before_us, (double)m.t_us, 0, way)) return;
   o->any = true;
   o->expected = {m.motion.seq, m.motion.before, q8(way[0]), q8(way[1]), q8(way[2])};
   if (m.motion.quality == 0) return;
@@ -192,9 +201,9 @@ void sight_check(const state::Body& body, const vision::SelfMotionResult& m, con
   o->residual = {};
   o->residual.seq = m.motion.seq;
   o->residual.roll = whole(m.motion.roll - way[2] * 256);
-  if (camera.lens_px_per_deg == 0) return;
-  o->residual.x = whole(m.motion.shift_x - way[0] * camera.lens_px_per_deg * 256);
-  o->residual.y = whole(m.motion.shift_y - way[1] * camera.lens_px_per_deg * 256);
+  const double px = state::px_per_deg(body, (int)camera::kWidth / body.numbers.loops.sight.picture_bin);
+  o->residual.x = whole(m.motion.shift_x - way[0] * px * 256);
+  o->residual.y = whole(m.motion.shift_y - way[1] * px * 256);
   o->residual.flags = KILO_SIGHT_FLAGS_SCALE;
 }
 

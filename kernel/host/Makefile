@@ -95,6 +95,19 @@ TESTS += test_cross
 TESTS += test_exposure
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
+# Where the camera is and what it sees (state/view.h), and the made runs and rooms the tests of sight stand on. MADE_TESTS: the
+# tests that use those (made_run.h, made_scene.h).
+MADE_TESTS := test_made test_map
+TESTS += test_made
+# The front half of sight (vision/points.h, follow.h) on made runs, each track held to the truth.
+MADE_TESTS += test_points test_follow
+TESTS += test_points test_follow
+# Where he is and the map (map/): made rooms and paths with exact truth, and what he says of them held against it.
+TESTS += test_map
+# The whole of sight: made pictures through both workers into a recording, held against the run's truth; the estimator
+# over that recording again; the map across a restart.
+MADE_TESTS += test_sight
+TESTS += test_sight
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.
@@ -131,6 +144,7 @@ HOST_OBJS := $(HOST_SRCS:%.cpp=$(B)/obj/host/%.o)
 
 # As kernel/Makefile builds it (the results are the same at any level: whole numbers).
 $(B)/obj/mind/vision/%.o: CXXFLAGS += -O3
+$(B)/frz/mind/vision/%.o: CXXFLAGS += -O3
 $(B)/obj/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
@@ -178,7 +192,8 @@ DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o $(B)/pic/host/core/moves.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(B)/pic/dbl/host/core/board_loop.o $(B)/pic/dbl/host/core/fit.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o \
-            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/learn_waits.o $(B)/pic/host/core/cross.o
+            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/learn_waits.o $(B)/pic/host/core/cross.o $(B)/pic/host/core/tracks.o \
+            $(B)/pic/host/made_run.o $(B)/pic/host/made_scene.o $(B)/pic/host/made_recording.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
 # What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both
@@ -186,7 +201,7 @@ PIC := -fPIC -fno-semantic-interposition
 HEADER_PY := $(REPO)/mind/kilo/core/header.py
 LAYOUT := $(B)/gen/layout.cpp
 LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
-$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h core/cross.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h)
+$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h core/cross.h core/tracks.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h)
 	$(PYTHON) $(HEADER_PY) core $@
 	@touch $@
 $(LAYOUT_OBJS): $(LAYOUT)
@@ -263,7 +278,7 @@ $(B)/libkiloboard-frozen.so: $(FRZ_BOARD_OBJS)
 $(B)/libkiloboard.so $(B)/libkiloboard-frozen.so:
 	$(CXX) -shared -Wl,--no-undefined -Wl,-Bsymbolic $^ -o $@
 .PHONY: core
-core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so $(B)/libkiloboard-frozen.so
+core: $(B)/made-recording $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so $(B)/libkiloboard-frozen.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 # (The recorder's tests read what it wrote with the reader, record/reader.h.)
@@ -277,6 +292,21 @@ $(B)/san/%.o: $(KERNEL)/%.c
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD -MP $^ -o $@ -pthread
+# The made runs and rooms (made_run.h, made_scene.h) and recordings of them (made_recording.h): a ray a pixel, so as fast as the
+# compiler has it, no sanitizers.
+MADE_SRCS := made_run.cpp made_scene.cpp made_recording.cpp
+MADE_OBJS := $(MADE_SRCS:%.cpp=$(B)/made/%.o)
+$(B)/made/%.o: %.cpp $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -O3 -fno-trapping-math -MMD -MP -c $< -o $@
+# (The tests on them go through whole runs of pictures: on the library's optimised objects, not the sanitized ones.)
+FAST_OBJS := $(CORE_CXX:%.cpp=$(B)/frz/%.o) $(CORE_C:%.c=$(B)/frz/%.o) $(READER_SRCS:%.cpp=$(B)/frz/%.o) $(LEARN_SRCS:%.cpp=$(B)/frz/%.o)
+# The same on the live model, for the laptop: in the library, and as a program that writes a recording.
+$(B)/pic/host/made%.o: CXXFLAGS += -O3 -fno-trapping-math
+$(B)/made-recording: $(B)/pic/host/made_main.o $(LIB_OBJS)
+	$(CXX) $^ -o $@
+$(MADE_TESTS:%=$(B)/%): $(B)/%: tests/%.cpp $(MADE_OBJS) $(FAST_OBJS) $(FROZEN_H)
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -MMD -MP $< $(MADE_OBJS) $(FAST_OBJS) -o $@
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
 EXACT_TEST_OBJS := $(EXACT_SRCS:%.cpp=$(B)/frz/dbl/%.o) $(B)/frz/mind/proto/crc16.o
@@ -312,15 +342,19 @@ $(B)/bench_walks: tests/bench_walks.cpp $(CORE_OBJS)
 # The picture's own motion, a pair of pictures.
 $(B)/bench_self_motion: tests/bench_self_motion.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
+# Points and follow, over a made walk (made_scene.h: on the frozen model's objects, as the tests of sight).
+$(B)/bench_points: tests/bench_points.cpp $(MADE_OBJS) $(FAST_OBJS) $(FROZEN_H)
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -MMD -MP $< $(MADE_OBJS) $(FAST_OBJS) -o $@
 # The checks of his sources against each other.
 $(B)/bench_cross: tests/bench_cross.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
-benches: $(B)/bench_cross $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks $(B)/bench_self_motion
+benches: $(B)/bench_cross $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks $(B)/bench_self_motion $(B)/bench_points
 bench: benches
 	$(B)/bench_engine
 	$(B)/bench_noise
 	$(B)/bench_walks
 	$(B)/bench_self_motion
+	$(B)/bench_points
 	$(B)/bench_cross
 
 # ---- freestanding check -----------------------------------------------------

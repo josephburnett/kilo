@@ -28,7 +28,11 @@
 #   every     the filter EVERY's period
 #   bytes     one record's (all the parts of a picture's), when no struct says it
 #   slot      the C++ type a stage's input or output lies in memory as
-#   gives_way when there is no room: 1 goes first, then 2; not said: never dropped
+#   hands     the part of that type that leaves the core it is made on: what a stage of another core takes (its row
+#             says `other_core`), and all of the stream a recording holds
+#   in_use    recorded only while sight is in use (kernel/mind/state/kilo.h Sight: a sight session, or a mode that looks
+#             about): a picture a person could look at
+#   gives_way when there is no room: 1 goes first, then 2, then 3; not said: never dropped
 #   live      a person at the laptop sees it as it happens (`kilo log --host`): what the mind decided and why, and what befell him
 #   mind, laptop   the code that reads it (paths under kernel/ and mind/kilo/; the laptop's C++, kernel/host/, or kernel/ for mind/learn/, or body/, the board's code run there). Printing it for a person is not
 #             reading it. Neither: nothing reads it, a defect (the worklist's)
@@ -73,7 +77,9 @@ SET_POSTURE = "state::Sent"
 # runs), and its times are recorded a second at a time (TIMES). `lossless`: it only packs a reading, so what it
 # makes is still one. `work`: the type of the memory it works in, the caller's; nothing in it is kept. An input named
 # twice in `of` is its newest item and the one before it. `whole`: a value of a frame reaches it as the frame of
-# [slots], also when the value's row has a slot of its own. A stage may make several streams, all in one slot.
+# [slots], also when the value's row has a slot of its own. A stage may make several streams, all in one slot. `other_core`: it runs on
+# another core than the stages that make its inputs, and over a recording without them: an input whose row says `hands`
+# reaches it as that.
 [stages]
 state_estimate = { code = "kernel/mind/state/sensed.cpp", doc = "what he is from what the board senses: how still, how far off what is ahead of him is, standing, sitting, lying or fallen", fn = "state::state_estimate", id = 5, budget_us = 1000, loop = true }
 battery_now = { code = "kernel/mind/power/battery.cpp", doc = "the pack at rest, its level, tired", fn = "power::battery_now", id = 6, budget_us = 500, loop = true }
@@ -82,10 +88,14 @@ pack_residual = { code = "kernel/mind/power/draw.cpp", doc = "the pack's reading
 play_expect = { code = "kernel/mind/watch/stages.cpp", doc = "where the model has him now: the keys' path as the servos answer it", fn = "watch::expect", id = 2, budget_us = 500, loop = true }
 play_residual = { code = "kernel/mind/watch/stages.cpp", doc = "the reading less that, the gyro's rate less the model's, and how much it has grown while the board's correction acts", fn = "watch::residual", id = 3, budget_us = 200, loop = true }
 play_judge = { code = "kernel/mind/watch/stages.cpp", doc = "go on, hold or stop", fn = "watch::judge", id = 4, budget_us = 200, loop = true }
-reduce = { code = "kernel/mind/vision/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "vision::reduce", id = 0, budget_us = 12000 }
-raw_pack = { code = "kernel/mind/vision/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "vision::pack_raw", id = 1, budget_us = 20000, lossless = true }
+reduce = { code = "kernel/mind/vision/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "vision::reduce", id = 0, budget_us = 2000 }
+points = { code = "kernel/mind/vision/points.cpp", doc = "the corners of a working picture, in the squares that hold no track; or why it gives none", fn = "vision::points", work = "vision::PointsWork", id = 32, budget_us = 8000 }
+follow = { code = "kernel/mind/vision/follow.cpp", doc = "each track where the camera's turn and its own look have it in the new picture; new tracks at corners with none near", fn = "vision::follow", work = "vision::FollowWork", id = 33, budget_us = 20000 }
+tracks_check = { code = "kernel/mind/vision/follow.cpp", doc = "what the tracks did together against the picture's own motion, and against the camera's turn", fn = "vision::tracks_check", id = 34, budget_us = 300 }
+half = { code = "kernel/mind/vision/stages.cpp", doc = "the working picture: two raw pixels a side to one grey one", fn = "vision::half", id = 35, budget_us = 6000 }
+raw_pack = { code = "kernel/mind/vision/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "vision::pack_raw", id = 1, budget_us = 8000, lossless = true }
 arbiter = { code = "kernel/mind/state/owner.cpp", doc = "who has the body: whether what is asked may have him, who is given him, and that he is let go", fn = "state::arbiter", id = 8, budget_us = 100, loop = true }
-self_motion = { code = "kernel/mind/vision/self_motion.cpp", doc = "how the picture moved since the one before it, and what each block of it did", fn = "vision::self_motion", work = "vision::SelfMotionWork", id = 7, budget_us = 15000 }
+self_motion = { code = "kernel/mind/vision/self_motion.cpp", doc = "how the picture moved since the one before it, and what each block of it did", fn = "vision::self_motion", work = "vision::SelfMotionWork", id = 7, budget_us = 12000 }
 board_clock = { code = "kernel/mind/cross/checks.cpp", doc = "when each reading of the board was taken, by the mind's clock", fn = "cross::board_clock", whole = true, id = 20, budget_us = 100, loop = true }
 settle = { code = "kernel/mind/cross/settle.cpp", doc = "whether the board's attitude is to be believed yet, and how it came to be", fn = "cross::settle", whole = true, id = 10, budget_us = 100, loop = true }
 landing = { code = "kernel/mind/cross/landing.cpp", doc = "that he came down hard from his feet: a fast turn that ended in a knock", fn = "cross::landing", id = 31, budget_us = 100, loop = true }
@@ -103,6 +113,8 @@ walk_hold = { code = "kernel/mind/engine/heading.cpp", doc = "the turn less the 
 touch_expect = { code = "kernel/mind/perception/touch.cpp", doc = "where he should be if nobody touches him, and whether his own doing moves him", fn = "perception::touch_expect", id = 12, budget_us = 200, loop = true }
 touch_residual = { code = "kernel/mind/perception/touch.cpp", doc = "how far he is off that: tilted, jolted, lifted, turned, rocked", fn = "perception::touch_residual", id = 13, budget_us = 300, loop = true }
 percepts = { code = "kernel/mind/perception/percepts.cpp", doc = "what he feels and sees: near, coming at him, tilted, picked up, tapped, petted, startled, and when each is over", fn = "perception::percepts", id = 14, budget_us = 100, loop = true }
+where_now = { code = "kernel/mind/map/stages.cpp", doc = "where he is and the map: a picture's tracks held against the landmarks, carried on between pictures by his feet's push and the gyro", fn = "map::where_now", id = 15, other_core = true, budget_us = 6000 }
+map_adjust = { code = "kernel/mind/map/stages.cpp", doc = "the last keyframes and their landmarks adjusted together, and himself found again by a keyframe's looks: the slow side, which gives way first", fn = "map::map_adjust", work = "map::AdjustWork", id = 16, budget_us = 30000 }
 
 # What else makes one stream of others: a chip's own program, or a part of a program that does more than that. No stage: the mechanism does
 # not run it, it has no budget and no time of its own, and a recording cannot be played through it by itself.
@@ -129,8 +141,8 @@ link_out = { code = "body/src/core/link.cpp", doc = "what the board says", id = 
 [streams]
 # --- the board's TELEMETRY, a value at a time (50 a second while a stream of poses plays)
 TICK = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "tick", hz = 25, slot = "watch::At", mind = ["mind/link/body_state.cpp", "mind/tricks/player.cpp"], laptop = ["logs/walkrec.py", "core/asked.cpp", "body/test/board_replay.cpp"] }
-PITCH = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "RX", msg = "TELEMETRY", field = "pitch", hz = 25, mind = ["mind/state/sensed.cpp", "mind/perception/stillness.cpp", "mind/watch/stages.cpp", "mind/perception/touch.cpp"], laptop = ["logs/watch.py", "logs/errors.py", "mind/learn/held.cpp", "body/test/board_replay.cpp"] }
-ROLL = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "RX", msg = "TELEMETRY", field = "roll", hz = 25, mind = ["mind/state/sensed.cpp", "mind/perception/stillness.cpp", "mind/watch/stages.cpp", "mind/perception/touch.cpp"], laptop = ["logs/watch.py", "logs/errors.py", "mind/learn/held.cpp", "body/test/board_replay.cpp"] }
+PITCH = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "RX", msg = "TELEMETRY", field = "pitch", hz = 25, mind = ["mind/state/sensed.cpp", "mind/perception/stillness.cpp", "mind/watch/stages.cpp", "mind/perception/touch.cpp", "mind/vision/follow.cpp", "mind/map/stages.cpp"], laptop = ["logs/watch.py", "logs/errors.py", "mind/learn/held.cpp", "body/test/board_replay.cpp"] }
+ROLL = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "RX", msg = "TELEMETRY", field = "roll", hz = 25, mind = ["mind/state/sensed.cpp", "mind/perception/stillness.cpp", "mind/watch/stages.cpp", "mind/perception/touch.cpp", "mind/vision/follow.cpp", "mind/map/stages.cpp"], laptop = ["logs/watch.py", "logs/errors.py", "mind/learn/held.cpp", "body/test/board_replay.cpp"] }
 RATE_PITCH = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_pitch", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/touch.cpp"], laptop = ["logs/trickrec.py", "body/test/board_replay.cpp"] }
 RATE_ROLL = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_roll", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/touch.cpp", "mind/tricks/gate.cpp"], laptop = ["logs/trickrec.py", "body/test/board_replay.cpp"] }
 RATE_YAW = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_yaw", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/touch.cpp", "mind/engine/heading.cpp"], laptop = ["mind/learn/travel.cpp", "mind/learn/wall.cpp", "body/test/board_replay.cpp"] }
@@ -247,13 +259,31 @@ WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, slot = "kilo_now_
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"] }
 FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 CAMERA_COUNTERS = { kind = "timing", from = "camera", rec = "CAMERA_COUNTERS", hz = 0, laptop = ["logs/pictures.py"] }
-EXPOSURE = { kind = "reading", from = "camera", rec = "EXPOSURE", hz = 0, laptop = ["logs/events.py", "logs/pictures.py"] }
-REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "vision::Reduced", repository = "DIGEST", gives_way = 2, mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
-RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "vision::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
+EXPOSURE = { kind = "reading", from = "camera", rec = "EXPOSURE", hz = 0, slot = "camera::Exposure", mind = ["mind/vision/points.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
+REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "vision::Reduced", repository = "DIGEST", gives_way = 3, mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
+HALF = { kind = "belief", from = "half", of = ["FRAME"], rec = "HALF", hz = 1, bytes = 77080, slot = "vision::Working", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "half_every_s", gives_way = 2, mind = ["mind/vision/points.cpp", "mind/vision/follow.cpp"], laptop = ["logs/events.py", "logs/pictures.py"], in_use = true }
+SIGHT_SESSION = { kind = "command", from = "mind", rec = "SIGHT_SESSION", hz = 0, live = true, laptop = ["logs/sight.py"] }
+SIGHT_USE = { kind = "command", from = "mind", rec = "SIGHT_USE", hz = 0, live = true, laptop = ["logs/sight.py"] }
+RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "vision::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"], in_use = true }
+POINTS = { kind = "belief", from = "points", of = ["HALF", "TRACKS", "IMU_RAW", "POSE", "SET_HEAD", "SET_POSTURE", "EXPOSURE"], rec = "POINTS", hz = 15, slot = "vision::Points", mind = ["mind/vision/follow.cpp"], laptop = ["logs/pictures.py", "logs/stages.py"] }
+TRACKS = { kind = "belief", from = "follow", of = ["HALF", "POINTS", "MOTION", "IMU_RAW", "PITCH", "ROLL", "POSE", "SET_HEAD", "SET_POSTURE"], rec = "TRACKS", hz = 15, slot = "vision::Followed", hands = "vision::Tracks", gives_way = 3, mind = ["mind/vision/points.cpp", "mind/vision/follow.cpp"], laptop = ["core/tracks.cpp", "logs/pictures.py", "logs/stages.py"] }
+TRACKS_RESIDUAL = { kind = "residual", from = "tracks_check", of = ["TRACKS", "MOTION"], rec = "TRACKS_RESIDUAL", hz = 15, slot = "vision::TracksOff", laptop = ["logs/sources.py", "logs/stages.py"] }
 MOTION = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "MOTION", hz = 15, slot = "vision::SelfMotionResult", laptop = ["logs/pictures.py", "logs/stages.py"] }
 SIGHT_EXPECTED = { kind = "prediction", from = "sight_check", of = ["MOTION", "IMU_RAW", "POSE", "SET_HEAD", "SET_POSTURE"], rec = "SIGHT_EXPECTED", hz = 15, slot = "cross::Sight", laptop = ["logs/stages.py"] }
 SIGHT_RESIDUAL = { kind = "residual", from = "sight_check", of = ["MOTION", "IMU_RAW", "POSE", "SET_HEAD", "SET_POSTURE"], rec = "SIGHT_RESIDUAL", hz = 15, slot = "cross::Sight", laptop = ["logs/sources.py", "logs/stages.py"] }
-BLOCKS = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "BLOCKS", hz = 1, slot = "vision::SelfMotionResult", card = "EVERY", network = "EVERY", every = "blocks_every_s", gives_way = 2, laptop = ["logs/stages.py"] }
+BLOCKS = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "BLOCKS", hz = 1, slot = "vision::SelfMotionResult", card = "EVERY", network = "EVERY", every = "blocks_every_s", gives_way = 3, laptop = ["logs/stages.py"] }
+# sight's back half (kernel/mind/map/): where he is and the map. it reads the front half's TRACKS (vision/tracks.h) and nothing else of sight.
+WHERE = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "WHERE", hz = 15, slot = "map::Estimate", mind = ["mind/map/stages.cpp"], laptop = ["mind/learn/sight.cpp", "logs/sight.py", "logs/stages.py"] }
+SEEN_RESIDUAL = { kind = "residual", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "SEEN_RESIDUAL", hz = 15, slot = "map::Estimate", laptop = ["mind/learn/sight.cpp", "logs/sight.py", "logs/stages.py"] }
+STEP_RESIDUAL = { kind = "residual", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "STEP_RESIDUAL", hz = 0, slot = "map::Estimate", laptop = ["mind/learn/sight.cpp", "logs/sight.py", "logs/stages.py"] }
+HEADING_RESIDUAL = { kind = "residual", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "HEADING_RESIDUAL", hz = 0, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
+RANGE_MAP_RESIDUAL = { kind = "residual", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "RANGE_MAP_RESIDUAL", hz = 15, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
+KEYFRAME = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "KEYFRAME", hz = 0, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
+LANDMARK = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "LANDMARK", hz = 0, slot = "map::Estimate", mind = ["mind/map/stages.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
+MOVING = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "MOVING", hz = 0, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
+FOUND = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "FOUND", hz = 0, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
+MAP_ADJUSTED = { kind = "belief", from = "map_adjust", of = ["WHERE"], rec = "MAP_ADJUSTED", hz = 0, slot = "map::Adjusted", mind = ["mind/map/estimate.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
+MAP_FILE = { kind = "command", from = "mind", rec = "MAP_FILE", hz = 0, live = true, laptop = ["logs/sight.py", "logs/stages.py"] }
 TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 8, laptop = ["logs/stages.py", "core/run_card.cpp"] }
 SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }

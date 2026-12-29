@@ -106,17 +106,31 @@ MIND_SRCS += \
 	mind/state/asked.cpp \
 	mind/state/kilo.cpp \
 	mind/state/sensed.cpp \
+	mind/state/view.cpp \
 	mind/state/pose.cpp \
 	mind/state/board_head.cpp \
 	mind/state/owner.cpp \
 	mind/state/want.cpp \
 	mind/mind.cpp
 
-# Sight (vision/): the stages that work on the camera's pictures, and the worker that runs them.
+# Sight: what every worker of it is (stream/worker.cpp); vision/: the stages that work on the camera's pictures, and the worker
+# that runs them; map/: the one that works out where he is.
 MIND_SRCS += \
+	mind/stream/worker.cpp \
+	mind/map/worker.cpp \
 	mind/vision/stages.cpp \
 	mind/vision/self_motion.cpp \
+	mind/vision/points.cpp \
+	mind/vision/follow.cpp \
 	mind/vision/worker.cpp
+
+# Where he is and the map (map/): the estimator sight's second core runs, and its slow side.
+MIND_SRCS += \
+	mind/map/view.cpp \
+	mind/map/estimate.cpp \
+	mind/map/adjust.cpp \
+	mind/map/stages.cpp \
+	mind/map/store.cpp
 
 # The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run
 # on the card's own core through the hand-over), the metrics.

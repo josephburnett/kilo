@@ -377,9 +377,9 @@ def validate_host(spec: dict) -> None:
 # ---- the table of streams -------------------------------------------------------------------
 
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "codes", "hz", "walk_hz", "card", "network", "repository", "gives_way", "live",
-               "mind", "laptop", "slot", "every", "bytes"}
-STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
-MOST_STAGES = 32
+               "mind", "laptop", "slot", "hands", "every", "bytes", "in_use"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole", "other_core"}
+MOST_STAGES = 256  # rec_timing.stage is a byte
 SINKS = ("card", "network", "repository")
 
 
@@ -474,7 +474,7 @@ def validate_streams(spec: dict) -> None:
         if len(set(ids)) != len(ids):
             raise SpecError(f"streams: {what} {sorted({i for i in ids if ids.count(i) > 1})} are taken twice")
     if not all(0 <= s["id"] < MOST_STAGES for s in stages.values() if "id" in s):
-        raise SpecError(f"streams: a stage id is under {MOST_STAGES} (each has its place in memory)")
+        raise SpecError(f"streams: a stage id is under {MOST_STAGES} (a byte in TIMING and TIMES)")
     if set(spec["slots"]) - set(msgs):
         raise SpecError(f"streams: [slots] is of body link messages, one of {sorted(spec['slots'])} is not")
     for n, st in makers.items():
@@ -602,11 +602,14 @@ def check_learning(spec: dict) -> None:
             raise SpecError(f"evidence.{number}: its bodies are of [[bodies]], and it is of as many or more than its boots")
 
 
-def slot_of(spec: dict, stream: str, whole: bool = False) -> tuple[str, str] | None:
+def slot_of(spec: dict, stream: str, whole: bool = False, other_core: bool = False) -> tuple[str, str] | None:
     """The C++ type a stream lies in memory as and what its argument is called: its own `slot`, or that of the
     body link frame it rides in ([slots]), one argument for all the values of the frame and for the frames that lie
-    in one type, and one for all that one stage makes. whole: the frame's also for a value with a slot of its own."""
+    in one type, and one for all that one stage makes. whole: the frame's also for a value with a slot of its own.
+    other_core: for a stage of another core than the stream's maker, what the row `hands` it."""
     r, slots = spec["streams"][stream], spec["slots"]
+    if other_core and "hands" in r:
+        return r["hands"], stream.lower()
     if "slot" in r and not (whole and r.get("msg") in slots):
         made = next((n for n, x in spec["streams"].items() if r["from"] in spec["stages"] and x["from"] == r["from"]), stream)
         return r["slot"], made.lower()  # (all a stage makes is one slot: one argument, by the first of them)
@@ -616,7 +619,7 @@ def slot_of(spec: dict, stream: str, whole: bool = False) -> tuple[str, str] | N
 
 def record_struct(spec: dict, kind: str) -> str | None:
     """The struct a record of this kind starts with (None: text, or a body link frame)."""
-    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark", "REDUCED": "rec_picture", "RAW": "rec_picture"}
+    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark", **dict.fromkeys(("REDUCED", "HALF", "RAW"), "rec_picture")}
     return fixed.get(kind) or next((n for n, s in spec["structs"].items() if s.get("record") == kind), None)
 
 
@@ -648,7 +651,7 @@ def gen_streams_h(spec: dict) -> str:
     L += ["", "namespace kilo {", "namespace streams {", ""]
     for n, s in run.items():
         out, row = next((k, r) for k, r in spec["streams"].items() if r["from"] == n)
-        ins = list(dict.fromkeys(slot_of(spec, i, s.get("whole", False)) for i in dict.fromkeys(row["of"])))
+        ins = list(dict.fromkeys(slot_of(spec, i, s.get("whole", False), s.get("other_core", False)) for i in dict.fromkeys(row["of"])))
         for i in {i for i in row["of"] if row["of"].count(i) == 2}:  # its newest item and the one before it
             t, v = slot_of(spec, i)
             ins.insert(ins.index((t, v)) + 1, (t, f"{v}_before"))
@@ -665,7 +668,7 @@ def gen_streams_h(spec: dict) -> str:
               f"  static void run(const state::Body& body, {args}, Out* out) {{ {s['fn']}(body, "
               f"{', '.join(call)}, out); }}", "};", ""]
     ways = sorted((r["gives_way"], r["rec"]) for r in spec["streams"].values() if r.get("gives_way"))
-    L += ["// When there is no room: 1 is dropped first, then 2; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
+    L += ["// When there is no room: 1 is dropped first, then 2, then 3; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {g}" for g, k in ways) + " : 0;", "}",
           "// ... and a place for each that does, for what is kept of it.", f"constexpr uint32_t kGivers = {len(ways)};",
           "constexpr uint32_t giver(uint8_t kind) {",
@@ -768,7 +771,9 @@ def gen_streams_py(spec: dict) -> str:
          "    every: str                # EVERY's period: the number of [loops.sight]",
          "    gives_way: int            # when there is no room: 1 first; 0 never",
          "    live: bool                # shown as it happens (kilo log --host)", "    mind: tuple[str, ...]",
-         "    laptop: tuple[str, ...]", "", "", "@dataclass(frozen=True)", "class Stage:",
+         "    laptop: tuple[str, ...]",
+         "    in_use: bool = False      # recorded only while sight is in use (kernel/mind/state/kilo.h Sight)",
+         "", "", "@dataclass(frozen=True)", "class Stage:",
          "    name: str", "    code: str", "    doc: str",
          "    budget_us: int", "    loop: bool                # in the control loop: its times are TIMES, a second at a time",
          "", "", "@dataclass(frozen=True)", "class Part:", '    """What makes a stream without being a stage: no budget, no time of its own."""',
@@ -808,7 +813,7 @@ def gen_streams_py(spec: dict) -> str:
           f"{r.get('msg', '')!r}, {r.get('field', '')!r}, {r['hz']!r}, {r.get('walk_hz', 0)!r}, {stream_bytes(spec, n)}, "
           f"{r.get('card', 'ALL')!r}, {r.get('network', 'ALL')!r}, {r.get('repository', 'ALL')!r}, "
           f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {bool(r.get('live'))}, {tuple(r.get('mind', ()))!r}, "
-          f"{tuple(r.get('laptop', ()))!r}),")
+          f"{tuple(r.get('laptop', ()))!r}, {bool(r.get('in_use'))}),")
     w(")}")
     w("")
     w("LEARNING: dict[str, Learning] = {s.name: s for s in (")
@@ -1109,11 +1114,14 @@ MODEL_TABLES = {
     "inertia": {"frame_box_mm": 3},
     "sway": {"leg_stiffness_g_s2": 0, "leg_damping_g_s": 0},
     "contact": {"foot_mu": 0, "stiffness_g_s2": 0, "damping_g_s": 0},
-    "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
-    "camera": {"hidden_left_pct": 0, "hidden_bottom_pct": 0},
+    "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0, "ultrasonic_place_mm": 3, "ultrasonic_cone_deg": 0},
+    "camera": {"focal": 0, "centre": 2, "distortion": 2, "place_mm": 3, "turned_deg": 3, "rows_ms": 0, "hidden_left_pct": 0, "hidden_bottom_pct": 0},
     "camera_motion": {"cols": 0, "rows": 0, "search_pct": 0, "search_deg": 0, "search_turns": 0, "contrast_min": 0,
                       "texture_min": 0, "match_pct": 0, "agree_width_pct": 0, "blocks": 2, "fit_pct": 2, "margin_pct": 2,
                       "agree_pct": 2, "lead_pct": 2, "rival_px": 0, "refine_px": 0, "group_min": 0, "proposals": 0, "align_rounds": 0},
+    "points": {"patch_px": 0, "corner_min": 0, "cell_px": 0, "cells_most": 0, "dark_level": 0, "blur_px": 0},
+    "follow": {"look_px": 0, "patch_px": 0, "room_px": 0, "search_px": 0, "search_new_px": 0, "search_every_px": 0, "match_pct": 0, "refresh_pct": 0, "lost_pictures": 0,
+               "apart_px": 0, "merge_px": 0, "own_px": 0, "hold_ms": 0, "align_rounds": 0, "blur_px": 0, "tracks_most": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,

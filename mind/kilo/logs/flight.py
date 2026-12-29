@@ -50,6 +50,7 @@ import numpy as np
 from kilo.core import recording
 from kilo.logs import walkrec
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol.kilo_streams import STREAMS
 
 LEVEL_TAG = "DIWE"
 _BLOCK_MAGIC = P.RecordBlockHeader(magic=P.HOST_RECORD_BLOCK_MAGIC).pack()[:4]
@@ -98,9 +99,13 @@ class Typed:
     made: bool = False  # from an older recording's sentences (kernel/mind/record/old_text.h)
 
 
+# The records the repository keeps as digests: the pictures (protocol/streams.toml).
+PICTURES = tuple(P.WalkRecord[s.record] for s in STREAMS.values() if s.repository == "DIGEST")
+
+
 @dataclass
 class PicturePart:
-    """One record of a picture (REDUCED, RAW): the part of it from ``head.offset`` on, or, in the repository's
+    """One record of a picture (kilo.pictures KINDS): the part of it from ``head.offset`` on, or, in the repository's
     copy, its size and SHA-256 (kilo.pictures puts the bytes back)."""
     t_us: int
     kind: int
@@ -211,7 +216,7 @@ class Stream:
     def _parts(self) -> list[PicturePart]:
         out = []
         raw, head = self.rec.bytes, P.RecPicture.SIZE
-        for kind in (P.WalkRecord.REDUCED, P.WalkRecord.RAW):
+        for kind in PICTURES:
             i = self._items(kind)
             for t, at, n, h in zip(i["t_us"].tolist(), i["at"].tolist(), i["len"].tolist(),
                                    P.RecPicture.rows(self.rec.rows(kind))):

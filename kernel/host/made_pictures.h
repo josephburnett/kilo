@@ -53,18 +53,18 @@ inline double noise(double x, double y, double size, uint32_t seed) {
   return 2 * ((a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy) - 1;
 }
 
-enum class Scene { ROOM, FLAT, SHADED, TILES, SQUARES, STRIPES };
+enum class Plane { ROOM, FLAT, SHADED, TILES, SQUARES, STRIPES };
 
 // The scene's brightness at a point, from the middle.
-inline double brightness(Scene s, double x, double y, uint32_t seed) {
+inline double brightness(Plane s, double x, double y, uint32_t seed) {
   switch (s) {
-    case Scene::ROOM:  // detail at every size, as rooms have
+    case Plane::ROOM:  // detail at every size, as rooms have
       return 120 + 45 * noise(x, y, 40, seed) + 30 * noise(x, y, 17, seed + 1) + 20 * noise(x, y, 7, seed + 2);
-    case Scene::FLAT: return 90;
-    case Scene::SHADED: return 90 + 0.2 * x + 0.1 * y;
-    case Scene::TILES: return 120 + 50 * sin(2 * kPi * x / 16) * sin(2 * kPi * y / 16);
-    case Scene::SQUARES: return (int(floor(x / 10)) + int(floor(y / 10))) & 1 ? 60 : 180;
-    case Scene::STRIPES: return 120 + 45 * noise(x, 0, 12, seed) + 30 * noise(x, 0, 30, seed + 1);
+    case Plane::FLAT: return 90;
+    case Plane::SHADED: return 90 + 0.2 * x + 0.1 * y;
+    case Plane::TILES: return 120 + 50 * sin(2 * kPi * x / 16) * sin(2 * kPi * y / 16);
+    case Plane::SQUARES: return (int(floor(x / 10)) + int(floor(y / 10))) & 1 ? 60 : 180;
+    case Plane::STRIPES: return 120 + 45 * noise(x, 0, 12, seed) + 30 * noise(x, 0, 30, seed + 1);
   }
   return 0;
 }
@@ -74,7 +74,7 @@ struct Motion {
 };
 
 struct Look {
-  Scene scene = Scene::ROOM;
+  Plane scene = Plane::ROOM;
   uint32_t seed = 1;
   Motion at;           // how far the scene has moved in this picture
   double gain = 1, offset = 0;
@@ -102,7 +102,7 @@ inline Reduced picture(const Look& l, int width) {
           const double x = f * i + (u + 0.5) / 3 - kW / 2, y = f * j + (v + 0.5) / 3 - kH / 2;
           const double tx = x - l.thing_x, ty = y - l.thing_y;
           if (fabs(tx) < l.thing_w && fabs(ty) < l.thing_h) {
-            sum += brightness(Scene::ROOM, tx, ty, l.seed + 1000);
+            sum += brightness(Plane::ROOM, tx, ty, l.seed + 1000);
             continue;
           }
           const double px = x - l.at.dx, py = y - l.at.dy;

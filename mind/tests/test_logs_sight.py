@@ -1,0 +1,71 @@
+"""kilo.logs sight: what sight made of a recording, on a made one, whose truth is known (kernel/host/made_recording.h). It is made on
+the live model, so it is read on that too: by the command, in a process of its own."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+
+import pytest
+
+from kilo import core
+from kilo.logs import sight, sources
+
+
+def said(*args) -> str:
+    return subprocess.run([sys.executable, "-m", "kilo.logs", "sight", *map(str, args)], check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory):
+    core.lib()  # (it is built with it)
+    out = tmp_path_factory.mktemp("made") / "pan.krec"
+    subprocess.run([core.HOST / "build" / "made-recording", "pan", "3", "exact", out, "session"], check=True)
+    return out
+
+
+def test_a_made_recording_is_held_against_its_truth(made):
+    r = json.loads(said(made, "--json"))[0]
+    assert r["frames"] > 150 and r["missed"] == 0 and not r["shed"]
+    assert r["pictures"]["half"]["pictures"] == r["frames"], "a session: every working picture"
+    assert [s["event"] for s in r["sessions"]] == ["BEGAN"]
+    assert set(r["stages"]) >= {"reduce", "half", "self_motion", "points", "follow"} and all(
+        s["runs"] and not s["skipped"] and s["budget_us"] for s in r["stages"].values())
+    t = r["tracks"]
+    assert t["made"] == "pan" and t["pictures"] == r["frames"] and t["tracks"] > 40 and t["life"] >= 3 and t["longest"] <= r["frames"]
+    assert t["held"] > 5000 and t["off_px"] < 0.3 and t["strayed"] < 0.1 * t["lives"]
+    assert t["unseen"] < 0.02 * t["held"]
+    assert "the made run 'pan'" in said(made)
+
+
+def test_where_he_is_is_reported_and_held_against_the_truth(made):
+    """The estimator's records of a made pan: where he said he was against where the run had him, the map, the residuals."""
+    r = json.loads(said(made, "--json"))[0]
+    w = r["where"]
+    assert w["pictures"] >= r["frames"] - 2 and w["lost"] == 0 and w["no_body"] <= 1 and not w["finds"]
+    assert w["keyframes"]["taken"] >= 5 and w["landmarks"]["forgotten"] <= 3 and w["adjusted"] >= 3
+    assert [f["event"] for f in w["file"]] == ["NONE"], "he began with no map"
+    assert w["seen"]["pictures"] > 100 and w["seen"]["rms_px"] < 0.5
+    assert abs(w["at_end"]["x_mm"]) < 5 and abs(w["at_end"]["heading_deg"]) < 1 and not w["at_end"]["lost"]
+    t = w["truth"]
+    assert t["made"] == "pan" and t["held"] == w["pictures"] and t["place_most_mm"] < 5 and t["heading_most_deg"] < 0.5
+    assert t["place_covered"] == 1 and t["heading_covered"] == 1
+    text = said(made)
+    assert "where he said he was" in text and "map file   none" in text and "landmarks in the picture" in text
+
+
+def test_the_estimator_over_the_recording_makes_the_same_records(made):
+    """kilo.logs stages: where_now and map_adjust from the recording's TRACKS and the body's streams alone."""
+    out = subprocess.run([sys.executable, "-m", "kilo.logs", "stages", made, "--json"], check=True, capture_output=True, text=True).stdout
+    r = json.loads(out)
+    m = r["map"]
+    assert m["recorded"] > 300 and m["again"] == m["recorded"] and m["unlike"] == 0 and m["held"] and m["began"] == "NONE"
+    assert r["records"]["WHERE"] > 150 and r["records"]["SEEN_RESIDUAL"] > 100 and r["records"]["KEYFRAME"] >= 5
+    assert not [u for u in r["unlike"] if u["record"] in ("WHERE", "SEEN_RESIDUAL", "KEYFRAME", "LANDMARK", "MAP_ADJUSTED")]
+
+
+def test_a_recording_of_his_has_no_truth():
+    r = sight.report(sources.DATA / "rec-card-b51.krec")
+    assert r["frames"] > 9000 and r["tracks"] is None and set(r["stages"]) == {"reduce", "raw_pack", "self_motion", "sight_check"}
+    assert "none recorded" in sight.text(r) and r["where"] is None and "nothing recorded (WHERE)" in sight.text(r)

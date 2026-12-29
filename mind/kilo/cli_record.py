@@ -476,6 +476,8 @@ def _fetch(args: argparse.Namespace, hl: HostLink, did: dict[str, Any]) -> int:
         print(f"kilo fetch: stopped at boot {failed[0]}: nothing of it was kept; fetch again to go on from there",
               file=sys.stderr)
     elif not clash:  # a card numbered afresh: its boot numbers are not the folder's
+        for line in R.keep_map(hl.card_file(P.RecFetchWhat.MAP), rs.boot):  # (his map: outside the repository)
+            print(line)
         for line in R.write_card_files(out, rs.boot, {n: hl.card_file(w) for n, w in R.CARD_FILES.items()}):
             print(line, flush=True)
     _index(out, {b: "network" for b in wrote}, when)

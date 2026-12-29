@@ -853,13 +853,15 @@ behaviour, then the idle moves.
   picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
   save's card calls run on the Pi's second core (`kernel/src/cores.h`),
   handed over 16 KB at a time, so a card call of 30 to 100 ms never holds up
-  the main loop or a pose, and a power cut loses about the last second. The
+  the main loop or a pose, and a power cut loses about the last second, or up to
+  four on a card that takes half a megabyte a second. The
   status line `card_calls` counts the calls each core made, and data that
   has waited 30 s for the card is a warning that says why. Pictures are most
   of the bytes, and what sight makes alone gives way: when too much waits for the card,
-  or recordings nobody has fetched fill most of it, first the raw pictures
-  and then the reduced ones and their blocks are left out, and a `SHED`
-  record counts them.
+  or recordings nobody has fetched fill most of it, first the raw pictures,
+  then the working ones and last the reduced ones and their blocks are left out, and a `SHED`
+  record counts them. The three come to 77, 77 and 72 KB a second, the points followed in them to 20;
+  everything else to 5 while he rests, so an hour awake is 0.91 GB on the card.
   What the body, the plans and the requests write is never left out for a
   picture (`[loops.sight]` `shed_*` in the model). The card keeps the newest
   recordings up to what its partition holds, less a reserve
@@ -990,9 +992,14 @@ behaviour, then the idle moves.
 - **Sight** (`vision/worker.h`, `vision/stages.h`). The Pi's third core looks
   at each frame. The stage `reduce` averages it to a grey 80x60 picture, 8x8
   of the sensor's pixels to one, small enough to keep every one; the newest
-  few stay in memory for the stages after it. Every 5 s `raw_pack` keeps one
-  frame whole. Both go into the recording with the frame's number and
-  nothing else. How the sensor exposes, which it chooses by itself, is a
+  few stay in memory for the stages after it. `half` averages it the same way to
+  the working picture, 320x240, which the stages that follow points work on; one a
+  second is recorded. Every 5 s `raw_pack` keeps one
+  frame whole. All go into the recording with the frame's number and
+  nothing else. In a sight session (`kilo sight session on --host`) every working
+  picture is recorded, 1.2 MB a second, for a minute; it ends by itself, when it is
+  ended and when maintenance begins, goes through the one request path (`SIGHT` in
+  `REQUEST`) and moves nothing. What the card is behind with then waits in the RAM. How the sensor exposes, which it chooses by itself, is a
   reading of its own (`EXPOSURE`): once a frame, after the stages, the same
   core asks the sensor over its control bus, for at most 5 ms and only when the
   next frame is further off than that, and records the answer when it changed.
@@ -1039,12 +1046,14 @@ say how the camera moved between pictures, so the search for each point is
 small and a wrong match shows as a miss no motion explains.
 
 **Frames of reference.** The world: fixed to the floor where he first
-stood in a boot, z up. The body: his frame, placed in the world by where he
+stood when the map was begun, z up. (A boot that begins with the map of an
+earlier one is in that map's world from the moment he finds himself in it.) The body: his frame, placed in the world by where he
 is (x, y, heading) with roll, pitch and height from the board's attitude and
 the posture's geometry. The head: on the body by the pan and tilt joints.
 The camera and the distance sensor: fixed in the head by numbers of the
 model (`[model.camera]`, `[model.sensor]`), the lens by its focal length,
-centre and distortion. Every one of these numbers is learned from
+centre and distortion: one set of numbers, which everything that turns a
+place in a picture into a direction goes by (`kernel/mind/state/view.h`). Every one of these numbers is learned from
 recordings or measured; none is typed as fact.
 
 **The front half: from a picture to tracks.** It runs on the sight core,
@@ -1056,51 +1065,144 @@ once a picture.
 - `half` makes the working picture, 320x240 grey. Points need this much;
   80x60 does not hold them.
 - `points` finds corners in the working picture: places where the
-  brightness turns sharply in two directions, a fixed number at most,
-  spread evenly over the picture. A picture blurred by his own turning (the
-  gyro's rate and the exposure say so) gives none, and that is recorded.
-- `follow` matches each track to the new picture: it looks where the
-  gyro, the head and the last estimate say the point should be, compares the
-  patch around it, and keeps the match or drops the track. New corners
-  become new tracks. Its output, `TRACKS`, is the one thing the back half
-  reads: for each track its number, where it is in the picture, how old it
-  is and how good the match was (`vision/tracks.h`).
+  brightness turns sharply in two directions. The measure is the weaker of
+  the two directions of the brightness gradients over a small patch, which
+  is what placing a patch to a fraction of a pixel goes by. The picture is
+  cut into squares and the best corner of a square counts, so they are
+  spread evenly and one bright thing does not take them all. Only squares
+  that hold no track are asked, a fixed number of them a picture, each in
+  its turn: the stage costs the same whatever the picture holds. A picture
+  too dark, or smeared by his own turning (how far the gyro and the head's
+  keys say it turned while the sensor gathered light), gives none, and
+  says why.
+- `follow` keeps for each track its look: a small patch from the picture
+  it began in. In every new picture it looks where the gyro and the head's
+  keys say the point should now be, and on from there by what the track
+  itself did beyond the turn in the picture before, as a near thing he
+  walks past goes on as it went. When the gyro does not say, the picture's
+  own motion (`MOTION`) stands in; and a track not found where the gyro
+  has it is looked for once more where `MOTION` has it, since the lens's
+  scale and the delays between gyro, head and camera are not measured
+  yet. The look, turned by how far the gyro
+  says the picture has rolled since it was taken, is held against the
+  picture there by the measure the blocks of `self_motion` have, and
+  placed to a fraction of a pixel by the same code. A match under the
+  model's bound is no match; a track not seen for a few pictures is
+  dropped. The look is taken again only when the match has fallen, so a
+  track cannot creep onto something else a little a picture. Corners with
+  no track near begin new tracks. A track that is not where the camera's
+  turn alone has it is marked, not dropped: it is near and he is passing
+  it, or it moves by itself, or it is wrong, and the back half tells
+  which. Its output, `TRACKS`, is the one thing the back half reads: for
+  each track its number, where it is in the picture, how old it is, how
+  good the match was, the mark, and once for each track what it looks
+  like (`vision/tracks.h`). The front half does not read the back half's
+  estimate. A track's number is its own only while it is followed: the
+  numbers come round, so whoever keeps one lets it go once the track has
+  not been seen for longer than `follow` would still bring it back.
+- `tracks_check` holds the tracks against the first stage: what they did
+  together, by the consensus the blocks have, less `MOTION`, and how far
+  they lie from where the gyro, the head and the lens have them. What is
+  left is `TRACKS_RESIDUAL`; `python -m kilo.logs sources` judges it.
+- For finding a place again much later a track has a description
+  (`vision/follow.h` `describe`): 256 bits, each whether one spot near
+  the point is brighter than another, the spots turned upright by the
+  board's attitude and the head's joints, so that it is of the thing and
+  not of how he held his head. `follow` makes it once for each track, a
+  few a picture so that its time stays bounded, and hands it on with the
+  tracks. The estimator keeps it with the landmark the track becomes.
 - `lines` (later): long straight edges, for where the floor ends and for
   the outline of a thing. Checked against his roll: a level line tilts as
   he tilts.
 
-**The back half: the estimator.** It runs on the Pi's fourth core, which is
-free, and never on the control loop's. Its state is where he is and the map.
+**The back half: the estimator.** It runs on the Pi's fourth core
+(`kernel/mind/map/worker.h`), never on the control loop's, in the same kind of worker as sight's
+(`kernel/mind/stream/worker.h`). A picture's stages run once the body's streams have
+come as far as the picture, and are given no more than that, so they give the
+same on Kilo and over a recording. Its state is where he is and the map.
 
-- Where he is: x, y and heading in the world, his speed, the gyro's drift
-  in heading, and how far a step really carries him, each with its
-  uncertainty. Between pictures it is carried on by his steps (the walk's
-  model of travel) and the gyro. This is the prediction.
-- The map: landmarks (points with a place in the world and an uncertainty)
-  and keyframes (pictures from which landmarks were first placed, with
-  where he was and what each landmark looked like there).
-- Each picture's tracks correct where he is (a small, fixed cost per
-  picture). A new keyframe is taken when he has moved or turned enough;
-  then, more slowly and giving way first when time is short, the last few
-  keyframes and their landmarks are adjusted together so that every
-  landmark lands where it was seen in every one of them.
-- Scale. One camera cannot tell a small near room from a large far one.
-  Three sources give the size, and each is a source with its own offset,
-  noise and delay in `[sources]`: the camera's height above the floor (the
-  posture and the head's joints), his steps, and the distance sensor, whose
-  reading is the depth of the map along its beam.
-- Lost. When too few tracks hold (a fall, a fast turn, a hand over the
-  lens), where he is is carried on by steps and gyro with growing
-  uncertainty, and he finds himself again by matching the picture to the
+- Where he is: x, y and heading, and the gyro's drift about up, in one
+  filter with their uncertainty. Between pictures his feet's push (the keys
+  sent, `state/pose.h`) and the gyro's turn carry it on: the prediction. His
+  speed is said, not estimated: the push since the last picture by the
+  share of it he goes. Nothing but his steps and sight tells his speed, and
+  both are in the filter already.
+- The map: landmarks and keyframes. A landmark is a direction from the
+  keyframe it was first seen in and an inverse distance along it, with a
+  variance: "somewhere along this ray, perhaps very far" from the first
+  view on. It is a candidate until that distance is known to a share of
+  itself, and placed from then on. A candidate tells his heading; a placed
+  one tells his place, and only the adjustment moves it. A keyframe holds
+  where he was, how the camera stood, where each landmark was in its
+  picture, and, with each landmark, what it looked like.
+- Each picture's tracks correct where he is (`where_now`: a small, fixed
+  cost a picture, whatever the map's size). A new keyframe is taken when he
+  has moved or turned enough; then, more slowly and giving way first when
+  time is short (`map_adjust`), the last few keyframes and their landmarks
+  are adjusted together so that every landmark lands where it was seen in
+  every one of them.
+- Scale. One camera cannot tell a small near room from a large far one,
+  and his steps cannot either: he goes some share of what his feet push,
+  and a map made from steps is too large by exactly that share everywhere,
+  which no picture shows. So the share is not a state of the filter, which
+  would grow falsely sure of it. The filter and the map are kept in "map
+  millimetres" (his steps at the model's share), and one more number says
+  how long a map millimetre is. Only what knows a real length sets it: the
+  camera's height over landmarks on the floor, and the distance sensor
+  along its beam. Everything said in real millimetres carries that
+  number's uncertainty. Nothing tells the estimator which gait pushes him,
+  so it begins from the middle of the gaits' shares; how far a push
+  carries him in the map is learned from each stretch between two
   keyframes.
+- How sure. What he says of his own uncertainty adds, to the filter's,
+  that of the keyframe his landmarks hang on (each keyframe is as unsure
+  as he was when he took it) and that of the scale.
+- The gyro's drift. Standing or walking straight, sight tells it. Turning
+  on the spot it cannot: the camera swings sideways on the neck, and a
+  drift and the distances of what he sees then look the same, so the drift
+  stays as it was and his heading is the gyro's. It is the same quantity
+  the walk's `gyro_offset` learns between walks (`engine/heading.h`): the
+  estimator's is what is left of it about up after the model's offset.
+  They are two estimates of one thing, and are one once what the loop's
+  stages make reaches the estimator's core (the worklist says what that
+  takes).
+- Lost. When too few landmarks hold (a fall, a fast turn, a hand over the
+  lens), where he is is carried on by steps and gyro with growing
+  uncertainty, and `WHERE` says so. He finds himself again by looks: the
+  looks of a picture's tracks against those of placed landmarks he does
+  not follow, and one place of his that puts enough of them where the
+  tracks are (`FOUND` says from where to where: whoever keeps a place from
+  before moves it by that).
+- What does not stay. A track that misses its landmark while the rest of
+  the picture holds is set aside (`MOVING`) and its landmark forgotten; a
+  placed landmark that is not where it should be, from several keyframes
+  running, is forgotten.
 
-**Residuals, which are streams and are what he learns from.** Reprojection:
-the lens and how the camera sits in the head. Steps against sight: how far
-each gait really carries and turns him (`model.travel`), on every walk in
-view of anything. Gyro heading against sight: the gyro's drift. The distance
-sensor against the map's depth: the sensor's offset and delay, and the
-map's scale. Each has a learning stage over recordings like every other
-number.
+**The map outlives a boot.** It is a file of its own on the card
+(`kernel/mind/map/store.h`), apart from the recordings: the keyframes, the
+landmarks with their looks, the scale and his steps' share. It is written
+when a keyframe was taken, no more often than `[loops.map]` `save_every_s`,
+and when he goes limp or into maintenance; it is read at the start. A start
+is not where he was when it was saved, nor at the map's origin: he begins
+not knowing where he is in it (`WHERE` says lost), makes a piece of map of
+his own from where he stands, and is in the old map from the picture whose
+looks find him there; the piece made meanwhile is let go. A file of another
+version, or a damaged one, is set aside on the card and not loaded.
+`MAP_FILE` says each of these. The map is of the rooms he lives in, so it is
+never data of the repository: a fetch backs it up beside the pictures'
+store, a card written from the repository keeps it, and `kilo map --host`
+shows what it holds and can have him forget it.
+
+**Residuals, which are streams and are what he learns from.** Reprojection
+(`SEEN_RESIDUAL`): the lens and how the camera sits in the head. Steps
+against sight between two keyframes (`STEP_RESIDUAL`): how far each gait
+really carries and turns him (`model.travel`), on every walk in view of
+anything. Gyro heading against sight (`HEADING_RESIDUAL`): the gyro's
+drift, while he is not turning. The distance sensor against the map's depth
+(`RANGE_MAP_RESIDUAL`): the sensor's offset and delay, and the map's scale.
+`python -m kilo.logs sight` says what each left over a recording. What
+teaches the model from them is a learning stage over recordings like every
+other number's; the worklist says which of those are not in the table yet.
 
 **The grid.** Beside the landmarks, a flat grid of the floor around him:
 each cell free, blocked or unknown, with how sure. The distance sensor's
@@ -1132,7 +1234,7 @@ where it is put down. Each thing keeps what it has been seen to do: stayed
 put, moved by itself, or been moved.
 
 **What is around Kilo now.** The map, the grid and the things are one
-structure beside "what Kilo is now", kept by the estimator and read by
+structure (`kernel/mind/state/around.h`) beside "what Kilo is now", kept by the estimator and read by
 everything above it. Behaviour never reads a picture: it asks who and what
 is here, where, how sure, and what is near what.
 
@@ -1143,19 +1245,51 @@ towards the border of the known floor for a room, round a thing for its
 shape. These are requests like any other, through the one request path;
 sight has no way of its own to move him.
 
-**Recording.** `TRACKS` every picture, keyframes and landmarks when they
-change, where he is every picture, and every residual. The back half can be
-run again from `TRACKS` and the body's streams alone, on the laptop, with
-other numbers. The front half needs pictures: the working picture is kept
-once a second, and every one of them in a sight session a laptop asks
-for. Pictures never go into the repository; tracks and landmarks are
-numbers and do.
+**Recording.** While he is awake and not in maintenance: the reduced
+picture, `TRACKS` every picture, keyframes and landmarks when they change,
+where he is every picture, and every residual. The back half is run again
+from `TRACKS` and the body's streams alone, on the laptop, as the recording
+says he ran it (`python -m kilo.logs stages`: a stage he left out for want
+of time is left out again), or with other numbers. The front half needs
+pictures a person could look at, and those are recorded only while sight
+is in use: one switch in what Kilo is now (`state/kilo.h` `Sight`), asked
+for through the request path by a sight session from a laptop or by a mode
+that looks about, and off by itself when he goes limp, falls asleep or is
+put into maintenance. While it is on the working picture is kept once a
+second and a whole frame every few seconds; in a sight session every
+working picture. `SIGHT_USE` says each change. Pictures never go into the
+repository; tracks and landmarks are numbers and do.
 
 **Proof before use.** Each stage is first held against made scenes, where a
 drawn room is seen from a known path and the right answer is known exactly,
-then against recordings. Nothing sight believes moves him until its
+then against recordings. `python -m kilo.logs corners` says what `points`
+finds in his own whole frames, and how much of it again in the next frame
+while he is still; `kilo.logs stages` runs `points` and `follow` over the
+whole pictures a recording has, and the estimator over its `TRACKS`. The
+whole of it is held against truth in one test (`kernel/host/tests/test_sight.cpp`):
+made pictures through both workers into a recording, where he says he is
+against where the run had him, a hand over the lens, and the map across a
+restart. Nothing sight believes moves him until its
 residuals over recordings say it can be trusted, and what it then may ask
 for goes through the same check as any other request.
+
+The made scenes (`kernel/host/made_run.h`, `made_scene.h`) are ground truth, not
+a likeness. What Kilo does in one is planned by the walk's own solver, with
+the sway the model gives it and the head as the board's own rules move it, so
+where he is at every moment is known exactly; the gyro's samples, the attitude,
+the keys and the distance sensor's echoes are made from that. The room is flat
+faces with a pattern of random patches. A ray for every pixel of the sensor
+goes out from where the lens is and through what it does to it, and a pixel is
+the pattern's mean over the patch it sees, so the frame is the sensor's own
+format with every edge in its place to a small part of a pixel, and any place
+in a picture can be asked for the point of the room it shows, and any point of
+the room for its place in any picture, or what hides it. Blur, noise, the rows
+read one after another, a gyro that drifts and steps that carry him less than
+they should are options, each a number. The mind's own check of the picture
+against the gyro and the head agrees with them, which proves the two halves of
+the scene against each other. Where the camera is, given where he is and his
+joints, is one function for the scenes, the estimator and the checks
+(`kernel/mind/state/view.h`).
 
 ## Rules that constrain changes
 
