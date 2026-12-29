@@ -1995,11 +1995,11 @@ Where the code is not yet one path, one model and one stream.
       a speed, beside the landmarks in `state/around.h`), carried on between pictures; a thing still for some seconds gives its tracks back; the landmarks
       of a thing that stood still and then moved go together.
 
-495. **The grid of the floor and the things are not made.**
-    - Gap: `state::Around` has where he is and the landmarks (`map::around_of`); its grid stays empty, and it has no place for things.
-    - Why: walking plans against the grid, and behaviour asks about things.
-    - To close: the grid from the landmarks above the floor, the floor landmarks and the distance sensor's beam (needs items 490
-      and 455); the things from item 494.
+495. **The things are not made.**
+    - Gap: `state::Around` has where he is, the landmarks, the grid of the floor (`map/grid.h`) and what he would best do next;
+      it has no place for things.
+    - Why: behaviour asks about things.
+    - To close: item 513.
 
 496. **The camera's height is the stand's whenever no key says where his legs are.**
     - Gap: `where_now` works the body's height out of the legs' keys while a stream has them, and takes him to stand otherwise:
@@ -2060,12 +2060,111 @@ Where the code is not yet one path, one model and one stream.
     - Why: these are the pictures he will really have; item 473 (the exposure while he moves) decides how blurred.
     - To close: the first sight session's `SEEN_RESIDUAL` and `WHERE` LOST against these; `seen_px` from what it shows.
 
-505. **Nothing asks for sight to be in use but a sight session.**
-    - Gap: the switch (`state/kilo.h` Sight, `request::Request::seeing`) is there for a mode that looks about; no mode is built that
-      sets it (the exploring mode is the owner's to shape), so the working picture and the whole frame are recorded only in the
-      60 s of a session a laptop asks for. A session is refused while he is limp, asleep or in maintenance.
-    - Why: until a mode uses it, pictures of his own doings exist only when somebody at a laptop asks.
-    - To close: the exploring mode asks `seeing(on)` as it begins and `seeing(off)` as it ends.
+510. **The grid's numbers are chosen on made rooms.**
+    - Gap: `[loops.grid]`: a cell's side, the steps of evidence and how fast they fall back, how wide the beam clears and blocks,
+      how far from his feet heard floor makes the ground between floor (350 mm), how well a landmark's place must be known (30 mm).
+      None is measured. `RANGE_GRID_RESIDUAL` is recorded for it; nothing reads it but `kilo.logs sight`.
+    - Why: the grid decides where he may walk.
+    - To close: the first exploring runs; `kilo.logs stages --set` over them for what the residual leaves with other values, then a
+      learning stage in the table for those that can be learned so.
+
+511. **Nothing learns from what an act gave against what was expected.**
+    - Gap: `[loops.explore]`'s gains and costs are chosen. `ACT` records each act's expected gain and what the grid and the map
+      had more after it. In the made furnished room the acts that ended as meant were expected to give about 1500 cells' worth in
+      10 minutes and gave about 2900: a look gives several times what is counted for it (the beam's width, the landmarks a
+      picture places), and a walk less. A choice whose act did not end as meant is not taken again as it stands, and that is all
+      the chooser hears of it: it is on another core and is told nothing by the loop.
+    - Why: he does first what scores best, so a wrong score is time spent on the wrong act.
+    - To close: a learning stage over `ACT` (gain by kind of act, the costs by `took`); the mode's outcome handed to the chooser's
+      core as a stream.
+
+512. **How fast a turn on the spot turns him is typed for the cost of a turn.**
+    - Gap: `[loops.explore]` turn_dps 12, walk_mm_s 40: chosen. The model's travel says what a gait does; the chooser does not ask it.
+    - To close: from the walk's own numbers (`engine/solve.h`) once the estimator's core is given the gait (item 500), or from
+      `HEADING_RESIDUAL` over turns.
+
+513. **Things are not made.**
+    - Gap: landmarks that stand together are not held as one thing with a place and a size (`state/around.h` has no place for things), so
+      nothing can be gone round for its shape, and the chooser scores cells and single landmarks only.
+    - To close: a stage after the grid that groups placed landmarks and blocked cells that touch; item 494 for those that move.
+
+514. **A thing that moves is not in the grid as a moving thing.**
+    - Gap: in the made room a box moved while he explored went from the grid where it had stood (6 blocked cells, then 0) once the
+      beam passed through or the cells fell back; where it now stood the grid had nothing of it four minutes later (he had not looked
+      there), and 5 cells stayed floor he may walk on where it stands. He did not walk into it: the guard and the beam's echo are what
+      keep him out. A person walking through is blocked cells that linger up to some minutes when not looked at again.
+    - To close: item 494's moving things written into the grid as they go; the cells of a track set aside (`MOVING`) not blocked.
+
+515. **He sees a drop only where he has looked down at it.**
+    - Gap: floor he may walk on is only where something said so: where he stands, where the beam looking down heard the floor
+      (and the ground between that and his feet when it is no further than 350 mm), and where a mark on the floor is placed to
+      30 mm. A gap in the floor narrower than that reach under his head is not seen. An end of the floor is a cell where the
+      beam looked down and no floor answered as near as the model has the floor answer (`map/grid.cpp` beam_of far_mm, by
+      `state::sensor_hears`); an edge beside or behind him that he has not looked at is ground he does not know, and his hind
+      feet swing over such ground when he turns. Floor is taken back when where he holds himself to be jumps by more than
+      30 mm beyond his steps; a slow drift of it moves the floor he knows with it. On the made table (750 by 800 mm, the edge
+      300 mm ahead) he did not walk off in 5 minutes, and held 1 cell of floor a cell and more past the edge.
+    - Why: he is kept on tables.
+    - To close: the picture's long edges (`lines`) as a second source of where the floor ends; a turn only over ground he
+      knows, once he can know the ground behind him.
+
+516. **Where the floor's echo comes from is two rules, and neither is measured.**
+    - Gap: the range (`perception/range.h` floor_from, which the guard goes by) takes a reading for the floor's from 0.75 of where
+      the beam's axis meets the floor. The made rooms (`made_scene.h` echo_mm) and the grid (`floor_rim_from`) have the floor answer
+      from where the cone's near rim meets it, which is nearer: looking 20 degrees down, 154 mm against 197. So in the made rooms
+      the guard takes the floor for a thing when the head looks further down than about 27 degrees (the echo is then under its
+      120 mm), and the exploring mode's looks stop at 20. The two functions stand side by side.
+    - Why: one of them is wrong about Kilo, and the looks down are how he hears floor.
+    - To close: the readings against the head's tilt on a clear floor, standing: a recording with the head taken slowly from level
+      to 60 degrees down. Then one rule, in `floor_from`.
+
+517. **Faces and kinds.**
+    - Gap: nothing says what a thing is (`state::Kind`), and no face is found.
+    - To close: after item 513; a window of the full picture where a thing is.
+
+518. **He does not go to a person.**
+    - Gap: the exploring mode goes to borders of the floor; nothing chooses to go to somebody.
+    - To close: after items 513 and 517.
+
+519. **Where he holds himself to be jumps, and the grid is written from it.**
+    - Gap: in the made rooms the estimator moved him by 70 to 170 mm while he stood still, a few times in 10 minutes (he found
+      himself again from too few looks, item 503; the map's size was told anew, item 490), and after 10 minutes and 2.3 m he was
+      86 mm off, on the table 160 mm, with the box moved 122 mm. Cells written before such a jump lie where he then was not. The grid takes floor back at a
+      jump and keeps the rest. Back at a place he knows he does not close the loop (item 488), so the grid of a long way round
+      does not meet itself.
+    - To close: items 488, 490 and 503; then the grid moved with the adjustment's keyframes.
+
+520. **Only the behaviour's looks are requests.**
+    - Gap: a look of the behaviour (the random mode's and the exploring mode's) is asked of the request path (`Request::head`) and
+      recorded; the alive layer's sitting looks, the guard's look at what came close and the head put straight for a key's walk
+      still set SET_HEAD themselves (`client_look`).
+    - To close: those three through `Request::head`.
+
+521. **The exploring mode's walk refused by the guard is told in ACT, not as a REQUEST.**
+    - Gap: the guard's refusal of a walk ahead is asked before the request path for a key (`Mind::ir_key`) and for the mode
+      (`Mind::Body::walk`): one rule, two callers, neither a refused REQUEST.
+    - To close: the guard's word inside `Requests::start_walk`.
+
+522. **The exploring mode has not run on Kilo.**
+    - Gap: `grid_now` took 6 us and `act_choose` 100 us on the server (budgets 3000 and 8000 us); on the Pi's core neither is
+      measured. What is around him is copied whole each picture (57 KB). C7 on Kilo starts a mode that walks.
+    - To close: the first exploring run: `TIMING` of both, `ACT`, `RANGE_GRID_RESIDUAL`.
+
+523. **The made rooms he explores give the estimator tracks from the truth, not pictures.**
+    - Gap: `tests/explore_rig.h` puts points of the room where the true lens has them; no picture is drawn and the front half
+      does not run. A trick that carries him, a fall, and being lifted and put down elsewhere are not in it (a hand over the lens
+      is: he was lost, walked 14 mm meanwhile and found himself).
+    - To close: `made::Scene` asked for a picture at a place given as he goes (it takes a planned run now), and one slow case
+      through both workers.
+
+524. **A level beam that hears nothing says nothing.**
+    - Gap: open floor further than the looks down reach stays unknown in the grid until a landmark or a walk tells it.
+    - To close: item 516's measurement says how far a clear beam can be believed.
+
+525. **A recording made when C7 froze him is gone over without the freeze.**
+    - Gap: `kilo.logs stages` works out who had him with no frozen mode: a refusal for it in such a recording is told as one the
+      arbiter would not make now.
+    - To close: nothing, unless such a recording is to be gone over.
 
 545. **How often the trot's landing is at its bound is not known.**
     - Gap: the sway may ask for a landing further out than `[loops.walk] trot_land_past_mm` (6 mm, chosen) lets it; `PLANNER`
@@ -2110,12 +2209,13 @@ Where the code is not yet one path, one model and one stream.
     - To close: a mark at each stack's end looked at by the loop once a second; core 1's fault as sight's, with the saver told that no
       call of its comes back.
 
-552. **His way and the distance sensor together say roughly where walls stand.**
-    - Gap: `TELEMETRY` dist_mm has always been in the public repository; with `WHERE` beside it each reading has a place, so a rough
-      outline of what he walked along could be drawn: no picture, no look, no point he saw, but where something stood.
+552. **His steps and the distance sensor together still say roughly where walls stand.**
+    - Gap: where he is (`WHERE`, `FOUND`), the grid and the place he chose to walk to are kept out of the repository (`DIGEST`).
+      What was asked of his legs, the gyro and `STEP_RESIDUAL` are public, and added up they give a rough way of his; `TELEMETRY`
+      dist_mm along it gives a rough outline of what he walked beside.
     - Why: the rule is that the room cannot be drawn from what is public.
-    - To close: the owner's word on whether that much may be public; if not, `WHERE` and `FOUND` under `DIGEST` as the rest
-      (`python -m kilo.logs sight` and the learning then need the store).
+    - To close: the owner's word on whether dead reckoning from the body's own streams is near enough to matter; if so, the
+      distance readings of boots with sight in use under `DIGEST`.
 
 553. **What three busy cores draw is not measured.**
     - Gap: cores 2 and 3 work whenever he is awake, and the model of the pack has one draw for the electronics
@@ -2137,3 +2237,11 @@ Where the code is not yet one path, one model and one stream.
       a bit of them that turned is noticed only when it makes them impossible.
     - Why: a wrong scale is a wrong map, believed.
     - To close: the CRC over the header too (its own field left out) at the file's next version.
+
+556. **What a turn on the spot turns him about is not measured.**
+    - Gap: the estimator has a turn change his heading and leave his place (the body's origin, at his shoulders) where it was, and
+      the made rooms move him so. The chooser keeps anything blocked and any end of the floor out of the swing of his hind feet
+      about that point. A turn about the middle of his feet would move the origin sideways by up to half the feet's distance.
+    - Why: where he is after a turn, and what his feet pass over in it.
+    - To close: a recording with sight in use of turns on the spot: `STEP_RESIDUAL` and `WHERE` across each turn say how far the
+      origin moved; then the turn's centre as a number of the model that the estimator, the chooser and the made rooms go by.

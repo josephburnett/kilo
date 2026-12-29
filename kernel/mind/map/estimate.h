@@ -1,6 +1,7 @@
 // estimate: where he is and the map (docs/how-it-works.md, "Sight, the map and where he is"): the back half of sight.
 // It reads one thing of sight, a picture's tracks (vision/tracks.h), and of the body the gyro's turn, his feet's push,
-// his attitude, the head's joints and the distance sensor. It moves nothing, and nothing that moves him reads it.
+// his attitude, the head's joints and the distance sensor. It moves nothing. What it and the stages after it make is
+// what is around him (state/around.h); the exploring mode reads that and asks through the request path (behaviour/explore.h).
 //
 // The estimator, and why this one. Three parts, each with a bounded cost:
 //
@@ -215,6 +216,12 @@ struct Estimate {
     bool any = false;
     double t_us = 0;       // the last picture's moment
     double ahead_mm = 0;   // how far his feet had pushed him by then
+    // The distance sensor at the last picture, for the grid (map/grid.h): a reading new at it (fresh), whether it is an
+    // echo, and how far; and how he held his head, for the looks that can be chosen (map/choose.h).
+    bool range_fresh = false, range_echo = false;
+    float range_mm = 0;
+    state::Where how;      // his height, pitch and roll (x, y and heading are not read)
+    state::Head head;
     // What each track looks like, as far as the front half has said: by its number, while that is the track's ...
     struct Kept {
       bool any = false, looked = false;

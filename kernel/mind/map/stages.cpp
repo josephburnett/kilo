@@ -9,8 +9,6 @@
 namespace kilo {
 namespace map {
 
-namespace {
-// How high his body's origin is: by the legs' keys at that tick while a stream has them, else as he stands.
 double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll) {
   state::Moment m;
   engine::posture_moment(KILO_POSTURE_STAND, &m);
@@ -20,7 +18,6 @@ double height_at(const state::Body& body, const state::Sent& sent, const state::
       if (angle[j] != cross::kNoKey) m.joint[j] = (int16_t)d_iround(angle[j]);
   return state::height_of(body, m, pitch, roll);
 }
-}  // namespace
 
 void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
                const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out) {
@@ -99,15 +96,21 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
     s.tilt_deg = d_fabs(how.pitch) > 90 || d_fabs(how.roll) > 90 ? 180.0f : (float)d_sqrt(how.pitch * how.pitch + how.roll * how.roll);
     // what the distance sensor read, when that is an echo and of now (perception/range.h says what an echo is)
     uint16_t echo_mm = 0;
-    s.range = perception::Range::echo_of(n.loops.range, telemetry.t, &echo_mm) && t_us - (double)telemetry.at_us < 1e6 / 10;
+    const bool now = t_us - (double)telemetry.at_us < 1e6 / 10;
+    s.range = perception::Range::echo_of(n.loops.range, telemetry.t, &echo_mm) && now;
     s.range_mm = (float)echo_mm;
+    heard.range_fresh = now && (telemetry.t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
+    heard.how = how, heard.head = {pan[1], tilt[1]};
   }
+  heard.range_fresh = heard.range_fresh && s.level, heard.range_echo = s.range, heard.range_mm = s.range_mm;
   step(body, s, map_adjusted, out);
 }
 
 void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work, Adjusted* out) { adjust(body, where, &work, out); }
 
-void around_of(const Estimate& e, uint64_t t_us, state::Around* out) {
+void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out) {
+  out->grid = grid.own;
+  out->choice = chosen.now;
   state::Here& h = out->here;
   double cov[3][3];
   e.world(&h.x, &h.y, cov);

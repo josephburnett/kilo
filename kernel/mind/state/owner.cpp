@@ -65,7 +65,7 @@ uint8_t Owner::mode_bit(uint8_t activity) {
     case KILO_ACTIVITY_FLASH: return kFlash;
     case KILO_ACTIVITY_UPDATE: return kUpdate;
     case KILO_ACTIVITY_LAPTOP: return kLaptop;
-    case KILO_ACTIVITY_FROZEN: return kFrozen;
+    case KILO_ACTIVITY_FROZEN: return 0;  // (a recording made when C7 froze him: no such mode now)
     case KILO_ACTIVITY_BEHAVIOUR: return kBehaviour;
     case KILO_ACTIVITY_MAINTENANCE: return kMaintenance;
     default: return kAsleep;
@@ -113,7 +113,6 @@ Ruling Owner::mode_refusal(const kilo_rec_turn_t& r) const {
   if (linkless()) return {KILO_KEY_REASON_HELD, words((modes_ & kFlash) != 0 ? KILO_ACTIVITY_FLASH : KILO_ACTIVITY_UPDATE)};
   if (!settles(r)) {
     if (maintenance()) return {KILO_KEY_REASON_MAINTENANCE, words(KILO_ACTIVITY_MAINTENANCE)};
-    if (frozen() && !person(r.asker)) return {KILO_KEY_REASON_FROZEN, words(KILO_ACTIVITY_FROZEN)};
   }
   if (laptop() && r.asker != KILO_REQUEST_ASKER_LAPTOP && !maintenance())  // (maintenance lays him down whoever has him)
     return {KILO_KEY_REASON_LAPTOP, words(KILO_ACTIVITY_LAPTOP)};
@@ -175,8 +174,6 @@ uint8_t Owner::holder() const {
   if (maintenance()) return KILO_ACTIVITY_MAINTENANCE;  // for as long as it lasts: a reader finds its span by it
   const uint16_t f = flags();
   for (int b = 0; b < 16; b++) {
-    // (frozen has no flag: it comes after whoever moves him, before the board by itself)
-    if (frozen() && b + 1 == KILO_ACTIVITY_BOARD) return KILO_ACTIVITY_FROZEN;
     if (f & (1u << b)) return (uint8_t)(b + 1);  // enum activity: flag bit n is activity n + 1
   }
   return KILO_ACTIVITY_IDLE;
@@ -208,7 +205,6 @@ const char* Owner::words(uint8_t holder) {
     case KILO_ACTIVITY_LIMP: return "limp";
     case KILO_ACTIVITY_STREAM: return "a POSE stream";
     case KILO_ACTIVITY_POSTURE_CHECK: return "a posture move's checks";
-    case KILO_ACTIVITY_FROZEN: return "frozen (C7)";
     case KILO_ACTIVITY_MAINTENANCE: return "maintenance";
     default: return "nobody";
   }
@@ -241,7 +237,6 @@ const char* Owner::guard_not_now() const {
   if (modes_ & kLaptop) return "laptop";
   if (linkless()) return "paused";
   if (maintenance()) return "maintenance";
-  if (frozen()) return "frozen";
   if (asleep()) return "asleep";
   if (measuring()) return "measuring";
   if (trick()) return "trick";

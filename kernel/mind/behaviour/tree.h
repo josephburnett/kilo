@@ -85,6 +85,8 @@ struct Scratch {
   bool winding_down = false;
   bool shutdown_requested = false;
   bool poweroff = false;
+  bool acting = false;        // an act of the exploring mode is under way (behaviour/explore.h): the alive layer waits
+  bool look_about = false;    // C7 again: a look around is owed
   void forget_goals() { has_posture = false; }
 };
 
@@ -101,6 +103,10 @@ struct Context {
   Scratch data;
   double now = 0;
   uint32_t ticks = 0;
+  // The setting (the one behaviour has two: the random mode, A5, and the exploring mode, C7): exploring, the behaviour
+  // "explore" carries out what is best to know more (behaviour/explore.h) and scores [loops.explore] explore_base more;
+  // sitting idle and resting for the fun of it are not chosen.
+  bool exploring = false;
   // errors (ctx.errors): how many since the runner last took them, and the last one
   uint32_t errors = 0;
   const char* error_node = nullptr;

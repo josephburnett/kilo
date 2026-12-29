@@ -5,8 +5,7 @@
 // The wish (state/want.h, Kilo::now.want): a key press sets what he should end up doing, and the newest
 // press wins. A key that comes while an earlier one is still on its way replaces it (that one's outcome
 // REPLACED, "replaced by <grid>"); there is no queue of keys. The same key again while its own move is on its
-// way or playing changes nothing ("already on its way", "playing already"): it is the wish already. C7 clears
-// the wish. A turn or speed key (A6 C6 B7 B5) while a walk is on its way is no new wish: it changes that walk as it
+// way or playing changes nothing ("already on its way", "playing already"): it is the wish already. A turn or speed key (A6 C6 B7 B5) while a walk is on its way is no new wish: it changes that walk as it
 // would if he walked already, and he starts as changed. From where he is, the way to the wish, each step a phase of poll() and asked of the request path:
 //   1. what moves him now ends the safe way: the self-measurement (into STAND), a walk's planned stop, a
 //      trick's landing or way back to its end posture (recorded as replaced by a key: stop cause REPLACED);
@@ -36,7 +35,7 @@
 // Above 1 x the walk takes longer strides in a longer swing, not quicker
 // ones: at 58 mm/s its swing already turns a joint as fast as the body's slew
 // lets it, so a quicker swing would have to be a shorter one, and no faster.
-// Every stop (B6, A7, C5, C7, a walk that ended by itself) puts the level back
+// Every stop (B6, A7, C5, a walk that ended by itself) puts the level back
 // to the gait's 1 x (default_level(): the trot's +3, the walk's and the
 // crawl's +4), the heading straight and the steer to 0.
 //
@@ -93,18 +92,19 @@
 //   C5 only that, every other key then does its own action.
 //
 // A key always does what it says, through this one path, whatever mode he is
-// in. When it cannot (frozen, the battery, the get-up refused or failed,
+// in. When it cannot (the battery, the get-up refused or failed,
 // the model says the move tips him, the distance guard), the outcome is
 // a refusal: done(..., failed), which the Mind shows as the refused signal,
 // and its KEY record says why. Never silence. C1 has no action
 // (Mind::ir_key records that).
 //
-// - C7 freeze: at once (the wish cleared, the action on its way cancelled,
-//   logged): the quick stop of the walk (as B6; it ends in STANCE, powered),
-//   stop a playing trick, the posture move or get-up under way, the behaviour
-//   runner; not walking, Kilo keeps the posture he is in.
-//   Then every key but B6 and A7 is refused ("frozen", the refused signal)
-//   until one of them is pressed; C7 again holds on.
+// - C7 explore: start the behaviour runner in the exploring mode's setting (as A5 starts it in the random mode's;
+//   behaviour/explore.h): sight in use, and he looks, turns and walks to know more of what is around him. C7 again
+//   while he explores asks for a look around now. Every other key, a trick key and A5 too, ends the mode and does
+//   its own action.
+// - While a laptop holds him A7 is the one key that acts: it stops him where he is with his servos on and moves him
+//   nowhere (stop_here(): the walk's quick stop, a trick, a posture move or the get-up stopped). In maintenance A7
+//   is the one key too: on his way down it stops him the same way; stopped or lying, it lays him down.
 // - A5: start the behaviour runner (after stopping a walk and a trick as a
 //   posture key does). While it runs (however it was started: the distance
 //   guard starts it too), A5 again asks the hook for one of the random mode's
@@ -120,7 +120,7 @@
 //   model (engine/rear.h): one continuous move
 //   up onto the hind feet and the tail, a hold at the top, and down to SIT.
 //   The key is done once its play starts. Any key that moves him (B6, A7,
-//   a walk, another trick key) and C7 stop it: on the tripod he comes down
+//   a walk, another trick key) stops it: on the tripod he comes down
 //   the way he went up (the trick's landing, tricks/model.h land_to), before
 //   that the straight line to SIT. The trick's own watch (the predicted path, the
 //   roll, the nose's rate) stops it the same way. Refused on USB power
@@ -132,7 +132,7 @@
 //   just stopped sags the reading for a moment). The keys of rows 2 and 3 the
 //   same, each by its own name. A battery refusal counts in
 //   battery_refusals() (the Mind's eyes: Signal::RefusedBattery).
-// - Stopping a trick (A1, the posture keys, a walk from standing, C7) sends
+// - Stopping a trick (A1, the posture keys, a walk from standing) sends
 //   its end posture over the trick's stop_ticks (or plays its landing, the
 //   rear-up's way down), not the body's 0.2 s; a key that then takes a
 //   posture or walks waits for that first (Phase::StopTrick, Settle).
@@ -146,8 +146,7 @@
 // - A trick key while a trick is under way: the same trick's key again
 //   changes nothing ("playing already"); another trick's key replaces it:
 //   the playing one comes down by its safe landing (as a stop), then the new
-//   one is made and played. B6, A7, a walk key and C7 stop a trick (B6 and C7
-//   are the stop keys).
+//   one is made and played. B6, A7 and a walk key stop a trick.
 // - Any move key while he lies on a side or his back: the get-up first, then
 //   the key's move (above).
 // - B1 Kind::Righting: the get-up by hand (RightingHook:
@@ -190,9 +189,9 @@ enum class Heading : uint8_t { Straight, Left, Right };
 // Not pure: a pure virtual would need __cxa_pure_virtual (behaviour/tree.h).
 class BehaviourHook {
  public:
-  // Start it for who: true (and *what: "seed 3, personality kilo", or null), or
-  // false and *what says why not.
-  virtual bool start(request::Asker /*who*/, const char** what) {
+  // Start it for who, in the random mode's setting or the exploring mode's: true (and *what: "seed 3, personality kilo",
+  // or null), or false and *what says why not.
+  virtual bool start(request::Asker /*who*/, bool /*exploring*/, const char** what) {
     *what = "no behaviour runner";
     return false;
   }
@@ -201,6 +200,13 @@ class BehaviourHook {
   // A5 while it runs: one of its tricks; *what: the key's log line. False: refused.
   virtual bool trick(const char** what) {
     *what = "no tricks";
+    return false;
+  }
+  // It runs in the exploring mode's setting (C7), not the random mode's (A5).
+  virtual bool exploring() { return false; }
+  // C7 while it explores: a look around now. False: refused.
+  virtual bool look_about(const char** what) {
+    *what = "no behaviour runner";
     return false;
   }
   // A trick taken by trick() that then did not play, once: why (the log line), *reason (enum key_reason). The
@@ -282,7 +288,7 @@ class RemoteControl {
   // The wish it keeps (Kilo::now.want; null: none kept).
   void set_want(state::Want* want) { want_ = want; }
 
-  // A key's action: it sets the wish (replacing one still on its way; C7 clears it) and takes it there.
+  // A key's action: it sets the wish (replacing one still on its way) and takes it there.
   void perform(const Key& key, uint16_t arg);
   // Every key the Mind hears, also those that never reach perform() (C1, a laptop holding
   // the body): any but C5 means the next C5 is a first press again.
@@ -307,7 +313,6 @@ class RemoteControl {
   int steer() const { return steer_; }  // -3..+3, + left
   // The planner's steer for the steer level (-1..1, + left; 0 turning in place).
   double steer_value() const;
-  bool frozen() const { return owner_.frozen(); }
   // The walk the remote started, or the one on its way; false when neither.
   bool direction(engine::Direction* d) const;
   // The key on its way is a walk's, not started yet.
@@ -339,11 +344,11 @@ class RemoteControl {
   bool walking();
   void reset_motion();
   engine::Direction dir() const;
-  // False: maintenance lets nobody but A7 (and C7, while something still moves him) at him; the wish stays as it is.
+  // False: maintenance lets nobody but A7 at him; the wish stays as it is.
   bool take(const Key& key, uint16_t arg, request::Asker by);  // perform()'s, the laptop's and the mind's own too
   void begin(const Key& key, uint16_t arg, request::Asker by);
   void dispatch(uint64_t now);  // the key's own action, once a lock it met (the self-measurement) is undone
-  void freeze(const Key& key, uint16_t arg);
+  void stop_here(const Key& key, uint16_t arg);
   void step();
   void act();
   void done(const char* what, bool failed);
@@ -398,7 +403,7 @@ class RemoteControl {
   uint16_t arg_ = 0;
   uint64_t deadline_ = 0;
   uint64_t settle_us_ = 0;  // the stopped trick's crossfade, waited for before act()
-  const char* note_ = "";  // "behaviour runner stopped, ", "unfrozen, ": put before the outcome
+  const char* note_ = "";  // "behaviour runner stopped, ", "exploring ended, ": put before the outcome
   char text_[48] = {};
   bool last_failed_ = false;
   uint32_t actions_ = 0, failures_ = 0, battery_refusals_ = 0;

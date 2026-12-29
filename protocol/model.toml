@@ -1313,6 +1313,81 @@ look_lead_bits = 16            # ... and the next best must differ by this many 
 save_every_s = 30               # s: the map goes onto the card when a keyframe was taken, no more often than this (and when he goes limp or into maintenance)
 found_min = 10                 # landmarks of a keyframe whose looks a picture must hold, and which must land where one place of his puts them, for him to be there
 
+# The grid of the floor (kernel/mind/map/grid.h): square cells about him in the map's frame, each free, blocked or unknown, kept as
+# steps of evidence (+ blocked, - free) that fall back towards unknown with time. What tells it: the distance sensor's beam, landmarks
+# and where he stands. None is a fact of his body. Chosen on made rooms with exact truth (kernel/host/tests/test_explore.cpp); the first
+# exploring run judges them (RANGE_GRID_RESIDUAL).
+[loops.grid]
+cell_mm = 50.0                 # mm: a cell's side
+free_step = 4                  # steps a cell goes towards free each time the beam passed through it, or he stood on it
+block_step = 12                # steps towards blocked each time the beam ended on it
+drop_step = 6                  # steps towards "the floor ends" each time the beam looked at the floor there and the floor did not answer
+landmark_step = 3              # steps towards blocked each time a landmark above the floor is found in it (they are gone over a few a picture)
+sure_most = 40                 # steps at most, either way: how long a cell that is no longer looked at stays what it was
+free_at = 8                    # steps towards free from which a cell is free ...
+blocked_at = 12                # ... and towards blocked from which it is blocked: one echo
+decay_s = 8.0                  # s: every cell goes one step back towards unknown in this, so a thing that has gone goes from the grid and floor not looked at is to be looked at again
+clear_deg = 5.0                # deg: the beam clears cells this far to each side of its axis (its cone is wider: a thing in the cone's rim may give the echo)
+block_deg = 4.0                # deg: ... and blocks them this far to each side where it ended
+clear_short_mm = 60.0          # mm: the beam clears up to this much before its echo
+floor_far_pct = 15.0           # a reading at a floor-looking tilt is the floor's up to this share beyond where the far rim of the cone meets the floor
+floor_patch_mm = 40.0          # mm: the floor is heard, and so is floor, this far about where the echo came from
+floor_fill_mm = 350.0          # mm: floor heard no further than this from where he stands makes the ground between floor as well (a gap in it he cannot see: under his head no beam reaches)
+jump_mm = 30.0                 # mm: where he is moved further than this between two pictures beyond what his steps carry him (he found himself, the map's size was told anew): what he took for floor he took from another place, and it is floor no more until it is heard, seen or stood on again
+stood_mm = 15.0                # mm: where he stands is floor: his feet's rectangle and this much about it
+landmark_sd_mm = 30.0          # mm: a landmark tells the grid once its place is known this well
+landmarks_a_picture = 64       # landmarks gone over each picture
+over_mm = 250.0                # mm: what is higher above the floor than this is over him and not in his way
+edge_cells = 24                # nearer than this many cells to its edge the grid is moved so that he is at its middle
+told_most = 33                 # cells said a picture at most (three records); the rest wait
+
+# The exploring mode (C7; kernel/mind/map/choose.h, kernel/mind/behaviour/explore.h): what he does next to know more of what is around
+# him. Each act that can be chosen is scored by what it is expected to give (cells of the grid and landmarks he does not know, in
+# cells' worth) for the seconds it should take; the best is asked for through the request path, and what it gave is recorded beside what was
+# expected (ACT). Chosen on made rooms (kernel/host/tests/test_explore.cpp).
+[loops.explore]
+choose_every = 6               # pictures between two choices
+reach_mm = 600.0               # mm: cells further off than this are not counted for a look or a turn: the beam's echo is too wide to place there
+look_pan_deg = [-60.0, -30.0, 0.0, 30.0, 60.0]  # deg: the looks he chooses among: the head's pan ...
+look_tilt_deg = [0.0, -20.0]  # deg: ... and tilt: level for what stands, down for the floor before him. No further down: from about 27 the floor's echo is nearer than the guard's blue while he stands ([loops.range] stand_blue_mm), and the guard takes it for a thing (item 516)
+look_dwell_s = 0.7             # s: a look is held this long once the head is there: pictures and readings at rest
+floor_gain = 3.0               # a cell not known to be floor on the ground the look would hear counts this many cells: floor is what lets him go on
+bearing_gain = 2.0             # a way the camera has not looked from near here counts this many cells: new points to follow
+looked_mm = 150.0              # mm: he has looked a way "from here" until he has gone this far ...
+looked_deg = 25.0              # deg: ... or turned this far
+turn_deg = [60.0, 120.0, 180.0]  # deg: the turns on the spot he chooses among, each way
+turn_share = 0.4               # a cell a turn brings within the head's reach counts this share of a cell: it is still to be looked at
+turn_dps = 12.0                # deg/s: how fast a turn on the spot turns him, for what a turn costs
+walk_mm_s = 40.0               # mm/s: the walk's speed asked for
+aim_deg = 8.0                  # deg: a walk's target further off his heading than this is turned to first
+settle_s = 1.2                 # s: after a walk or a turn before the next act: he stands still and the estimate settles
+margin_mm = 30.0               # mm: room kept between the swing of his feet in a turn and anything blocked or a floor that ends, beside what he is unsure of his place
+leg_most_mm = 250.0            # mm: a walk no longer than this before he looks again
+leg_least_mm = 60.0            # mm: ... and no shorter: nearer a border of the floor he knows he is at it
+arrive_mm = 25.0               # mm: nearer the target than this he is there
+stop_short_mm = 30.0           # mm: the walk's stop is asked this far before the target: the stop's own way
+see_mm = 250.0                 # mm: the cells not known within this of a border of the floor he knows are what going there is expected to show
+window_cells = 40              # cells to each side of him the ways over the floor are searched in
+frontier_most = 24             # borders scored at most
+weak_min = 8                   # landmarks followed without a known distance from which a walk aside is worth scoring
+weak_gain = 0.1                # each such landmark counts this share of a cell
+base_mm = 120.0                # mm: how far aside he goes for them
+find_gain = 2.0                # lost: each placed landmark a look would have in the picture counts this many cells
+least_score = 0.3              # cells' worth a second: under this nothing is worth doing now
+timeout_x = 2.5                # an act is given up after this many times what it should take
+ahead_mm = 70.0                 # mm: while he walks the ground this far before his front feet must be floor he may walk on, or the walk is stopped
+choice_wait_s = 3.0            # s: with no choice for this long (no camera, or nothing worth doing) he looks about as the random mode's explore does
+stand_wait_s = 8.0             # s: an act that needs him standing waits this long for him to stand
+pause_every_s = 25.0           # s: about this often he pauses between two acts (drawn from the first to the second of pause_spread times this) ...
+pause_spread = [0.5, 1.5]
+pause_s = 7.0                  # s: ... for this long: the small moves and the tricks of the random mode come then
+after_guard_s = 5.0            # s: after the distance guard has stopped him he stays as he is this long
+stop_wait_s = 4.0              # s: a stop asked for has him standing again within this, or the act is over as it is
+said_wait_s = 1.0              # s: the first picture after an act comes within this, or what the act gave is not said
+turn_lead_deg = 4.0            # deg: where he is is a picture or two old: a turn's stop is asked this much before the turn is whole
+explore_base = 0.3             # exploring, the behaviour "explore" scores this much besides his curiosity; resting for the fun of it and sitting idle are not chosen
+trick_every_s = 120.0          # s: the mean wait between two tricks of his own while he explores (0: none)
+
 # His sources held against each other (cross/checks.h on Kilo; learn/lag.h over a recording): over how long two are
 # compared, and how the delay between them is looked for. What each source is off by is [sources].
 [loops.cross]

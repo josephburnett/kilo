@@ -242,6 +242,11 @@ class Stream:
         those of that run."""
         return [r for r in self.rec.records(name) if self._lo <= r["t_us"] <= self._hi and (run is None or r["run"] == run)]
 
+    def whole(self, name: str, field: str, run: int | None = None) -> list[list[Any]]:
+        """A field of several numbers, whole and as recorded, for each of records(name, run) (kilo.core.recording whole())."""
+        return [v for v, r in zip(self.rec.whole(name, field), self.rec.records(name))
+                if self._lo <= r["t_us"] <= self._hi and (run is None or r["run"] == run)]
+
     @functools.cached_property
     def blocks(self) -> list[Block]:
         return [Block(**b) for b in self.rec.blocks]

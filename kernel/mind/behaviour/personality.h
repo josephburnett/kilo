@@ -57,6 +57,8 @@ struct Personality {
   // the alive layer's tricks (behaviour/alive.h): the mean wait between two (0: only those asked for), and the tempo of the
   // engine's own
   double alive_trick_every_s, alive_trick_speed;
+  // the exploring setting (behaviour/explore.h): what explore scores more in it, and the mean wait between two tricks in it
+  double exploring_base, exploring_trick_every_s;
 };
 
 extern const Personality kPersonality;

@@ -9,6 +9,7 @@ namespace behaviour {
 namespace {
 
 void set_reason(Choice& c, const char* r) { format(c.reason, sizeof c.reason, "%s", r); }
+constexpr double kNotChosen = -1e9;  // a behaviour the setting leaves out: under any score
 
 }  // namespace
 
@@ -71,6 +72,10 @@ void UtilitySelector::score(Context& ctx, double* out) {
       s += w.w * v;
     }
     out[b] = s + noise_[b];
+  }
+  if (ctx.exploring) {
+    out[kExplore] += cfg_.exploring_base;
+    out[kIdle] = out[kNap] = kNotChosen;
   }
 }
 

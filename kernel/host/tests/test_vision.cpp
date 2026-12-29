@@ -1018,6 +1018,7 @@ void test_the_map_on_the_card() {
   }
   const std::vector<uint8_t> kept = card.files[kFile];
   if (kept.empty()) return;
+  card.power_cut();  // (he is switched off: a recording's file the card still had open is as far as it was written)
   {  // the next boot begins with it, and forgets it when asked
     Boot r(card);
     r.start();
@@ -1032,6 +1033,7 @@ void test_the_map_on_the_card() {
     CHECK(std::count(said.begin(), said.end(), (uint8_t)KILO_MAP_FILE_EVENT_CLEARED) == 1);
   }
   {  // one that is damaged is set aside, and he begins with none
+    card.power_cut();
     card.files[kFile] = kept;
     card.files[kFile][kept.size() / 2] ^= 0x40;
     Boot r(card);

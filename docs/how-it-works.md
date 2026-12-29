@@ -147,7 +147,7 @@ not seen how it ended (`UNSEEN`), so it compares by itself, 0.2 s when they agre
 board says that its motion sensor has failed (`FAULT`), the attitude stands still and is not
 believed: what moves him is stopped the ordinary way, and from any posture he is laid down by
 the planned move, the only one that plays then, unwatched (`Mind::blind_step`). It is a request
-like any other, asked by the mind itself: a laptop's hold, C7 and the calibration pose refuse it, and it is asked again
+like any other, asked by the mind itself: a laptop's hold and the calibration pose refuse it, and it is asked again
 as that is over. Nothing goes by the readings until the board has started the sensor again. His attitude as the
 gyro's samples carry it on from a moment before, less the board's, and the
 accelerometer's up less it while he is still (`TILT_*`). The joints as the
@@ -737,9 +737,10 @@ same code. At any moment that is:
   walk, a trick or a small idle move. A posture move plays its steps as
   moves of its own and has him until he is where it goes.
 - **The modes that decide who may ask**: a body flash, a kernel update, a
-  laptop holding him, C7's freeze, maintenance, the behaviour, light sleep.
-  Frozen, only a person moves him; in maintenance nobody does. Both let him
-  be laid down (`state/owner.h` says what each allows).
+  laptop holding him, maintenance, the behaviour (the random mode, A5, or the
+  exploring mode, C7: one behaviour in two settings), light sleep. In
+  maintenance nobody moves him, but he may be laid down (`state/owner.h` says
+  what each allows).
 - **What the board says of itself**: moving by itself, limp, streaming.
 
 A request is granted, or refused with a reason, against that. A person and
@@ -773,7 +774,7 @@ behaviour, then the idle moves.
   its way replaces it. A speed or turn key while a walk is on its way does
   not: it changes that walk, by the rules it follows while he walks, and
   the change is recorded as a walk request. The same key again goes on. The get-up is never
-  stopped by a key. C7 clears the wish. The laptop's tricks and its stand,
+  stopped by a key. The laptop's tricks and its stand,
   sit and rest set the same wish. The behaviour, the idle moves and the
   guard ask the request module themselves and wait while a wish is on its
   way.
@@ -783,8 +784,9 @@ behaviour, then the idle moves.
   (`kernel/host/tests/test_mind.cpp`) presses every key in every mode and
   checks this, and `test_the_newest_key_wins` presses keys in quick
   succession.
-- **Refusals.** C7's freeze (only B6 and A7 act), maintenance (only A7 acts),
-  a laptop holding the body (only C7 acts),
+- **Refusals.** Maintenance (only A7 acts: it lays him down, and pressed
+  while he is on his way down stops him where he is), a laptop holding the
+  body (only A7 acts: it stops him where he is),
   a pose his servos cannot reach, too little battery, a get-up that is not
   possible (on his nose or tail) or does not get him up, and a forward walk
   into something the guard sees ahead.
@@ -794,7 +796,12 @@ behaviour, then the idle moves.
 - **The behaviour and the idle moves give way.** A key during an idle move
   stops the move and acts. A trick key during the random mode plays its
   trick and the random mode goes on after. Any other key ends the random
-  mode and acts.
+  mode and acts. Every key but C7 ends the exploring mode and acts.
+- **The exploring mode** (C7) asks as the behaviour does: a look, a turn and
+  a walk are requests like a key's (`kernel/mind/behaviour/explore.h`), so
+  the arbiter, the battery, the watch and the distance guard hold for them.
+  Its walk ahead is refused, as a key's is, while the guard holds or
+  something is nearer than a walk would stop for.
 - **Trick over trick.** The same trick's key while it plays changes nothing.
   Another trick's key brings the playing one down by its landing and plays
   the new one.
@@ -806,7 +813,7 @@ behaviour, then the idle moves.
   for its asker to play it, also while the trick before it lands, and the
   trick that plays or lands is never written over.
 - **The laptop.** A laptop that takes control owns the body: a walk or a
-  posture move under way is stopped, keys but C7 are refused and the
+  posture move under way is stopped, keys but A7 are refused and the
   behaviour pauses until it lets go. When it does, or the connection drops, he
   stays as he is, as after a key.
 - **Maintenance.** The laptop switches it on while he is charged or worked
@@ -1204,13 +1211,14 @@ same on Kilo and over a recording. Its state is where he is and the map.
 
 **The map outlives a boot.** It is a file of its own on the card
 (`kernel/mind/map/store.h`), apart from the recordings: the keyframes, the
-landmarks with their looks, the scale and his steps' share. It is written
+landmarks with their looks, the scale, his steps' share and the grid. It is written
 when a keyframe was taken, no more often than `[loops.map]` `save_every_s`,
 and when he goes limp or into maintenance; it is read at the start. A start
 is not where he was when it was saved, nor at the map's origin: he begins
 not knowing where he is in it (`WHERE` says lost), makes a piece of map of
 his own from where he stands, and is in the old map from the picture whose
-looks find him there; the piece made meanwhile is let go. A file of another
+looks find him there; the piece made meanwhile is let go, its grid with it,
+and the card's grid is his. A file of another
 version, or a damaged one, is set aside on the card and not loaded. The
 card has a whole one at every moment of a save (the new one is written beside
 the old, which is removed before the new one takes its name; a start that
@@ -1218,7 +1226,7 @@ finds only the new one takes that). With no card to read he begins with none.
 `MAP_FILE` says each of these. The map is of the rooms he lives in, so it is
 never data of the repository: a fetch backs it up beside the pictures'
 store, a card written from the repository keeps it, and `kilo map --host`
-shows what it holds and can have him forget it.
+shows what it holds, the grid's size too, and can have him forget it.
 
 **Residuals, which are streams and are what he learns from.** Reprojection
 (`SEEN_RESIDUAL`): the lens and how the camera sits in the head. Steps
@@ -1227,20 +1235,53 @@ really carries and turns him (`model.travel`), on every walk in view of
 anything. Gyro heading against sight (`HEADING_RESIDUAL`): the gyro's
 drift, while he is not turning. The distance sensor against the map's depth
 (`RANGE_MAP_RESIDUAL`): the sensor's offset and delay, and the map's scale.
-`python -m kilo.logs sight` says what each left over a recording. What
+`python -m kilo.logs sight` says what each left over a recording, draws the
+grid as a small map, and lists what he chose and what each act gave. What
 teaches the model from them is a learning stage over recordings like every
 other number's; the worklist says which of those are not in the table yet.
 
 The parts marked *later* from here on are the design and not the program:
 nothing makes them and nothing reads them yet (the worklist has each).
 
-**The grid** (later). Beside the landmarks, a flat grid of the floor around him:
-each cell free, blocked or unknown, with how sure. The distance sensor's
-beam clears cells up to its echo and blocks the cell at it; landmarks above
-the floor block theirs; floor seen clear frees it. A drop (a table's edge)
-is floor that ends with nothing standing on it. Walking plans against the
-grid; the border between known and unknown cells is where there is more to
-see.
+**The grid.** Beside the landmarks, a flat grid of the floor around him
+(`kernel/mind/map/grid.h`, the stage `grid_now` after `where_now` on the
+estimator's core): square cells in the map's frame, each free, blocked or
+unknown. A cell holds steps of evidence, towards "something stands there" or
+"nothing does", and every cell falls a step back towards unknown every few
+seconds: a thing that has gone goes from the grid in some minutes, sooner
+when the beam passes through where it was, and floor he has not looked at
+for long is to be looked at again. Three things tell it. The distance
+sensor's beam, along where it went at this picture: an echo from something
+that stands frees the cells up to it and blocks those where it ended; an
+echo from where the floor would answer (no nearer than the cone's near rim
+meets the floor, no further than its far rim does, or than the shallowest
+way the model has the floor answer) says there is floor
+where it came from; and when the beam looks at the floor and the floor does
+not answer, the cell where it should have is marked as a place the floor
+may end. Landmarks whose place is known well: on the
+floor they free their cell, above it and no higher than he is they block
+it. And where he stands is floor. The grid is written only while he knows
+where he is: lost, nothing he hears is put anywhere. It moves with him by
+whole cells, is recorded as the cells that changed (`GRID_AT`,
+`GRID_CELLS`), and is saved with the map.
+
+*Floor he may walk on* is a narrower thing than a free cell: a free cell
+that he has stood on, that the beam looking down has heard as floor (and
+the ground between that and the middle of his feet, when it is no further
+than `floor_fill_mm`: under his head no beam reaches), or on which a mark
+was seen whose place is known to `landmark_sd_mm`.
+A cell the level beam passed over is free and not floor: nothing stands
+there as high as his head, and whether there is floor nobody has said. He
+cannot see a drop. A table's edge is where the cells that are floor end.
+And floor is only as good as where he holds himself to be: when that is
+moved between two pictures by more than his steps carry him (he found
+himself somewhere else, the map's size was told anew), all floor is taken
+back and is to be heard, seen or stood on again.
+
+The check against a source: before a reading is put in, what the grid had
+along the beam is held against it (`RANGE_GRID_RESIDUAL`): the distance to
+the first blocked cell less the reading, a reading of something the grid did
+not have, and nothing heard where it had something.
 
 **Things** (later). Landmarks that stand together and move together (or stay
 together) are one thing: a number, a place, a size, how sure, when last
@@ -1271,12 +1312,35 @@ the estimator for everything above it; the grid has its place in it and is
 empty, and nothing above reads any of it yet. Behaviour is never to read a
 picture: it asks here what is around him, where and how sure.
 
-**Choosing where to look** (later). Every landmark, cell and thing carries its
-uncertainty. A look (turning the head), a step aside (which shows depth) or
-a walk to somewhere is chosen for how much it is expected to reduce that:
-towards the border of the known floor for a room, round a thing for its
-shape. These are requests like any other, through the one request path;
-sight has no way of its own to move him.
+**Choosing where to look.** Each act he could take to know more is scored by
+what it is expected to show, in cells' worth of what he does not know, for
+the seconds it should take (`kernel/mind/map/choose.h`, the stage
+`act_choose`, last on the estimator's core, so it gives way first). A look:
+one of a few pans and tilts of the head, for the cells nobody has said
+anything of along the beam, the ground not yet floor before his feet, and
+any way the camera has not looked from near here. A turn on the spot: the
+unknown cells it brings within the head's reach; none is offered while
+something blocked or an end of the floor is within the swing of his hind
+feet. A walk: to a border of the
+floor he knows, a cell he may stand on beside ground nobody has said is
+floor, reached only over floor he may walk on with his feet's width, and
+as far from anything blocked or an end of the floor as his feet swing in a
+turn, a margin and what he is unsure of his place; what is asked for is one short straight leg
+of the way, and then he looks again. A short walk aside when he follows
+many points whose distance he does not know: passing them shows it. And
+lost: a look or a turn to where the map has most landmarks to know himself
+by, from where he last knew himself. The best is the choice
+(`ACT_CHOICE`, with the best of each kind), part of what is around him.
+
+Sight has no way of its own to move him. The exploring mode (C7; the
+behaviour `explore` in its exploring setting, `kernel/mind/behaviour/explore.h`)
+takes the choice and asks for it as any behaviour asks: the head by a look
+request, a turn and a walk by walk requests, through the one request path.
+While he walks, the ground just before his front feet must be floor he may
+walk on and he must know where he is, or it stops the walk. What each act
+gave, the cells and landmarks known more at the first picture after it, is
+recorded beside what was expected (`ACT`): the residual that says how good
+the scoring is. Nothing learns from it yet.
 
 **Recording.** While he is awake and not in maintenance: the reduced
 picture, `TRACKS` every picture, keyframes and landmarks when they change,
@@ -1286,8 +1350,8 @@ says he ran it (`python -m kilo.logs stages`: a stage he left out for want
 of time is left out again), or with other numbers. The front half needs
 pictures a person could look at, and those are recorded only while sight
 is in use: one switch in what Kilo is now (`state/kilo.h` `Sight`), asked
-for through the request path by a sight session from a laptop or by a mode
-that looks about, and off by itself when he goes limp, falls asleep or is
+for through the request path by a sight session from a laptop or by the
+exploring mode, and off by itself when he goes limp, falls asleep or is
 put into maintenance. While it is on the working picture is kept once a
 second and a whole frame every few seconds; in a sight session every
 working picture. `SIGHT_USE` says each change. Of all this the
@@ -1304,9 +1368,16 @@ whole pictures a recording has, and the estimator over its `TRACKS`. The
 whole of it is held against truth in one test (`kernel/host/tests/test_sight.cpp`):
 made pictures through both workers into a recording, where he says he is
 against where the run had him, a hand over the lens, and the map across a
-restart. Nothing sight believes moves him until its
-residuals over recordings say it can be trusted, and what it then may ask
-for goes through the same check as any other request.
+restart. The exploring mode is held against truth in rooms he moves
+through by himself (`kernel/host/tests/test_explore.cpp`, `explore_rig.h`):
+the whole mind against a body that goes as the mind's own walker has it go,
+the distance sensor hearing a made room, and each picture's tracks put where
+the true lens has points of the room; what he then knows of the floor,
+where he says he is, what he chose, and that he walked into nothing and off
+nothing. Outside the exploring mode nothing sight believes moves him. In
+it, what sight would have him do is asked through the same check as any
+other request, and the guard and the watch hold for it as for a key; its
+residuals over recordings are what says how far it can be trusted.
 
 The made scenes (`kernel/host/made_run.h`, `made_scene.h`) are ground truth, not
 a likeness. What Kilo does in one is planned by the walk's own solver, with

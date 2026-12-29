@@ -257,11 +257,11 @@ void Scene::paint(uint32_t seq) {
 
 // ---- the truth ----------------------------------------------------------------------------------
 
-Hit Scene::ray(const P3& from, const P3& way) const {
+Hit cast(const Room& room, const P3& from, const P3& way) {
   Hit h;
   double best = 1e12;
-  for (size_t i = 0; i < room_.faces.size(); i++) {
-    const Face& f = room_.faces[i];
+  for (size_t i = 0; i < room.faces.size(); i++) {
+    const Face& f = room.faces[i];
     const P3 n = crossed(f.u, f.v);
     const double d = dot(n, way);
     if (d == 0) continue;
@@ -299,10 +299,9 @@ Seen Scene::sees(uint32_t seq, const P3& at, double* u, double* v) const {
 
 // ---- the distance sensor --------------------------------------------------------------------------
 
-double Scene::echo_mm(int64_t t) const {
-  const state::Body& body = run_.body();
+double echo_mm(const Room& room, const state::Body& body, const Where& where, const Head& head) {
   const state::Hears hears = state::sensor_hears(body);
-  const state::Frame3 at = state::sensor_in_world(body, run_.where(t), run_.head(t));
+  const state::Frame3 at = state::sensor_in_world(body, where, head);
   const double least = sin(hears.steep * kPi / 180);
   double best = 0;
   for (int ring = 0; ring <= (int)ceil(hears.cone); ring++) {
@@ -311,14 +310,16 @@ double Scene::echo_mm(int64_t t) const {
     for (int k = 0; k < round; k++) {
       const double a = 2 * kPi * k / round;
       const P3 way = at.turned({cos(off), sin(off) * cos(a), sin(off) * sin(a)});
-      const Hit h = ray(at.at, way);
+      const Hit h = cast(room, at.at, way);
       if (!h.any || (best != 0 && h.far >= best)) continue;
-      const Face& f = room_.faces[(size_t)h.face];
+      const Face& f = room.faces[(size_t)h.face];
       if (fabs(dot(crossed(f.u, f.v), way)) >= least) best = h.far;
     }
   }
   return best;
 }
+
+double Scene::echo_mm(int64_t t) const { return made::echo_mm(room_, run_.body(), run_.where(t), run_.head(t)); }
 
 void Scene::echoes(Run* run) const {
   constexpr int kEvery = 4;  // ticks: the board starts the sensor every 80 ms (us_period_ticks)

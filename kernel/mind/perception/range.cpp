@@ -26,9 +26,15 @@ const char* seen_name(Seen s) {
   }
 }
 
-double Range::floor_from(double down) const {
-  if (down <= sensor_.ultrasonic_floor_tilt_deg) return 0;
-  return n_.floor_share * sensor_.ultrasonic_height_mm / d_sin(down * kPi / 180.0);
+double Range::floor_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double down, double height_mm) {
+  if (down <= sensor.ultrasonic_floor_tilt_deg) return 0;
+  return n.floor_share * height_mm / d_sin(down * kPi / 180.0);
+}
+
+double Range::floor_rim_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double down, double height_mm) {
+  if (down <= sensor.ultrasonic_floor_tilt_deg) return 0;
+  const double rim = down + sensor.ultrasonic_cone_deg;
+  return n.floor_share * height_mm / (rim < 90 ? d_sin(rim * kPi / 180.0) : 1);
 }
 
 Zone next_zone(Zone now, bool has, double mm, double blue, double red, double blue_exit, double red_exit) {

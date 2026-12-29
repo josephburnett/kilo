@@ -10,7 +10,7 @@ namespace remote {
 const Key kKeyTable[kKeys] = {
     {0xA2, "A7", "rest", Kind::Posture, "rest", "sleep"},
     {0x62, "B7", "forward", Kind::Speed, "faster", "faster"},
-    {0xE2, "C7", "gyro toggle", Kind::Freeze, "", "freeze"},
+    {0xE2, "C7", "gyro toggle", Kind::Behaviour, "explore", "explore"},
     {0x22, "A6", "left", Kind::Turn, "left", "turn left"},
     {0x02, "B6", "stand", Kind::Posture, "stand", "stand"},
     {0xC2, "C6", "right", Kind::Turn, "right", "turn right"},

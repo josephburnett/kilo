@@ -2,8 +2,9 @@
 // personality.
 //
 // Behaviours: idle (sit; every look_every_s maybe glance around), explore
-// (a stub until autonomous walking is allowed: stand and look around N
-// times), nap (rest, head down; a longer dwell), greet (when a
+// (in the exploring setting, C7: the acts that are best to know more of what is
+// around him, behaviour/explore.h; in the random mode, and when there is no such
+// act to take: stand and look around N times), nap (rest, head down; a longer dwell), greet (when a
 // face or petting is present: stand, look at it, play the greet trick;
 // cooldown), startle (stand with balance, look toward the stimulus, hold).
 // Safety, in priority order: fallen (while he is down, Kilo::now.sensed
@@ -18,6 +19,7 @@
 #define KILO_MIND_BEHAVIOUR_LIBRARY_H
 #include <stdint.h>
 #include "behaviour/body.h"
+#include "behaviour/explore.h"
 #include "behaviour/selector.h"
 
 namespace kilo {
@@ -149,6 +151,9 @@ class Library {
   LookAction explore_center_;
   Node* explore_c_[3];
   Sequence explore_seq_;
+  Explore explore_acts_;
+  Node* explore_way_c_[2];
+  Selector explore_way_;
   // nap
   PostureAction nap_posture_;
   LookAction head_down_;

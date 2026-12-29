@@ -583,23 +583,16 @@ void test_a_sensor_that_dies_while_he_is_held() {
     CHECK(AskedDown(r.recs()).granted == 1 && AskedDown(r.recs()).refused.size() == 1);
     nothing_but_down(r, failed_at(r), 1);
   }
-  for (const char* key : {"B6", "A7"}) {
+  {  // exploring (C7): the mode is ended as a key ends it, and he is laid down
     Rig r;
     stand(r);
     r.press("C7");
-    r.run_ms(200);
-    CHECK(r.mind.kilo().now.owner.frozen());
+    r.run_ms(500);
+    CHECK(r.mind.exploring());
     r.body.imu_fault = true;
-    r.run_ms(8000);
-    const AskedDown held(r.recs());
-    CHECK(held.granted == 0 && held.refused == std::vector<uint8_t>{KILO_KEY_REASON_FROZEN} && r.mind.kilo().now.owner.frozen() && r.posture_goal() == KILO_POSTURE_STAND);
-    r.press(key);
-    CHECKF(r.until_posture(KILO_POSTURE_REST, 10000), "%s", key);
+    CHECK(r.until_posture(KILO_POSTURE_REST, 10000));
     r.run_ms(3000);
-    const bool person = std::strcmp(key, "A7") == 0;  // (A7 asks it itself)
-    CHECKF(AskedDown(r.recs()).granted == (person ? 0 : 1), "%s: %d", key, AskedDown(r.recs()).granted);
-    CHECKF(person ? r.recs().last(key, KILO_KEY_OUTCOME_DONE) : r.recs().last(key, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NO_SENSOR), "%s", key);
-    nothing_but_down(r, failed_at(r), 1);
+    CHECK(!r.mind.behaviour_active() && !r.mind.exploring());
   }
   {
     Rig r;

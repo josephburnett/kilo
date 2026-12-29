@@ -1,5 +1,5 @@
 // request: the one path every move is asked through. The remote's keys, the laptop, the behaviour tree, its startle,
-// its alive layer, the posture intents, the distance guard, light sleep and the self-measurement each build
+// its alive layer, the exploring mode's acts, the posture intents, the distance guard, light sleep and the self-measurement each build
 // one Request (who asks, what, its parameters) and get one Answer (accepted, or refused with a reason of
 // enum key_reason and the words why). Nothing else starts a move:
 //   - a trick into the trick player (tricks/player.h): its start() is private, this module its friend;
@@ -100,6 +100,8 @@ enum class What : uint8_t {
   Measure = KILO_REQUEST_WHAT_MEASURE,
   Sight = KILO_REQUEST_WHAT_SIGHT,      // a sight session (vision/worker.h): nothing moves him, so the arbiter is not asked
   SightUse = KILO_REQUEST_WHAT_SIGHT_USE,  // sight put to use by a mode, or no longer (state/kilo.h Sight): as little moves him
+  Head = KILO_REQUEST_WHAT_HEAD,        // a look: the head held at a pan and a tilt (SET_HEAD). His legs are nobody's for it, so the
+                                        // arbiter is not asked who has them; a mode that lets nobody at him refuses it
 };
 
 // What judged the motion (enum request_check).
@@ -141,6 +143,8 @@ struct Request {
   bool on = false;  // Sight, SightUse: it begins, else it ends
   static Request looking(Asker who, bool on);  // a sight session
   static Request seeing(Asker who, bool on);   // sight in use for as long as the asker's mode lasts
+  double pan = 0, tilt = 0;  // Head: degrees, + left, nose up
+  static Request head(Asker who, double pan_deg, double tilt_deg);
 };
 
 struct Answer {
@@ -287,6 +291,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   Answer start_make(const Request& r);
   Answer start_measure(const Request& r);
   Answer look(const Request& r);
+  Answer head(const Request& r);
   // r as the arbiter is told it (event: enum turn_event).
   state::Turn turn(uint8_t event, const Request& r, const char* name) const;
   // The arbiter told: recorded, then its stage run.

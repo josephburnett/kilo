@@ -1394,7 +1394,7 @@ double body_share() {
 
 // Standing idle (behaviour/alive.h, the Standing mode): after B6 he stands, and once
 // nothing has been asked of him for a few seconds the small standing moves begin by themselves, each an
-// engine move (alive_stand, the player's, predicted and watched), none while frozen, in the calibration
+// engine move (alive_stand, the player's, predicted and watched), none in the calibration
 // posture, lying, or while the guard acts; a walk key stops the one playing at once and walks; the state
 // estimate still finds him standing between them (what waits for him to stand still).
 void test_alive_standing_idle() {
@@ -1446,12 +1446,7 @@ void test_alive_standing_idle() {
   std::printf("alive: a walk key during a standing move: walking after %.2f s\n", waited);
   r.key(B6);  // stop the walk: standing again
   r.run_ms(3000);
-  // frozen (C7): nothing moves him
-  r.key(C7);
   moves = r.mind.alive().moves();
-  r.run_ms(20000);
-  CHECKF(r.mind.alive().moves() == moves && r.mind.remote().frozen(), "%u -> %u", moves, r.mind.alive().moves());
-  r.key(B6);  // unfrozen, standing
   r.run_ms(15000);
   CHECK(r.mind.alive().moves() > moves);
   // lying (A7): none
@@ -1561,11 +1556,11 @@ void test_alive_through_the_mind() {
   r.key(B6);  // stops it: B6's stand
   r.run_ms(200);
   CHECK(!r.mind.behaviour_active() && r.until_posture(KILO_POSTURE_STAND, 2000));
-  // C7 during a sitting move: frozen, the move's trick stopped
+  // A7 during a sitting move: the mode ended, the move's trick stopped
   r.key(A5);
   r.run_ms(12000);
-  r.key(C7);
-  CHECK(!r.mind.behaviour_active() && r.mind.remote().frozen());
+  r.key(A7);
+  CHECK(!r.mind.behaviour_active());
   // the same seed: the same moves
   WallRig r2(cfg);
   r2.wall = false;
@@ -1695,7 +1690,7 @@ void test_alive_tricks_through_the_mind() {
   CHECKF(!r.mind.alive().trick_playing() &&
              ((r.mind.alive().standing() && r.posture_goal() == KILO_POSTURE_STAND) || tree_moved()),
          "standing %d, posture %d", r.mind.alive().standing(), r.posture_goal());
-  r.key(C7);  // C7: frozen, the runner stopped
+  r.key(A7);  // A7: the runner stopped
   CHECK(!r.mind.behaviour_active() && !r.mind.alive().trick_playing());
 }
 

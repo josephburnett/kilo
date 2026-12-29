@@ -55,6 +55,24 @@ def test_where_he_is_is_reported_and_held_against_the_truth(made):
     assert "where he said he was" in text and "map file   none" in text and "landmarks in the picture" in text
 
 
+def test_the_grid_and_the_choices_are_reported(made):
+    """The grid of the floor as its records say it, drawn, the distance sensor against it, and what he would best have done next
+    (nothing carried it out: no mode was on)."""
+    r = json.loads(said(made, "--json"))[0]
+    g = r["grid"]
+    assert g["events"] == {"BEGAN": 1} and g["cell_mm"] > 0 and g["said"] > 0
+    assert g["free"] > 0 and g["walkable"] > 0, "where he stands is floor"
+    assert len(g["cells"]) == g["free"] + g["blocked"] + g["floor_ends"]
+    assert g["range"]["readings"] > 0 and g["range"]["echoes"] <= g["range"]["readings"]
+    rows = sight.drawn(g)
+    assert rows and sum(row.count("K") for row in rows) == 1 and any("=" in row for row in rows)
+    a = r["acts"]
+    assert a["choices"] and set(a["choices"]) <= {"NONE", "LOOK", "TURN", "WALK", "PASS", "FIND"} and not a["began"] and not a["modes"]
+    assert a["last"] and all(c["known"] >= 0 and set(c["scores"]) == {"LOOK", "TURN", "WALK", "PASS", "FIND"} for c in a["last"])
+    text = said(made)
+    assert "grid       " in text and "distance sensor against the grid" in text and "chosen     " in text
+
+
 def test_the_estimator_over_the_recording_makes_the_same_records(made):
     """kilo.logs stages: where_now and map_adjust from the recording's TRACKS and the body's streams alone."""
     out = subprocess.run([sys.executable, "-m", "kilo.logs", "stages", made, "--json"], check=True, capture_output=True, text=True).stdout
@@ -72,7 +90,7 @@ def test_a_recording_of_his_has_no_truth():
 
 
 def test_over_the_repositorys_copy(made, tmp_path, monkeypatch):
-    """What the repository keeps of a recording of sight: where he was, no point and no landmark. With the store beside it the
+    """What the repository keeps of a recording of sight: how far off each source was; no point, no landmark and not where he was. With the store beside it the
     same is made of it again as of the recording itself; without, what cannot be run again is said, and nothing is called wrong for it."""
     monkeypatch.setattr(private, "STORE_DIR", tmp_path / "store")
     meta, data = flight.read_file(made)
@@ -86,7 +104,7 @@ def test_over_the_repositorys_copy(made, tmp_path, monkeypatch):
     monkeypatch.setattr(private, "STORE_DIR", tmp_path / "nothing")
     r = sight.report(f)
     assert r["apart"]["TRACKS"] == whole["tracks"]["pictures"] and r["apart"]["LANDMARK"] > 0 and r["tracks"] is None
-    assert r["where"]["at_end"] == whole["where"]["at_end"] and r["where"]["seen"] == whole["where"]["seen"] and sight.text(r)
+    assert r["apart"]["WHERE"] == whole["where"]["pictures"] and r["where"] is None and sight.text(r)
     kept, missing = private.whole(flight.read_file(f)[1])
     again = stages.report(kept)
     assert missing and {"where_now", "follow", "points", "self_motion"} <= again["not_run"].keys() and not again["map"]["held"] and again["map"]["recorded"]

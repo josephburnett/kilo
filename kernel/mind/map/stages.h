@@ -10,7 +10,9 @@
 //                rest when they change.
 //   map_adjust   after a picture at which a keyframe was taken, or while he is lost: the slow side. It gives way
 //                first: a run left out leaves the map as it was, and WHERE as good as the filter alone has it.
-//   around_of    what is around Kilo now (state/around.h), from the estimate: where he is and the landmarks.
+//   grid_now     after where_now, each picture: the grid of the floor (map/grid.h).
+//   act_choose   after the grid: what he would best do next to know more (map/choose.h). It gives way first of all.
+//   around_of    what is around Kilo now (state/around.h), from these: where he is, the landmarks, the grid and the choice.
 //
 // A picture's moment is its FRAME's, less the camera's lag ([sources.camera]); the gyro's samples and the keys sent
 // are taken up to it. What the body's streams do not reach (a gap in the samples, a picture nobody dated) is said
@@ -23,7 +25,9 @@
 #include "camera/camera.h"
 #include "cross/samples.h"
 #include "map/adjust.h"
+#include "map/choose.h"
 #include "map/estimate.h"
+#include "map/grid.h"
 #include "state/around.h"
 #include "state/pose.h"
 #include "state/reading.h"
@@ -37,7 +41,11 @@ void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work
 // Whether map_adjust has anything to do after this picture.
 inline bool adjust_due(const Estimate& where) { return where.key_new || where.astray(); }
 
-void around_of(const Estimate& e, uint64_t t_us, state::Around* out);
+void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out);
+
+// How high his body's origin is, as where_now takes it: by the legs' keys at that tick while a stream has them, else as he
+// stands (pitch, roll: the body's own, state/view.h Where).
+double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll);
 
 }  // namespace map
 }  // namespace kilo

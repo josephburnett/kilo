@@ -110,9 +110,9 @@ def test_the_filter_takes_every_picture_out_and_the_store_puts_it_back(store):
     assert not s.bad_blocks and s.bad_records == 0 and len(s.logs) == 20
     assert [(p.t_us, p.kind, p.head.seq, p.head.offset, p.size) for p in s.parts] == \
         [(p.t_us, p.kind, p.head.seq, p.head.offset, p.size) for p in whole.parts]
-    # of the room: what it was and how many, and where he was; none of it
+    # of the room, and where he was in it: what it was and how many; none of it
     gone = private.apart(s.rec)
-    assert (gone["TRACKS"], gone["KEYFRAME"], gone["LANDMARK"], gone["MOVING"], len(s.of(K.WHERE))) == (20, 4, 4, 4, 20)
+    assert (gone["TRACKS"], gone["KEYFRAME"], gone["LANDMARK"], gone["MOVING"], gone["WHERE"], len(s.of(K.WHERE))) == (20, 4, 4, 4, 20, 0)
     assert not (s.of(K.TRACKS) or s.of(K.KEYFRAME) or s.of(K.LANDMARK) or s.of(K.MOVING)) and len(whole.of(K.TRACKS)) == 20
     assert private.apart(whole.rec) == {} == private.not_run(whole.rec)
     # what cannot be run again over it is said, and what of it is not here

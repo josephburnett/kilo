@@ -4,7 +4,7 @@
 // keys (A6, C6: in place from standing, steering while walking, through
 // neutral), out of a turn straight on (B7, B5), the speed keys (B7, B5) by the
 // driving rules (never through zero; from standing B7 forward and B5
-// backward; the steer back to neutral), the freeze (C7), the behaviour key (A5) on a fake runner, C5
+// backward; the steer back to neutral), the exploring mode's key (C7) and the behaviour key (A5) on a fake runner, A7 in maintenance, C5
 // twice (the calibration posture, then the self-measurement on a fake
 // routine) and the rear-up key (A1: start, the toggle, the slow stop, the
 // battery guard).
@@ -75,7 +75,7 @@ void test_key_table() {
     const char* grid;
     Kind kind;
     const char* name;
-  } want[] = {{"A7", Kind::Posture, "rest"},  {"B7", Kind::Speed, "faster"},  {"C7", Kind::Freeze, ""},
+  } want[] = {{"A7", Kind::Posture, "rest"},  {"B7", Kind::Speed, "faster"},  {"C7", Kind::Behaviour, "explore"},
               {"A6", Kind::Turn, "left"},     {"B6", Kind::Posture, "stand"}, {"C6", Kind::Turn, "right"},
               {"A5", Kind::Behaviour, ""},    {"B5", Kind::Speed, "slower"},  {"C5", Kind::Posture, "calib"},
               {"A4", Kind::Gait, "trot"},     {"B4", Kind::Gait, "crawl"},    {"C4", Kind::Gait, "walk"},
@@ -136,17 +136,23 @@ struct FakeMeasure : MeasureHook {
 // The Mind's runner as the remote sees it.
 struct FakeRunner : BehaviourHook {
   request::Requests* req = nullptr;
-  bool on = false, refuse_trick = false;
-  int starts = 0, stops = 0, tricks = 0;
-  bool start(request::Asker, const char** what) override {
+  bool on = false, refuse_trick = false, explores = false;
+  int starts = 0, stops = 0, tricks = 0, looks = 0;
+  bool start(request::Asker, bool exploring, const char** what) override {
     *what = nullptr;
-    on = true;
+    on = true, explores = exploring;
     req->mode(KILO_ACTIVITY_BEHAVIOUR, true);
     starts++;
     return true;
   }
+  bool exploring() override { return on && explores; }
+  bool look_about(const char** what) override {
+    looks++;
+    *what = "exploring: a look around";
+    return true;
+  }
   void stop() override {
-    on = false;
+    on = explores = false;
     req->mode(KILO_ACTIVITY_BEHAVIOUR, false);
     stops++;
   }
@@ -266,8 +272,6 @@ struct Rig : LinkListener {
   bool does(const char* grid, uint32_t settle_ms = 40) { return key(grid, settle_ms), recs.last(grid, KILO_KEY_OUTCOME_DONE); }
   bool does_in_full(const char* grid) { return key_done(grid), !remote.busy() && recs.last(grid, KILO_KEY_OUTCOME_DONE); }
   bool refuses(const char* grid, uint8_t reason) { return key(grid), recs.last(grid, KILO_KEY_OUTCOME_REFUSED, reason); }
-  // C7: it froze him, and has the body.
-  bool freezes() { return does("C7") && remote.frozen() && owner.frozen(); }
   int posture_goal() const {
     const Goal* g = const_cast<SerialLink&>(link).goal(KILO_MSG_SET_POSTURE);
     return g == nullptr ? -1 : g->payload[1];
@@ -657,62 +661,63 @@ void test_trot_long_swing() {
   CHECK(r.remote.level() == 3);
 }
 
-void test_freeze() {
-  {  // walking: the quick stop (the feet down where they are, squared up, STANCE), then only B6 / A7 act
-    Rig r;
-    r.key("A4", 800);
-    CHECK(r.walker.active() && r.body.mode == KILO_MODE_STREAM);
-    CHECK(r.freezes());
-    CHECK(r.walker.active() && r.walker.solver().halting() && r.remote.frozen());
-    r.run_ms(2000);
-    CHECKF(!r.walker.active() && r.walker.ended_ok() && std::strcmp(r.walker.ended(), "stopped") == 0, "ended %s",
-           r.walker.ended() ? r.walker.ended() : "-");
-    CHECK(r.remote.frozen() && r.posture_goal() == -1 && r.body.count(KILO_MSG_POSE) > 0);
-    // every key but B6 and A7: refused (the refused signal: a failed key, Mind::signal_events); C7 holds on
-    const char* others[] = {"B7", "B5", "A4", "B4", "C4", "A6", "C6", "C5", "A5", "A3", "C2"};
-    for (const char* g : others) {
-      uint32_t failed = r.remote.failures();
-      CHECKF(r.refuses(g, KILO_KEY_REASON_FROZEN), "%s", g);
-      CHECK(r.remote.last_failed() && r.remote.failures() == failed + 1);
-      CHECK(!r.walker.active() && r.posture_goal() == -1 && r.runner.starts == 0 && !r.player.busy());
+// C7: the exploring mode, the behaviour runner in its other setting (remote.h). C7 again asks for a look around; every
+// other key ends it and does its own action.
+void test_explore_key() {
+  Rig r;
+  r.key("A4", 800);
+  CHECK(r.walker.active());
+  // C7: the walk stopped first, then the runner, exploring
+  CHECK(r.does_in_full("C7") && r.runner.on && r.runner.explores && r.runner.starts == 1 && r.owner.behaviour());
+  CHECK(!r.walker.active() && r.walker.ended_ok());
+  // C7 again: a look around; the runner is not started again
+  CHECK(r.does("C7") && r.runner.looks == 1 && r.runner.starts == 1 && r.runner.stops == 0 && r.runner.explores);
+  // a trick key ends it and plays its trick (in the random mode it would go on: test_behaviour_key)
+  CHECK(r.does_in_full("B3") && r.player.busy() && std::strcmp(r.player.trick()->name, "table") == 0 && !r.runner.on && r.runner.stops == 1);
+  until_free(r, 12000);
+  // A5 while he explores: the random mode in its place; and C7 the other way
+  r.key_done("B6");
+  CHECK(r.does_in_full("C7") && r.runner.explores);
+  CHECK(r.does_in_full("A5") && r.runner.on && !r.runner.explores && r.runner.stops == 2 && r.runner.starts == 3);
+  CHECK(r.does_in_full("C7") && r.runner.on && r.runner.explores && r.runner.stops == 3 && r.runner.starts == 4 && r.runner.tricks == 0);
+  // every other key ends it and does its own action
+  const char* others[] = {"B6", "A7", "B7", "B5", "A4", "B4", "C4", "A6", "C6", "C5", "A1"};  // (B1 needs the mind's get-up: test_mind)
+  for (const char* g : others) {
+    if (!r.runner.exploring()) {
+      r.key_done("B6");
+      CHECKF(r.does_in_full("C7") && r.runner.exploring(), "C7 before %s", g);
     }
-    CHECK(r.freezes() && !r.walker.active() && r.posture_goal() == -1);
-    CHECK(!r.remote.last_failed());
-    CHECK(r.recs.last("C5", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_FROZEN));
-    CHECK(r.does_in_full("B6") && !r.remote.frozen());
-    CHECK(r.posture_goal() == KILO_POSTURE_STAND);
-    WALKS(r, "A4", "trot", Forward, 144.0, 0);  // and the keys act again, from 1x
+    r.key_done(g);
+    CHECKF(!r.runner.on && !r.owner.behaviour(), "%s ended the exploring mode", g);
+    until_free(r, 12000);
   }
-  {  // standing: holds the posture; A7 goes on too
-    Rig r;
-    r.key("B6");
-    CHECK(r.freezes());
-    CHECK(r.posture_goal() == KILO_POSTURE_STAND);
-    CHECK(r.refuses("C5", KILO_KEY_REASON_FROZEN));
-    CHECK(r.posture_goal() == KILO_POSTURE_STAND);
-    CHECK(r.does("A7") && !r.remote.frozen() && r.posture_goal() == KILO_POSTURE_REST);
+  r.key_done("B6");
+  CHECK(r.posture_goal() == KILO_POSTURE_STAND);
+}
+
+// In maintenance A7 is the one key: while he is on his way down it stops him where he is, and again lays him down
+// (remote.h). No key freezes him: every other one is refused there, and acts everywhere else.
+void test_a7_in_maintenance() {
+  Rig r;
+  r.key("A4", 800);
+  CHECK(r.walker.active() && r.body.mode == KILO_MODE_STREAM);
+  r.req.mode(KILO_ACTIVITY_MAINTENANCE, true);
+  CHECK(r.remote.laptop_posture("rest", -1));  // (as the mind lays him down for it)
+  r.run_ms(8);
+  CHECK(r.remote.busy() && r.walker.active());
+  for (const char* g : {"B6", "C7", "A5", "A4", "C5", "A3"}) {
+    const uint32_t failed = r.remote.failures();
+    r.key(g, 4);
+    CHECKF(r.recs.last(g, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_MAINTENANCE) && r.remote.failures() == failed + 1 && r.remote.busy(), "%s", g);
   }
-  {  // a trick playing (the behaviour runner's): stopped
-    Rig r;
-    r.playing("sniff");
-    CHECK(r.freezes());
-    until_free(r);
-    CHECK(r.stopped());
-  }
-  {  // ahead of a stop under way: the newest key (A7 replaced B6) is cancelled, the wish cleared
-    Rig r;
-    r.key("A4", 800);
-    r.key("B6", 40);
-    r.key("A7", 8);
-    CHECK(r.remote.busy() && r.walker.active());
-    CHECK(r.freezes());
-    CHECK(!r.remote.busy() && r.walker.solver().halting());
-    r.run_ms(2000);
-    CHECK(!r.walker.active() && r.posture_goal() == -1);
-    CHECK(r.recs.last("B6", KILO_KEY_OUTCOME_REPLACED) && r.recs.last("A7", KILO_KEY_OUTCOME_CANCELLED));
-    r.run_ms(500);
-    CHECK(r.posture_goal() == -1 && r.remote.frozen());
-  }
+  // A7 on his way down: stopped where he is (the walk's quick stop goes on to its end, STANCE), the wish cleared
+  CHECK(r.does("A7") && !r.remote.busy());
+  CHECK(r.want.step() == KILO_WANT_STEP_CLEARED && r.want.now().reason == KILO_KEY_REASON_STOPPED);
+  r.run_ms(2500);
+  CHECKF(!r.walker.active() && r.walker.ended_ok() && std::strcmp(r.walker.ended(), "stopped") == 0, "ended %s", r.walker.ended() ? r.walker.ended() : "-");
+  CHECK(r.posture_goal() == -1 && r.body.count(KILO_MSG_POSE) > 0);
+  // A7 again, nothing laying him down: he is laid down
+  CHECK(r.does_in_full("A7") && r.posture_goal() == KILO_POSTURE_REST);
 }
 
 void test_behaviour_key() {
@@ -747,11 +752,10 @@ void test_behaviour_key() {
   // A7 likewise
   r.key_done("A5");
   CHECK(r.does_in_full("A7") && r.posture_goal() == KILO_POSTURE_REST && !r.runner.on);
-  // C7: stops it and freezes
+  // C7: the random mode ends and the exploring mode begins
   r.key_done("A5");
   CHECK(r.runner.starts == 4);
-  CHECK(r.freezes());
-  CHECK(!r.runner.on && r.runner.stops == 4 && r.remote.frozen());
+  CHECK(r.does_in_full("C7") && r.runner.on && r.runner.explores && r.runner.stops == 4 && r.runner.starts == 5);
   CHECK(r.recs.last("A5", KILO_KEY_OUTCOME_DONE));
 }
 
@@ -789,8 +793,8 @@ void test_rear_up_key() {
     // second press queued while the trick was made stopped it the moment it started)
     const size_t asked = r.recs.asked(KILO_REQUEST_WHAT_PLAY, true);
     CHECK(r.does("A1") && r.player.busy() && !r.stopped() && r.recs.asked(KILO_REQUEST_WHAT_PLAY, true) == asked);
-    // C7 (in the look still): down, the straight line to STAND over its stop_ticks
-    r.key("C7", 40);
+    // B6 (in the look still): down, the straight line to STAND over its stop_ticks
+    r.key("B6", 40);
     CHECK(stopped_to_stand(r, stop));
     until_free(r);
     CHECK(r.stopped() && r.posture_ticks(KILO_POSTURE_STAND) != 0xFF);
@@ -806,15 +810,6 @@ void test_rear_up_key() {
     CHECK(r.remote.busy());
     r.run_ms(800);
     CHECK(!r.remote.busy() && r.posture_goal() == KILO_POSTURE_STAND && r.recs.last("B6", KILO_KEY_OUTCOME_DONE));
-  }
-  {  // C7 while it plays: stopped the same way (it comes down), frozen; A1 does not unfreeze
-    Rig r;
-    r.key("A1");
-    for (int i = 0; i < 200 && !r.player.playing(); i++) r.pass();
-    r.run_ms(40);
-    CHECK(r.freezes());
-    CHECK(stopped_to_stand(r, stop));
-    CHECK(r.refuses("A1", KILO_KEY_REASON_FROZEN));
   }
   {  // walking: the quick stop first, then the rear-up
     Rig r;
@@ -865,14 +860,14 @@ void test_rear_up_key() {
     CHECK(r.posture_ticks(KILO_POSTURE_STAND) != 0xFF);
     CHECK(r.player.result().predicted && r.player.result().load_kgcm > 0);  // the servo loads the model predicts
   }
-  {  // up on the stand, C7: the landing, down the way he went up (not the straight line), STOPPED
+  {  // up on the stand, B6: the landing, down the way he went up (not the straight line), STOPPED
     Rig r;
     r.key_done("A1");
     const tricks::Trick* t = r.player.trick();
     uint32_t to_top = 20;  // into the stand's hold
     for (int f = 0; f < 5; f++) to_top += t->frames[f].dur + (f < 4 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_top * 20));
-    r.key("C7", 4);  // the stop key
+    r.key("B6", 4);  // the stop key
     uint8_t from = 0, to = 0;  // no straight line: the planned way down
     CHECK(r.player.landing(&from, &to) && std::strcmp(t->frame_names[to], "lower") == 0);
     follow_path(r, 9000);
@@ -972,13 +967,13 @@ void test_a_walk_on_its_way_is_changed() {
                r.recs.last(c.keys.back(), KILO_KEY_OUTCOME_DONE),
            "%s: outcomes", name.c_str());
   }
-  {  // C7 clears the walk, changed or not
+  {  // B6 replaces the walk on its way, changed or not
     Rig r;
     r.playing("sniff");
     r.key("C4", 8);
     r.key("B7", 8);
-    r.key("C7", 2000);
-    CHECK(!r.walker.active() && r.remote.frozen() && r.recs.last("C4", KILO_KEY_OUTCOME_CANCELLED));
+    r.key_done("B6");
+    CHECK(!r.walker.active() && r.recs.last("C4", KILO_KEY_OUTCOME_REPLACED) && r.posture_goal() == KILO_POSTURE_STAND);
   }
 }
 
@@ -1011,7 +1006,8 @@ int main() {
       CASE(test_turn_keys),
       CASE(test_steering),
       CASE(test_trot_long_swing),
-      CASE(test_freeze),
+      CASE(test_explore_key),
+      CASE(test_a7_in_maintenance),
       CASE(test_behaviour_key),
       CASE(test_rear_up_key),
       CASE(test_a_walk_on_its_way_is_changed),

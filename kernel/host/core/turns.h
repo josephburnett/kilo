@@ -90,8 +90,8 @@ class Turns {
         kilo_now_activity_t a;
         record_as(data, n, &a, &name_);
         for (const uint8_t m : {KILO_ACTIVITY_FLASH, KILO_ACTIVITY_UPDATE, KILO_ACTIVITY_LAPTOP, KILO_ACTIVITY_BEHAVIOUR,
-                                KILO_ACTIVITY_ASLEEP, KILO_ACTIVITY_FROZEN, KILO_ACTIVITY_MAINTENANCE}) {
-          const bool holds = m == KILO_ACTIVITY_FROZEN || m == KILO_ACTIVITY_MAINTENANCE;
+                                KILO_ACTIVITY_ASLEEP, KILO_ACTIVITY_MAINTENANCE}) {
+          const bool holds = m == KILO_ACTIVITY_MAINTENANCE;
           const bool on = holds ? a.holder == m : (a.flags & (1u << (m - 1))) != 0;
           if (on != owner.on(m)) add(KILO_TURN_EVENT_MODE, m, on ? KILO_TURN_FLAGS_ON : 0, 0);
         }

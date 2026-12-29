@@ -8,6 +8,7 @@
 //    drives, fatigue (1 - energy), calm (1 - arousal), percepts as 0/1
 //    (face, pet, near, alone), base (1) and products ("a*b").
 //    The noise is uniform in +-selector.noise, redrawn every noise_period_s.
+//    In the exploring setting (Context::exploring) explore scores exploring_base more, and idle and nap are left out.
 // 4. Hysteresis: the running behaviour keeps going unless a challenger
 //    scores at least margin more and the current one has run min_dwell_s
 //    (or its own longer min_dwell); urgent behaviours skip the dwell; when

@@ -11,7 +11,7 @@ bottom. B7 is the top middle key.
 
 |   | A | B | C |
 |---|---|---|---|
-| 7 | rest (sleep) | faster | freeze |
+| 7 | rest (sleep) | faster | explore |
 | 6 | turn left / steer left | stand, and stop | turn right / steer right |
 | 5 | random mode | slower | calibration posture |
 | 4 | trot | crawl | walk |
@@ -49,8 +49,7 @@ Keys by what they are:
 | Moves: set the wish | B6 stand, A7 rest, A3 B3 C3 A2 B2 C2 A1 tricks, A4 B4 C4 gaits, A6 C6 and B7 B5 from still, B1 get up | the newest replaces it |
 | Changes to the walk under way | A4 B4 C4, A6 C6, B7 B5 while walking | applied at once |
 | Changes to the walk on its way | A6 C6, B7 B5 pressed after a walk's key, before he walks | he starts with them applied, by the same rules as while walking |
-| Not moves: keep their meaning | A5 random mode, C5 calibration posture (twice: the self-measurement) | the newest replaces it |
-| The stop | C7 freeze | clears the wish |
+| Not moves: keep their meaning | A5 random mode, C7 exploring mode, C5 calibration posture (twice: the self-measurement) | the newest replaces it |
 | Nothing | C1 | recorded |
 
 **Postures.** B6 stands, A7 rests, C5 takes the calibration posture. Each
@@ -68,25 +67,58 @@ C6 turn in place when he is not walking, and steer (up to 3 steps each way)
 when he is. B7, B5 and the gait keys put the steer back to neutral. Every
 stop resets the level, the heading and the steer.
 
-**Freeze.** C7 clears the wish and stops a walk, a trick, a posture move,
-the get-up and the random mode at once, and keeps the posture he is in.
-Then every key but B6 and A7 is refused until one of them is pressed, and
-nothing he would do by himself moves him: not the guard, not the get-up, not
-the random mode. C7 also stops him while a laptop has him, when every other
-key is refused.
+**Exploring mode.** C7 starts it: he keeps finding out what is around him and where he is in it. He stands, looks
+about with his head, level for what stands and down for the floor before his feet, turns on the spot, and walks a short
+way to where the floor he knows ends, then looks again. Every so often he pauses for one of the small moves or tricks of
+the random mode. Sight is in use while it lasts, so the pictures a person could look at are recorded; the map he makes is
+kept on the card. C7 again asks for a look around now. Every other key ends the mode and does its own action, a trick
+key and A5 too. It is the random mode's behaviour in another setting, and everything that holds for a key's move holds
+for his own: the distance guard stops a walk into something and refuses one that would begin into it (he sits, stays
+put for a few seconds and goes on), the watch stops a walk that goes wrong, a low battery lays him down until it has
+recovered, and after a fall he gets up, does not know where he is, and looks about until he does.
+
+He walks only where something has told him there is floor: where he stands, where his distance sensor, looking down,
+heard the floor (and the ground between that and his feet, when that is no more than about 30 cm ahead of them), and
+where he has seen a mark on the floor and knows its place to about 3 cm. He cannot see a drop. On a table that means: he does not walk past where he has heard the
+table's top, which ends at its edge; but a gap in it nearer than that he would not notice, and when he is wrong about
+where he is, the floor he knows is wrong with him (a sudden correction of where he is makes him forget all floor and
+look again; a slow drift does not). Stay with him on a table.
+
+| In the exploring mode | does |
+|---|---|
+| C7 | asks for a look around now; the mode goes on |
+| A5 | ends it and starts the random mode |
+| B6, A7 | end it; he stands, or lies down |
+| A4 B4 C4, A6 C6, B7 B5 | end it and walk or turn |
+| rows 2 and 3, A1 | end it and play the trick |
+| B1 | ends it; the get-up, refused when he is not lying |
+| C5 | ends it; the calibration posture |
+| C1 | nothing; the mode goes on |
+
+| C7 pressed | does |
+|---|---|
+| standing, sitting, lying, limp, in the calibration posture | starts the exploring mode (he stands up by himself for it) |
+| while he walks, plays a trick or measures himself | ends that the safe way first, then starts the mode |
+| in the random mode | ends it and starts the exploring mode |
+| on a side or his back | starts the mode; he gets up by himself for it |
+| while a laptop holds him, in maintenance, during a flash or an update | refused, with the refused signal |
+| his motion sensor has failed | refused, with the refused signal |
+
+There is no key that freezes him. What the freeze did besides is A7's: while a laptop holds him, A7 stops him where
+he is (it moves him nowhere, and every other key is refused then); and in maintenance A7 pressed while he is on his
+way down stops him where he is.
 
 **When his motion sensor has failed.** The board says so. Nothing can then
 tell him whether he does what the model says, and the board neither balances
 nor feels a fall. Whatever he is doing, on his feet or sitting, his eyes give
 the refused signal and he lies down as A7 lays him down, 2 to 4.5 seconds in
-all (`[loops.readers]` `sensor_down_s`); a trick, a walk or the random mode under way is first stopped the way a
+all (`[loops.readers]` `sensor_down_s`); a trick, a walk, the random mode or the exploring mode under way is first stopped the way a
 key stops it. A get-up under way gives up and he is limp, and so he is, with
 the "gave up" signal, if there is no way down from the pose he is in. Lying,
-he stays as he is. Frozen by C7 he holds still until B6 or A7 is pressed, and
-then lies down; while a laptop holds him he stands until it lets go. The
+he stays as he is. While a laptop holds him he stands until it lets go. The
 calibration pose (C5) he keeps, for a hand may be on his legs: A7 lays him
 down from it.
-Until the sensor works again only A7 (and C7, and maintenance) does what it
+Until the sensor works again only A7 (and maintenance) does what it
 says, and limp not even that: the other move keys are refused.
 To get him back, make him limp, for only then does his board start the sensor again:
 press A7 and leave him alone for 3 seconds. Without a key he goes limp by himself after
@@ -97,13 +129,14 @@ his eyes give the refused signal, it does not yet; the board goes on trying ever
 stand after a minute, switch him off and on with him lying still.
 
 **The laptop.** What the laptop asks he keeps doing when it lets go of him or the
-connection drops: he stays as he is, as after a key.
+connection drops: he stays as he is, as after a key. While a laptop holds him every key is
+refused but A7, which stops him where he is and moves him nowhere.
 
 **Maintenance.** For charging him or working on him, from the laptop:
 `kilo maintenance on --host IP` (`off`, `status`). He lies down, goes limp
 and then nothing moves him. Every key is refused but A7, which rests him and
-makes him limp again, and C7 while he is still on his way down, which stops
-him where he is with his servos on: A7, or `kilo maintenance on` again, lays him
+makes him limp again; pressed while he is still on his way down it stops
+him where he is with his servos on: A7 again, or `kilo maintenance on` again, lays him
 down. `status` says whether he is limp, and if not, why. No pictures are
 recorded, and the battery tools leave the time out. After `off` he lies as
 he is, on his side too, until a key or the laptop asks something of him. A restart ends it: `kilo reboot` says so, and `kilo update` switches it on again once he is
@@ -127,7 +160,7 @@ he rests for a low battery.
 
 **Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from
 the model when asked. The same key again while it plays changes nothing.
-Another trick key replaces it. B6, A7, C7 and a walk key stop a trick. No
+Another trick key replaces it. B6, A7 and a walk key stop a trick. No
 trick is refused because he may fall in it, or fell the last time: he tries, and the
 recording says how it went against what was expected. It is refused when the battery is
 too low for it (what its earlier plays on this pack took from the pack, and
@@ -184,7 +217,7 @@ What the eyes show, highest priority first:
 | dark with a dim green blink every 5 s | Light sleep. |
 | slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
 | steady green | Ready, nothing in front. |
-| steady orange | Ready, nothing in front, and the battery is low: just above where the keys' moves would be refused for it. The random mode rests then too. |
+| steady orange | Ready, nothing in front, and the battery is low: just above where the keys' moves would be refused for it. The random mode and the exploring mode rest then too. |
 
 Blue and red show in every state once he is ready, but not in maintenance;
 there a flash shows over the dim cyan. Otherwise a flash waits up to 3 s

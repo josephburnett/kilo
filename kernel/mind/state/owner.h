@@ -10,14 +10,11 @@
 //              plays its steps in the trick player: that play is its own and goes with it. A posture move dropped
 //              while its play still brings him down leaves the play the owner until he is down.
 //   the modes  what decides who may ask at all, each on until the part that is it says it is over: a body flash,
-//              a kernel update, a laptop holding the body, frozen (C7), maintenance, the behaviour runner, light
-//              sleep.
-//                frozen       C7: he holds still until B6 or A7. Nothing moves him by itself: the guard, the get-up
-//                             he starts alone, the behaviour and the idle moves are refused; only what lays him
-//                             down (settles()) goes.
+//              a kernel update, a laptop holding the body, maintenance, the behaviour runner (the random mode,
+//              or the exploring mode: one runner, two settings), light sleep.
 //                maintenance  the laptop's, while he is charged or worked on, until the laptop ends it or a restart:
 //                             everybody is refused, a person too; only what lays him down goes.
-//              Neither has a flag (activity_flags): the holder alone tells them.
+//              It has no flag (activity_flags): the holder alone tells it.
 //              started: a person has moved him since he was switched on, or has switched the random mode on. Until
 //              then he is limp and the get-up he starts alone is refused; from then on nothing takes it back.
 //   the board  what TELEMETRY says of it: moving him by itself, limp, streaming. Readings, nobody's grant.
@@ -25,14 +22,15 @@
 //
 // What is asked is judged against who has him (ruling(), of the last ASKED):
 //   - a step of the move that has him (a posture move's play, the self-measurement's posture) goes;
-//   - a flash or an update refuses everybody (HELD), the laptop's side holding the body everybody else (LAPTOP);
-//   - maintenance refuses everybody (MAINTENANCE), frozen everybody who does not ask as a person (FROZEN), but for
-//     what lays him down: a person's REST, LIMP, the REST before a restart;
+//   - a flash or an update refuses everybody (HELD), the laptop's side holding the body everybody else (LAPTOP): a
+//     person's A7 stops what moves him then (remote.h), and asks nothing;
+//   - maintenance refuses everybody (MAINTENANCE), but for what lays him down: a person's REST, LIMP, the REST before
+//     a restart;
 //   - out of LIMP and the calibration pose only a posture leads: the board takes no pose there;
 //   - a trick playing is never cut short by a start: a play, a walk and the get-up are refused (HELD); a posture may
 //     be asked over it (the request path has it wait for the trick's end);
 //   - his own way down when his motion sensor has failed (Asker::Mind's REST) is refused like anybody's by a laptop that
-//     holds him and by frozen: a person is at him and has said so; and in the calibration pose, where he never balances and
+//     holds him: a person is at him and has said so; and in the calibration pose, where he never balances and
 //     a hand may be on his legs; it is asked again as that is over (mind.cpp blind_step);
 //   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer and light
 //     sleep): equal or higher takes the body, lower is refused (HELD). A startle ranks as the tree does, but gives way
@@ -123,7 +121,6 @@ class Owner {
   bool linkless() const { return (modes_ & (kFlash | kUpdate)) != 0; }
   bool behaviour() const { return (modes_ & kBehaviour) != 0; }
   bool random() const { return behaviour() && !laptop() && !maintenance(); }  // the behaviour runner runs and is not held off
-  bool frozen() const { return (modes_ & kFrozen) != 0; }
   bool asleep() const { return (modes_ & kAsleep) != 0; }
   bool maintenance() const { return (modes_ & kMaintenance) != 0; }
   bool on(uint8_t activity) const { return (modes_ & mode_bit(activity)) != 0; }  // a mode, by its enum activity
@@ -139,10 +136,10 @@ class Owner {
   const Ruling& ruling() const { return ruling_; }
   // Why who has him now refuses it (a Turn ASKED), or null: what the arbiter would say of it.
   Ruling judge(const Turn& asked, const Reading& reading) const;
-  // What of that is refused whatever moves him: by a mode (a flash, an update, maintenance, frozen, the laptop's side), and
+  // What of that is refused whatever moves him: by a mode (a flash, an update, maintenance, the laptop's side), and
   // his own way down out of the calibration pose.
   Ruling mode_refusal(const kilo_rec_turn_t& asked) const;
-  // Whether what is asked lays him down and no more: what goes in maintenance, and while he is frozen.
+  // Whether what is asked lays him down and no more: what goes in maintenance.
   static bool settles(const kilo_rec_turn_t& asked);
   // Who gives way to whom: equal or higher takes the body.
   static int rank(uint8_t asker);
@@ -165,9 +162,9 @@ class Owner {
   bool idle_busy() const {
     return has((kMoves & ~KILO_ACTIVITY_FLAGS_IDLE_MOVE) | kPosture | KILO_ACTIVITY_FLAGS_LAPTOP | KILO_ACTIVITY_FLAGS_FLASH |
                KILO_ACTIVITY_FLAGS_UPDATE | KILO_ACTIVITY_FLAGS_BEHAVIOUR | KILO_ACTIVITY_FLAGS_LIMP) ||
-           frozen() || maintenance();
+           maintenance();
   }
-  // "laptop", "paused", "maintenance", "frozen", "asleep", "measuring", "trick" (not a small move); null: it may.
+  // "laptop", "paused", "maintenance", "asleep", "measuring", "trick" (not a small move); null: it may.
   const char* guard_not_now() const;
 
   // The record of it now (spec now_activity; name: its text).
@@ -203,8 +200,8 @@ class Owner {
     uint8_t kind = KILO_WANT_KIND_NONE, asker = kNobody;
     char name[24] = {};
   };
-  static constexpr uint8_t kFlash = 1, kUpdate = 2, kLaptop = 4, kFrozen = 8, kBehaviour = 16, kAsleep = 32,
-                           kMaintenance = 64, kStarted = 128;
+  static constexpr uint8_t kFlash = 1, kUpdate = 2, kLaptop = 4, kBehaviour = 16, kAsleep = 32, kMaintenance = 64,
+                           kStarted = 128;
 
   static uint8_t mode_bit(uint8_t activity);
   Ruling held(const Turn& asked, const Reading& reading) const;  // judge(), but for who has moved him

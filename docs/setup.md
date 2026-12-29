@@ -217,7 +217,7 @@ the check at boot wrote. Before either step Kilo is laid down, as key A7
 lays him down, and waited for: the mind leaves the board alone for some
 seconds then, and he must not be on his feet. He stays lying afterwards
 until a key or the laptop moves him. If he cannot be laid down (he has
-fallen, C7 stopped him), the command says why and sends nothing;
+fallen, A7 stopped him on his way down), the command says why and sends nothing;
 `--as-he-is` sends without laying him down, up or not (`kilo flash` has the
 same). If his board is not heard, nobody can say whether he lies. The command says so
 and goes on when the board was never heard since the Pi started, or he lay when it fell

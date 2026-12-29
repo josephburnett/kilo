@@ -145,6 +145,12 @@ class Recording:
             self._records[name] = self._read(name)
         return self._records[name]
 
+    def whole(self, name: str, field: str) -> list[list[Any]]:
+        """A field that is several numbers (wire.toml `count`), whole and as recorded, for each record of a kind in records()'
+        order: records() gives such a field's first number."""
+        kind = P.WalkRecord[name]
+        return [list(getattr(r, field)) for r in P.RECORDS[kind][0].rows(self.rows(kind))]
+
     def _read(self, name: str) -> list[dict[str, Any]]:
         kind = P.WalkRecord[name]
         cls, texts = P.RECORDS[kind]

@@ -41,7 +41,8 @@ int iabs(int v) { return v < 0 ? -v : v; }
 // "55.6": one decimal, as the walker logs its speed
 void format_speed(char* buf, uint32_t cap, double mm_s) { format_fixed(buf, cap, d_iround(mm_s * 10.0), 1); }
 
-bool stop_key(const Key& k) { return k.kind == Kind::Posture && (str_eq(k.name, "stand") || str_eq(k.name, "rest")); }
+bool rest_key(const Key& k) { return k.kind == Kind::Posture && str_eq(k.name, "rest"); }
+bool explore_key(const Key& k) { return k.kind == Kind::Behaviour && str_eq(k.name, "explore"); }
 bool calib_key(const Key& k) { return k.kind == Kind::Posture && str_eq(k.name, "calib"); }
 // A key whose wish is a move (state/want.h): from down, the get-up first. The others (A5 the behaviour
 // runner, C5 the calibration posture) keep their meaning there: refused while he is down, with the reason.
@@ -160,15 +161,16 @@ void RemoteControl::reset_motion() {
 void RemoteControl::perform(const Key& key, uint16_t arg) { take(key, arg, request::Asker::Key); }
 
 bool RemoteControl::take(const Key& key, uint16_t arg, request::Asker by) {
-  const bool stops = key.kind == Kind::Freeze;
-  if (owner_.maintenance() && !(stops ? owner_.mover() != KILO_ACTIVITY_IDLE || phase_ != Phase::Idle
-                                      : key.kind == Kind::Posture && str_eq(key.name, "rest"))) {
+  if (owner_.maintenance() && !rest_key(key)) {  // nobody moves him but A7
     failures_++;
     outcome(&key, arg, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_MAINTENANCE, "maintenance: nothing may move him");
     return false;
   }
-  if (stops) {  // at once, ahead of everything: the wish cleared
-    freeze(key, arg);
+  // A7 where it is the one key (Mind::ir_key). While a laptop holds him it stops him where he is and moves him nowhere. In
+  // maintenance it stops him while he is on his way down; stopped or lying there, it lays him down.
+  const bool going_down = owner_.posing_to(KILO_POSTURE_REST) || (phase_ != Phase::Idle && key_ != nullptr && rest_key(*key_));
+  if (by == request::Asker::Key && rest_key(key) && (owner_.maintenance() ? going_down : owner_.laptop())) {
+    stop_here(key, arg);
     return true;
   }
   if (phase_ == Phase::MeasureStand) {  // any key, C5 too, ends the wait to measure
@@ -259,10 +261,16 @@ void RemoteControl::walk_text(char* what, uint32_t n, const char* where, const c
   format(what, n, "walk %s (%s) %s mm/s%s%s%s", engine::direction_name(dir()), pattern_->name, v, st, where, note);
 }
 
-void RemoteControl::freeze(const Key& key, uint16_t arg) {
-  if (want_ != nullptr) want_->end(KILO_WANT_STEP_CLEARED, KILO_KEY_REASON_NONE, "C7 cleared it");
+// A7 while a laptop holds him, or in maintenance on his way down: at once, whatever moves him stopped where he is, his
+// servos on. It is a wish of its own that is over at once (WANT: CLEARED, STOPPED), so that whoever asks why he does not
+// lie finds it. In maintenance A7 again, or the laptop's maintenance or lie-down again, lays him down.
+void RemoteControl::stop_here(const Key& key, uint16_t arg) {
+  if (want_ != nullptr) {
+    want_->ask(KILO_WANT_KIND_MODE, (uint8_t)request::Asker::Key, arg, key.grid, "stop", (uint32_t)(clock_.now_us() / 1000u));
+    want_->end(KILO_WANT_STEP_CLEARED, KILO_KEY_REASON_STOPPED, "A7 stopped him where he is");
+  }
   if (phase_ != Phase::Idle) {  // the action on its way: cancelled (its posture or walk never goes out)
-    outcome(key_, arg_, KILO_KEY_OUTCOME_CANCELLED, KILO_KEY_REASON_NONE, "C7 froze Kilo");
+    outcome(key_, arg_, KILO_KEY_OUTCOME_CANCELLED, KILO_KEY_REASON_NONE, "A7 stopped him");
     req_.release(ticket_);
     ticket_ = 0;
     phase_ = Phase::Idle;
@@ -273,17 +281,14 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
   arg_ = arg;
   note_ = "";
   describe(arg, text_, sizeof text_);
-  if (owner_.frozen()) {
-    done("frozen already: only B6 or A7 act now", false);
-    return;
-  }
-  char what[112] = "frozen (";
-  uint32_t n = 8;
+  char what[112];
+  const uint32_t from = format(what, sizeof what, "stopped (");
+  uint32_t n = from;
   auto part = [&](const char* s) {
-    n += format(what + n, sizeof what - n, "%s%s", n > 8 ? ", " : "", s);
+    n += format(what + n, sizeof what - n, "%s%s", n > from ? ", " : "", s);
   };
   if (owner_.posing()) {  // a posture move or the get-up: its move stopped, the intent dropped
-    req_.cancel_intent("C7 froze Kilo");
+    req_.cancel_intent("A7 stopped him");
     part("posture move stopped");
   }
   bool trick = owner_.playing();
@@ -303,10 +308,9 @@ void RemoteControl::freeze(const Key& key, uint16_t arg) {
     stop_trick(KILO_STOP_CAUSE_ASKED);  // over its stop_ticks: rear_up comes down to SIT
     part("trick stopped");
   }
-  if (n == 8) part("holding the posture");
-  format(what + n, sizeof what - n, "): only B6 or A7 act now");
+  if (n == from) part("holding the posture");
+  format(what + n, sizeof what - n, ")");
   reset_motion();
-  req_.mode(KILO_ACTIVITY_FROZEN, true);
   calib_held_ = false;
   done(what, false);
 }
@@ -327,14 +331,6 @@ void RemoteControl::begin(const Key& key, uint16_t arg, request::Asker by) {
   if (want_ != nullptr)
     want_->ask(want_kind(key), (uint8_t)asker(), pressed ? arg : 0, key.grid, key.name[0] != 0 ? key.name : key.label,
                (uint32_t)(now / 1000u));
-  if (owner_.frozen()) {  // C7's hold: B6 and A7 end it; every other key is refused (the refused signal)
-    if (!stop_key(key)) {
-      refuse("refused: frozen (C7): only B6 or A7 act now", KILO_KEY_REASON_FROZEN);
-      return;
-    }
-    req_.mode(KILO_ACTIVITY_FROZEN, false);
-    note_ = "unfrozen, ";
-  }
   if (want_kind(key) == KILO_WANT_KIND_WALK && !walking()) new_walk(key);
   measure_next_ = pressed && measure_ != nullptr && calib_key(key) && calib_held_ && req_.calib();  // C5 again, no key between: the self-measurement
   calib_held_ = false;
@@ -374,23 +370,25 @@ uint8_t RemoteControl::needs_posture(uint8_t* where) const {
   return !held ? 0 : at == KILO_POSTURE_REST ? KILO_POSTURE_REST : KILO_POSTURE_STAND;
 }
 
-// The key's own action (begin(): frozen and the self-measurement dealt with).
+// The key's own action (begin(): the self-measurement dealt with).
 void RemoteControl::dispatch(uint64_t now) {
   phase_ = Phase::Idle;
   const Key& key = *key_;
   if (behaviour_ != nullptr && owner_.behaviour()) {
-    if (key.kind == Kind::Behaviour) {  // A5 again: one of the random mode's tricks (behaviour/alive.h)
+    const bool exploring = behaviour_->exploring();
+    if (key.kind == Kind::Behaviour && explore_key(key) == exploring) {
+      // the mode's own key again. A5: one of the random mode's tricks (behaviour/alive.h); C7: a look around now
       const char* what = nullptr;
-      bool ok = behaviour_->trick(&what);
-      asked_arg_ = arg_;
-      done(what != nullptr ? what : ok ? "random mode: a trick" : "random mode: no trick", !ok);
+      const bool ok = exploring ? behaviour_->look_about(&what) : behaviour_->trick(&what);
+      if (!exploring) asked_arg_ = arg_;
+      done(what != nullptr ? what : exploring ? "exploring: a look around" : ok ? "random mode: a trick" : "random mode: no trick", !ok);
       return;
     }
-    // a trick key plays its trick and the random mode goes on after it (the runner holds off meanwhile:
-    // Owner::asked_trick()); every other key ends the random mode and does its own action
-    if (key.kind != Kind::Trick) {
+    // in the random mode a trick key plays its trick and the mode goes on after it (the runner holds off meanwhile:
+    // Owner::asked_trick()); every other key, and every key in the exploring mode, ends the mode and does its own action
+    if (key.kind != Kind::Trick || exploring) {
       behaviour_->stop();
-      note_ = "behaviour runner stopped, ";
+      note_ = exploring ? "exploring ended, " : "behaviour runner stopped, ";
     }
   }
   switch (key.kind) {
@@ -408,7 +406,7 @@ void RemoteControl::dispatch(uint64_t now) {
     case Kind::Trick:
       if (owner_.plays(play_) && str_eq(play_name_, key.name)) {  // the same trick's key again: it goes on
         char what[96];
-        format(what, sizeof what, "%s is playing already (B6 or C7 stop it)", key.name);
+        format(what, sizeof what, "%s is playing already (B6 stops it)", key.name);
         done(what, false);
         return;
       }
@@ -645,7 +643,7 @@ void RemoteControl::step() {
       const request::Answer a = righting_->start(asker(), key_->kind != Kind::Righting, &wait);
       if (a.accepted) {
         up_started_ = true;
-        if (key_->kind == Kind::Righting) done("righting (the get-up; C7 stops it)", false);
+        if (key_->kind == Kind::Righting) done("righting (the get-up)", false);
         return;
       }
       if (wait && now < deadline_) return;
@@ -755,7 +753,7 @@ void RemoteControl::play_made() {
   play_name_ = key_->name;
   uint32_t ticks = 0;
   tricks::total_ticks(t, tricks::kSpeedUnity, &ticks);
-  format(what, sizeof what, "%s started: %s, %u s; B6 or C7 stop it", key_->name, made.what,
+  format(what, sizeof what, "%s started: %s, %u s; B6 stops it", key_->name, made.what,
          (unsigned)((ticks * KILO_TICK_MS + 500u) / 1000u));
   done(what, false);
 }
@@ -832,10 +830,12 @@ void RemoteControl::act() {
       return;
     case Kind::Behaviour: {
       why = "no behaviour runner";
-      bool ok = behaviour_ != nullptr && behaviour_->start(asker(), &why);
-      if (ok && why != nullptr) format(what, sizeof what, "behaviour runner started (%s)", why);
-      else if (ok) format(what, sizeof what, "behaviour runner started");
-      else format(what, sizeof what, "behaviour runner failed: %s", why);
+      const bool explore = explore_key(*key_);
+      bool ok = behaviour_ != nullptr && behaviour_->start(asker(), explore, &why);
+      const char* mode = explore ? "exploring" : "behaviour runner";
+      if (ok && why != nullptr) format(what, sizeof what, "%s started (%s)", mode, why);
+      else if (ok) format(what, sizeof what, "%s started", mode);
+      else format(what, sizeof what, "%s failed: %s", mode, why);
       if (!ok && req_.reading().failed()) reason_ = KILO_KEY_REASON_NO_SENSOR;
       done(what, !ok);
       return;
@@ -843,7 +843,7 @@ void RemoteControl::act() {
     case Kind::Righting: {  // (down: Phase::GetUp asked it) not down: the request path's refusal, and why
       bool wait = false;
       const request::Answer a = righting_->start(asker(), false, &wait);
-      if (a.accepted) format(what, sizeof what, "righting (the get-up; C7 stops it)");
+      if (a.accepted) format(what, sizeof what, "righting (the get-up)");
       else format(what, sizeof what, "righting refused: %s", a.detail);
       reason_ = a.reason;
       done(what, !a.accepted);

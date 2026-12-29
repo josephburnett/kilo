@@ -258,11 +258,11 @@ def text(c: dict[str, Any]) -> str:
     if serviced:
         head.append(_cut("maintenance  " + ", ".join(f"{_s(a)} to {_s(b) if _there(b) else 'the end'}" for a, b in serviced)
                          + ": nothing might move him; no pictures, no battery learning"))
-        # (his way down is no news: only a stretch C7 or a refusal left him up in, or one that never ended limp)
+        # (his way down is no news: only a stretch A7's stop or a refusal left him up in, or one that never ended limp)
         up = [x for x in c["not_limp"] if x["stopped"] or x["reason"] != "NONE" or not _there(x["end_us"])]
         head.append(_cut("  not limp   " + ", ".join(
             f"{_s(x['begin_us'])} to {_s(x['end_us']) if _there(x['end_us']) else 'the end'} ("
-            + ("C7 stopped him" if x["stopped"] else f"lying down refused: {x['reason'].lower()}" if x["reason"] != "NONE"
+            + ("A7 stopped him" if x["stopped"] else f"lying down refused: {x['reason'].lower()}" if x["reason"] != "NONE"
                else "still on his way down") + ")" for x in up) + ": his servos were on") if up
                     else "  limp from  " + ", ".join(_s(x["end_us"]) for x in c["not_limp"]) if c["not_limp"]
                     else "  limp all the time")

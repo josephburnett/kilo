@@ -9,8 +9,9 @@ namespace {
 
 constexpr char kMagic[8] = {'K', 'I', 'L', 'O', 'M', 'A', 'P', 0};
 // The header: the magic, then version u16, keys u16, landmarks u16, next_key u16, next_landmark u16, scale_from u32,
-// bytes u32, crc u32, scale f64, scale_var f64, gain f64, gain_var f64, pushed f64; the rest 0.
-constexpr uint32_t kAtBytes = 8 + 2 * 5 + 4, kAtCrc = kAtBytes + 4;
+// bytes u32, crc u32, scale f64, scale_var f64, gain f64, gain_var f64, pushed f64, grid u8 (1: the grid follows the
+// landmarks); the rest 0.
+constexpr uint32_t kAtBytes = 8 + 2 * 5 + 4, kAtCrc = kAtBytes + 4, kAtGrid = kAtCrc + 4 + 5 * 8;
 
 struct Out {
   uint8_t* at;
@@ -56,18 +57,20 @@ Stored stored(const uint8_t* file, uint32_t n) {
     if (file[i] != (uint8_t)kMagic[i]) return s;
   s.version = u16_at(file + 8), s.keys = u16_at(file + 10), s.landmarks = u16_at(file + 12);
   s.crc = u32_at(file + kAtCrc);
-  if (s.version != kVersion) {
+  if (s.version != kVersion && s.version != kVersionNoGrid) {
     s.event = KILO_MAP_FILE_EVENT_OTHER_VERSION;
     return s;
   }
-  if (u32_at(file + kAtBytes) != n || s.keys > kKeys || s.landmarks > kLandmarks ||
-      n != kHeaderBytes + s.keys * kKeyBytes + s.landmarks * kLandmarkBytes || crc32(file + kHeaderBytes, n - kHeaderBytes) != s.crc)
+  s.grid = s.version == kVersion && file[kAtGrid] == 1;
+  if (u32_at(file + kAtBytes) != n || s.keys > kKeys || s.landmarks > kLandmarks || (s.version == kVersion && file[kAtGrid] > 1) ||
+      n != kHeaderBytes + s.keys * kKeyBytes + s.landmarks * kLandmarkBytes + (s.grid ? kGridBytes : 0) ||
+      crc32(file + kHeaderBytes, n - kHeaderBytes) != s.crc)
     return s;
   s.event = KILO_MAP_FILE_EVENT_LOADED;
   return s;
 }
 
-uint32_t pack(const Estimate& e, uint8_t* out) {
+uint32_t pack(const Estimate& e, const Gridded& grid, uint8_t* out) {
   mem_zero(out, kHeaderBytes);
   // a keyframe's place in the file, by its slot: what a landmark and the keyframe after it name it by
   uint8_t at[kKeys];
@@ -109,18 +112,21 @@ uint32_t pack(const Estimate& e, uint8_t* out) {
     mem_copy(o.at, l.look.b, sizeof l.look.b);
     o.at += sizeof l.look.b;
   }
+  const bool gridded = grid_pack(grid, o.at);
+  if (gridded) o.at += kGridBytes;
   const uint32_t n = (uint32_t)(o.at - out);
   Out h{out};
   mem_copy(h.at, kMagic, sizeof kMagic);
   h.at += sizeof kMagic;
   h.put(kVersion), h.put(keys), h.put(landmarks), h.put(e.next_key), h.put(e.next_landmark), h.put(e.scale_from);
   h.put(n), h.put(crc32(out + kHeaderBytes, n - kHeaderBytes));
-  h.put(e.scale), h.put(e.scale_var), h.put(e.gain), h.put(e.P[4][4]), h.put(e.pushed);
+  h.put(e.scale), h.put(e.scale_var), h.put(e.gain), h.put(e.P[4][4]), h.put(e.pushed), h.put((uint8_t)gridded);
   return n;
 }
 
-bool unpack(const uint8_t* file, uint32_t n, Estimate* e) {
+bool unpack(const uint8_t* file, uint32_t n, Estimate* e, Gridded* grid) {
   *e = Estimate();
+  if (grid != nullptr) *grid = Gridded();
   const Stored s = stored(file, n);
   if (s.event != KILO_MAP_FILE_EVENT_LOADED) return false;
   In h{file + 8 + 2 * 3};
@@ -166,8 +172,10 @@ bool unpack(const uint8_t* file, uint32_t n, Estimate* e) {
     l.flags |= Landmark::kTell;  // (each is said in this boot's recording as it is his now)
     e->landmark[slot] = l;
   }
+  if (ok && s.grid && grid != nullptr) ok = grid_unpack(in.at, grid);
   if (!ok) {
     *e = Estimate();
+    if (grid != nullptr) *grid = Gridded();
     return false;
   }
   // The keyframes are numbered anew, 1 on, in the order they were taken: the numbers never come round within a map.

@@ -13,7 +13,7 @@ constexpr Weight w(Term a, Term b, double weight) { return {2, {a, b}, weight}; 
 
 }  // namespace
 
-// The numbers: spec [loops.drives], [loops.choose], [loops.behave], [loops.alive] and [battery].
+// The numbers: spec [loops.drives], [loops.choose], [loops.behave], [loops.alive], [loops.explore] and [battery].
 constexpr Personality made_of(const ModelNumbers& n) {
   return {
       .name = "kilo",
@@ -79,6 +79,8 @@ constexpr Personality made_of(const ModelNumbers& n) {
       // mode runs plays one at once.
       .alive_trick_every_s = n.loops.alive.trick_every_s,
       .alive_trick_speed = n.loops.alive.trick_speed,
+      .exploring_base = n.loops.explore.explore_base,
+      .exploring_trick_every_s = n.loops.explore.trick_every_s,
   };
 }
 

@@ -21,8 +21,9 @@ files and push, so the other machine has them.
 No picture is in here, and nothing from which the room Kilo lives in could be
 drawn: not the points he follows and what they look like (`TRACKS`), not the
 keyframes and landmarks of his map (`KEYFRAME`, `LANDMARK`), not where a thing
-that moved was seen (`MOVING`), nor any cell of a floor plan, whatever stream
-it comes in. A boot with these in it is written with each picture's size and
+that moved was seen (`MOVING`), not the cells of his floor plan (`GRID_AT`,
+`GRID_CELLS`), not where he was in the room (`WHERE`, `FOUND`), nor the place
+he chose to walk to (`ACT_CHOICE`). A boot with these in it is written with each picture's size and
 SHA-256 in its place, and in each block one record (`KEPT_APART`) in the place
 of all the others: which they were, how many, and their size and SHA-256
 together. The bytes go to `~/kilo-logs/pictures/bN.pictures` on the machine
@@ -35,14 +36,18 @@ Nor is his map in here. It is a file of its own on the card (`kilomap/map.kmap`)
 of the rooms he lives in; a fetch backs it up in `~/kilo-logs/maps/` on the
 machine that fetched it and leaves it on the card.
 
-What a recording in here can still tell of the room: the way he went, from
-where he first stood, and how unsure he was of it (`WHERE`, `FOUND`); how many
-points he saw and how far each source was off (`SEEN_RESIDUAL`,
-`STEP_RESIDUAL`, `HEADING_RESIDUAL`, `RANGE_MAP_RESIDUAL`); how big his map
-was (`MAP_FILE`); how the picture shifted (`MOTION`, `BLOCKS`); and how far off
-the distance sensor heard something ahead of him (`TELEMETRY`), which along his
-way says roughly where some walls and furniture stood. It cannot tell what
-anything looked like, nor where any point he saw was.
+What a recording in here can still tell of the room: how many points he saw
+and how far each source was off (`SEEN_RESIDUAL`, `STEP_RESIDUAL`,
+`HEADING_RESIDUAL`, `RANGE_MAP_RESIDUAL`, `RANGE_GRID_RESIDUAL`); how big his
+map was (`MAP_FILE`); how the picture shifted (`MOTION`, `BLOCKS`); what the
+exploring mode did and how it came out, as a kind of act and counts, with no
+place (`ACT`); and how far off the distance sensor heard something ahead of
+him (`TELEMETRY`). Where he was is not in here. His steps and turns are, as
+what was asked of his legs and what the gyro read (`POSE`, `IMU_RAW`) and,
+between two keyframes, how far sight had him go (`STEP_RESIDUAL`): whoever adds
+those up has a rough way of his, and with the distance sensor's readings along
+it a rough outline of what he walked beside. It cannot tell what anything
+looked like, nor where any point he saw was.
 
 A new stream follows the same rule: one from which the room could be drawn has
 `repository = "DIGEST"` in `protocol/streams.toml`, and

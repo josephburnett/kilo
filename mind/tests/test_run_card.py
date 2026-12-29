@@ -303,10 +303,11 @@ def test_maintenance_is_shown_and_left_out():
 
 
 def test_maintenance_he_was_not_limp_in():
-    """C7 on the way down: his servos stay on to the end, and the card says who left them so."""
+    """A7 on the way down: his servos stay on to the end, and the card says who left them so."""
     t = Tape(boot=9)
     t.typed(30 * S, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(P.Activity.MAINTENANCE)))
-    t.typed(31 * S, P.WalkRecord.KEY, P.RecKey(arg=0xE2, outcome=int(P.KeyOutcome.DONE)), {"grid": "C7", "label": "freeze"})
+    t.typed(31 * S, P.WalkRecord.KEY, P.RecKey(arg=0xA2, outcome=int(P.KeyOutcome.DONE)), {"grid": "A7", "label": "sleep"})
+    t.typed(31 * S, P.WalkRecord.WANT, P.NowWant(step=int(P.WantStep.CLEARED), reason=int(P.KeyReason.STOPPED)))
     (up,) = card.of_stream(t.stream())["not_limp"]
     assert (up["begin_us"], up["end_us"], up["stopped"]) == (30 * S, recording.NO_TIME, 1)
 

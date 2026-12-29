@@ -1,0 +1,63 @@
+// choose: what he would best do next to know more of what is around him (docs/how-it-works.md, "Sight, the map and
+// where he is": choosing where to look), the stage act_choose on the estimator's core, after the grid. It moves
+// nothing: its choice lies in what is around him (state/around.h Choice), and the mode that explores
+// (behaviour/explore.h) asks for it through the request path.
+//
+// Every [loops.explore] choose_every pictures each act that could be asked for is given what it is expected to show
+// (its gain, in cells' worth of what he does not know) and what it costs (seconds), and the one with the most gain a
+// second is the choice, when that is at least least_score:
+//   LOOK   the head to one of the model's pans and tilts. Level: the cells nobody has said anything of along the
+//          beam, up to the first blocked one, no further than reach_mm. Down: the cells that are not floor yet
+//          between his feet and where the beam would hear the floor, each floor_gain cells. And a way he has not
+//          looked from near here, bearing_gain: new points for the camera. A way he has looked from here gives
+//          nothing more until he has gone looked_mm or turned looked_deg.
+//   TURN   on the spot, by one of the model's angles: the unknown cells within reach_mm that come within the head's
+//          reach, each turn_share of a cell (they are still to be looked at).
+//   WALK   to a border of the floor he knows: a cell he may stand on (floor all about it for his feet's width, and
+//          nothing blocked or no floor's end within that and margin_mm) beside ground nobody has said is floor,
+//          reached over such cells only. The gain is the ground not known within see_mm of it; the cost the way
+//          there. What is asked for is one straight leg of the way, no longer than leg_most_mm: he looks again then.
+//   PASS   a leg aside, base_mm, when he follows weak_min points whose distance he does not know: passing them shows it.
+//   FIND   lost: a look (or a turn) to where the map has most placed landmarks to know himself by, from where he
+//          last knew himself; with none, the ways he has not looked.
+// Lost, only FIND is scored: a walk goes by a grid he cannot place himself in.
+//
+// What it predicts (the gain) is held against what the act then gave by the mode that carried it out (ACT).
+#ifndef KILO_MIND_MAP_CHOOSE_H
+#define KILO_MIND_MAP_CHOOSE_H
+#include <stdint.h>
+#include "map/grid.h"
+
+namespace kilo {
+namespace map {
+
+// The looks to choose among: [loops.explore] look_pan_deg, look_tilt_deg.
+constexpr int kPans = sizeof kSpec.loops.explore.look_pan_deg / sizeof kSpec.loops.explore.look_pan_deg[0];
+constexpr int kTilts = sizeof kSpec.loops.explore.look_tilt_deg / sizeof kSpec.loops.explore.look_tilt_deg[0];
+
+struct Chosen {
+  state::Choice now;
+  // The ways he has looked, and from where (the map's mm, rad).
+  struct Looked {
+    bool any = false;
+    double x = 0, y = 0, th = 0;
+  } looked[kPans][kTilts];
+  bool told = false;
+  kilo_rec_act_choice_t c = {};
+};
+
+// What the search for ways over the floor works in: the cells about him, window_cells to each side at most.
+struct ChooseWork {
+  static constexpr int kHalf = 40, kWin = 2 * kHalf + 1;
+  uint8_t ok[kWin][kWin];      // he may stand there
+  uint16_t far[kWin][kWin];    // how far from him over such cells, in tenths of a cell; 0xFFFF: not reached
+  uint8_t from[kWin][kWin];    // which neighbour the way came from
+  uint16_t queue[kWin * kWin];
+};
+
+void act_choose(const state::Body& body, const Estimate& where, const Gridded& grid, ChooseWork& work, Chosen* out);
+
+}  // namespace map
+}  // namespace kilo
+
+#endif
