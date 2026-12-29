@@ -4,7 +4,8 @@
 // drop out and come back under a new number, tracks that sit on the wrong thing. Beside them what his body would
 // say: his feet's push (of which he really goes a share), the gyro's turn (with a drift), his attitude, the head's
 // joints, the distance sensor. No picture is drawn: the scenes that are (the renderer's) test the front half; these
-// test the estimator alone, against truth.
+// test the estimator alone, against truth, with what a drawn scene does not have: wrong matches, a wrong lens, things
+// that move. Where the camera is and what its lens does is state/view.h's, with the true body's numbers.
 #ifndef KILO_HOST_TESTS_MADE_TRACKS_H
 #define KILO_HOST_TESTS_MADE_TRACKS_H
 #include <cmath>
@@ -75,8 +76,7 @@ struct Room {
 // A room with things in it, seen at 15 pictures a second.
 struct Maker {
   Room room;
-  map::Lens lens;        // the true one
-  map::Mount mount;      // how the camera truly sits
+  ModelNumbers numbers = ModelNumbers();  // the true body's: its lens, how its camera sits
   std::function<Truth(int)> path;
   std::function<void(int, Room&)> moved;  // what moves in the room before picture i, if anything does
   double hz = 15;
@@ -89,7 +89,6 @@ struct Maker {
   double stuck = 0;             // ... and of tracks that go over to another thing for good, a picture
   double drop = 0;              // the share of tracks that drop out, a picture
   double attitude_noise_deg = 0.1;
-  double range_cone_deg = 15;   // the distance sensor hears what stands in this cone (not the floor's marks)
   int look_noise_bits = 12;
   bool looks = true;
   std::mt19937 rng{11};
@@ -104,18 +103,19 @@ struct Maker {
   double gauss(double sd) { return sd > 0 ? std::normal_distribution<double>(0, sd)(rng) : 0; }
   double chance() { return std::uniform_real_distribution<double>(0, 1)(rng); }
 
-  static map::View view(const map::Mount& m, const Truth& t, double pitch_off = 0, double roll_off = 0) {
-    float up[3];
-    map::up_in_body(t.pitch + pitch_off, t.roll + roll_off, up);
-    return map::view_of(m, up, t.height, t.pan, t.tilt);
+  static map::View view(const state::Body& body, const Truth& t, double pitch_off = 0, double roll_off = 0) {
+    state::Where how;
+    how.height = t.height, how.pitch = t.pitch + pitch_off, how.roll = t.roll + roll_off;
+    return map::view_of(body, how, {t.pan, t.tilt});
   }
 
-  // Picture i (0, 1, ...; in order). believed: how the estimator is told the camera sits.
-  const map::Seen& next(int i, const map::Mount& believed) {
+  // Picture i (0, 1, ...; in order). body: the true one, made of `numbers`; believed: the one the estimator has.
+  const map::Seen& next(int i, const state::Body& body, const state::Body& believed) {
     before = truth;
     truth = path(i);
     if (moved) moved(i, room);
-    const map::Camera cam = map::camera_at(truth.x, truth.y, truth.th, view(mount, truth), 1);
+    const map::View true_view = view(body, truth);
+    const map::Camera cam = map::camera_at(truth.x, truth.y, truth.th, true_view, 1);
     // which points are in the picture
     std::vector<std::pair<float, float>> at(room.points.size(), {-1, -1});
     std::vector<int> in_view;
@@ -126,8 +126,8 @@ struct Maker {
       if (p.gone) continue;
       for (int c = 0; c < 3; c++) rel[c] = p.p[c] - cam.t[c], facing += rel[c] * p.n[c];
       map::mul_t(cam.R, rel, pc);
-      if (facing >= 0 || pc[2] < 80 || !lens.project(pc, &u, &v)) continue;
-      if (u < 4 || v < 4 || u > lens.width - 4 || v > lens.height - 4) continue;
+      if (facing >= 0 || pc[2] < 80 || !map::lands(body, pc, &u, &v)) continue;
+      if (u < 4 || v < 4 || u > map::kWide - 4 || v > map::kHigh - 4) continue;
       at[k] = {u, v};
       in_view.push_back((int)k);
     }
@@ -162,7 +162,7 @@ struct Maker {
     for (const Followed& f : followed_) {
       double u = at[f.point].first + gauss(px), v = at[f.point].second + gauss(px);
       if (chance() < wrong) u += (chance() < 0.5 ? -1 : 1) * (6 + 30 * chance()), v += (chance() < 0.5 ? -1 : 1) * (6 + 30 * chance());
-      u = std::min(std::max(u, 0.0), (double)lens.width - 0.1), v = std::min(std::max(v, 0.0), (double)lens.height - 0.1);
+      u = std::min(std::max(u, 0.0), (double)map::kWide - 0.1), v = std::min(std::max(v, 0.0), (double)map::kHigh - 0.1);
       vision::Track& t = tracks.of[tracks.n];
       t.id = f.id, t.x = (uint16_t)std::lround(u * 16), t.y = (uint16_t)std::lround(v * 16), t.age = (uint8_t)f.age, t.match = 255;
       look[tracks.n] = look_of(f.point);
@@ -182,19 +182,21 @@ struct Maker {
                       std::fabs(truth.pitch - before.pitch) * hz;
     }
     seen.level = true;
-    float up[3];
-    map::up_in_body(truth.pitch, truth.roll, up);
-    seen.tilt_deg = (float)(std::acos(std::min(1.0f, up[2])) * 180 / M_PI);
+    seen.tilt_deg = (float)(std::acos(std::cos(truth.pitch * M_PI / 180) * std::cos(truth.roll * M_PI / 180)) * 180 / M_PI);
     seen.view = view(believed, truth, gauss(attitude_noise_deg), gauss(attitude_noise_deg));
-    // the distance sensor: the nearest thing near the camera's axis
+    // the distance sensor: the nearest thing in its beam that stands (the floor's marks give no echo)
     double nearest = 0;
-    const double cone = std::cos(range_cone_deg * M_PI / 180);
+    const double cone = std::cos(numbers.model.sensor.ultrasonic_cone_deg * M_PI / 180);
+    const double cs = std::cos(truth.th), sn = std::sin(truth.th);
+    const double axis[3] = {cs * true_view.beam[0] - sn * true_view.beam[1], sn * true_view.beam[0] + cs * true_view.beam[1], true_view.beam[2]};
+    const double from[3] = {truth.x + cs * true_view.beam_at[0] - sn * true_view.beam_at[1], truth.y + sn * true_view.beam_at[0] + cs * true_view.beam_at[1],
+                            true_view.beam_at[2]};
     for (int k : in_view) {
       if (room.points[k].p[2] == 0) continue;
       double far = 0, along = 0;
       for (int c = 0; c < 3; c++) {
-        const double d = room.points[k].p[c] - cam.t[c];
-        far += d * d, along += d * cam.R[c][2];
+        const double d = room.points[k].p[c] - from[c];
+        far += d * d, along += d * axis[c];
       }
       far = std::sqrt(far);
       if (along > cone * far && (nearest == 0 || far < nearest)) nearest = far;

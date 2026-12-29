@@ -16,17 +16,6 @@ namespace map_rig {
 
 using namespace kilo;
 
-inline map::Lens lens_of_model() {
-  map::Lens l;
-  l.f = 260, l.cx = 160, l.cy = 120, l.k1 = -0.05f, l.width = 320, l.height = 240;
-  return l;
-}
-inline map::Mount mount_of_model() {
-  map::Mount m;
-  m.neck_x = 72, m.neck_z = 19, m.eye_x = 40, m.eye_z = 15;
-  return m;
-}
-
 // A room 4 m by 3 m, he begins near its middle looking along x: marks on the walls and the floor, four boxes.
 inline made::Room room() {
   made::Room r;
@@ -69,9 +58,7 @@ struct Run {
 
 struct Ask {
   int pictures = 300;
-  ModelNumbers numbers = ModelNumbers();
-  map::Lens lens = lens_of_model();     // as he believes them
-  map::Mount mount = mount_of_model();
+  ModelNumbers numbers = ModelNumbers();  // as he has them: the made room's may be others (Maker::numbers)
   bool adjust = true;                   // the slow side runs
   bool print = false;
 };
@@ -80,10 +67,12 @@ inline void run(made::Maker& mk, const Ask& ask, Run* r) {
   map::Estimate& e = *r->e;
   int covered = 0, heading_covered = 0;
   double seen_sum = 0;
+  const auto truly = std::make_unique<state::Body>(power::spec_moves(), mk.numbers);
+  const auto body = std::make_unique<state::Body>(power::spec_moves(), ask.numbers);
   for (int i = 0; i < ask.pictures; i++) {
-    const map::Seen& s = mk.next(i, ask.mount);
-    map::step(ask.numbers, ask.lens, s, *r->adjusted, &e);
-    if (ask.adjust) map::adjust(ask.numbers, ask.lens, e, r->work.get(), r->adjusted.get());
+    const map::Seen& s = mk.next(i, *truly, *body);
+    map::step(*body, s, *r->adjusted, &e);
+    if (ask.adjust) map::adjust(*body, e, r->work.get(), r->adjusted.get());
     const auto& t = e.told;
     r->where.push_back(t.w);
     if (t.seen) r->seen.push_back(t.s), seen_sum += t.s.rms / 256.0;
@@ -155,7 +144,8 @@ inline double wide_of(const Run& r) {  // SEEN_RESIDUAL's wide over a run, each 
   return den > 0 ? num / den : 0;
 }
 inline void print(const char* name, const Run& r) {
-  std::printf("wide %+.4f ", wide_of(r));
+  std::printf("wide %+.4f moving %d ", wide_of(r), (int)r.moving.size());
+  for (const auto& f : r.found) std::printf("[found at %u: %d alike %d held, %.0f %.0f %.1f -> %.0f %.0f %.1f lost %d] ", f.frame, f.alike, f.held, f.was_x / 10.0, f.was_y / 10.0, f.was_heading / 100.0, f.x / 10.0, f.y / 10.0, f.heading / 100.0, f.lost);
   std::printf("%-22s place rms %6.1f worst %6.1f end %6.1f mm (sd %6.1f) covered %3.0f%% | heading rms %5.2f worst %5.2f end %5.2f deg covered %3.0f%% | "
               "landmarks %3d off %4.1f%% covered %3.0f%% | keys %2d adjusts %2d lost %3d finds %d | share %.3f +-%.3f drift %+.3f | seen %.2f px\n",
               name, r.place_rms, r.place_worst, r.place_end, r.sd_end, r.place_covered * 100, r.heading_rms, r.heading_worst, r.heading_end,

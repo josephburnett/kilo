@@ -97,8 +97,10 @@ TESTS += test_exposure
 TESTS += test_self_motion
 # Where the camera is and what it sees (state/view.h), and the made runs and rooms the tests of sight stand on. MADE_TESTS: the
 # tests that use those (made_run.h, made_scene.h).
-MADE_TESTS := test_made
+MADE_TESTS := test_made test_map
 TESTS += test_made
+# Where he is and the map (map/): made rooms and paths with exact truth, and what he says of them held against it.
+TESTS += test_map
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.

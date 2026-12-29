@@ -227,19 +227,23 @@ void scale_by_floor(const ModelNumbers& n, Estimate* e) {
 
 // The distance sensor against the map: its reading is how far off the nearest thing in its beam is, and the map's
 // landmarks in the beam say how far that is in map mm. Nothing in the beam: the reading is unexplained, and is not
-// forced in. (The beam is taken to leave the head where the camera is and along its axis.)
+// forced in.
 void range_against_map(const ModelNumbers& n, const Seen& s, const Camera& cam, const Camera* keys, Estimate* e) {
   const auto& k = n.loops.map;
   kilo_rec_range_map_residual_t& r = e->told.r;
   e->told.range = true;
   r = {};
   r.frame = s.frame, r.range = u16(s.range_mm);
-  const float axis[3] = {cam.R[0][2], cam.R[1][2], cam.R[2][2]};
+  // the beam in the world: his heading's axes turned to it, as the camera's are
+  const float cs = fcos(e->th), sn = fsin(e->th), back = (float)(1 / e->scale);
+  const float axis[3] = {cs * s.view.beam[0] - sn * s.view.beam[1], sn * s.view.beam[0] + cs * s.view.beam[1], s.view.beam[2]};
+  const float leaves[3] = {cam.o[0] + (cs * s.view.beam_at[0] - sn * s.view.beam_at[1]) * back,
+                         cam.o[1] + (sn * s.view.beam_at[0] + cs * s.view.beam_at[1]) * back, s.view.beam_at[2] * back};
   if (axis[2] < -fsin(n.model.sensor.ultrasonic_floor_tilt_deg * kRad)) {
     r.flags = KILO_RANGE_MAP_FLAGS_FLOOR;
     return;
   }
-  const float cone = fcos(k.range_cone_deg * kRad);
+  const float cone = fcos(n.model.sensor.ultrasonic_cone_deg * kRad);
   float nearest = 0, nearest_sd = 0;
   int which = kNone;
   static constexpr int kMost = 48;
@@ -252,9 +256,9 @@ void range_against_map(const ModelNumbers& n, const Seen& s, const Camera& cam, 
     float d[3];
     mul(a.R, l.m, d);
     float p[3], far = 0, along = 0;
-    for (int c = 0; c < 3; c++) p[c] = a.t[c] + d[c] / l.rho - cam.t[c], far += p[c] * p[c], along += p[c] * axis[c];
+    for (int c = 0; c < 3; c++) p[c] = a.t[c] + d[c] / l.rho - leaves[c], far += p[c] * p[c], along += p[c] * axis[c];
     far = fsqrt(far);
-    if (!(along > cone * far) || (p[2] + cam.t[2]) * e->scale < k.range_floor_mm) continue;  // (a mark on the floor gives no echo)
+    if (!(along > cone * far) || (p[2] + leaves[2]) * e->scale < k.range_floor_mm) continue;  // (a mark on the floor gives no echo)
     if (in_beam < kMost) fars[in_beam++] = far;
     if (which != kNone && far >= nearest) continue;
     nearest = far, which = i, nearest_sd = fsqrt(l.var) / (l.rho * l.rho);
@@ -382,7 +386,9 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
   const double d = e->gain * push, turn = s.body ? s.turned_rad - e->drift * dt : 0;
   const double mid = e->th + turn / 2, c = fcos(mid), sn = fsin(mid);
   const int N = Estimate::kStates;
-  double F[N][N] = {{1, 0, -d * sn, d * sn * dt / 2, push * c}, {0, 1, d * c, -d * c * dt / 2, push * sn}, {0, 0, 1, -dt, 0}, {0, 0, 0, 1, 0}, {0, 0, 0, 0, 1}};
+  // (How far a push carries him is not learned picture by picture, where a push is a few mm, but from each whole
+  // stretch between keyframes (told_stretch): here it is only what makes a step unsure.)
+  double F[N][N] = {{1, 0, -d * sn, d * sn * dt / 2, 0}, {0, 1, d * c, -d * c * dt / 2, 0}, {0, 0, 1, -dt, 0}, {0, 0, 0, 1, 0}, {0, 0, 0, 0, 1}};
   e->x += d * c, e->y += d * sn, e->th = wrapped(e->th + turn);
   double FP[N][N], P[N][N];
   for (int i = 0; i < N; i++)
@@ -396,7 +402,7 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
       for (int a = 0; a < N; a++) P[i][j] += FP[i][a] * F[j][a];
     }
   const auto& gyro = n.sources.gyro;
-  double place = k.slip_mm2_mm * d_fabs(d) + k.rest_mm2_s * dt;
+  double place = k.slip_mm2_mm * d_fabs(d) + k.rest_mm2_s * dt + push * push * e->P[4][4];
   double heading = (k.turn_deg2_s + gyro.noise_dps * gyro.noise_dps * gyro.sample_ms / 1000) * dt * kRad * kRad;
   if (!s.body) {  // nothing says how he turned or went: he may face anywhere near, and be a step off
     heading += kRad * kRad * 30 * 30;
@@ -419,9 +425,21 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
 }
 
 // The stretch since the last keyframe, as its two residuals: his steps against sight, the gyro against sight.
-void told_stretch(const Seen& s, Estimate* e) {
+void told_stretch(const ModelNumbers& n, const Seen& s, Estimate* e) {
   if (e->newest == kNone) return;
   const Key& from = e->key[e->newest];
+  // How far a push carries him in the map, from the stretch as a whole: sight's way along his heading over the
+  // push, as sure as his steps' slip and his place at both ends leave it. (Picture by picture the filter learns
+  // it too, but slowly: a picture's push is a few mm.)
+  if (!(e->stretch.flags & (KILO_MAP_RESIDUAL_FLAGS_LOST | KILO_MAP_RESIDUAL_FLAGS_NO_BODY)) && d_fabs(e->stretch.push) >= n.loops.map.key_move_mm / 2 &&
+      !e->lost) {
+    const double c0 = fcos(from.th), s0 = fsin(from.th), push = e->stretch.push;
+    const double z = (c0 * (e->x - from.x) + s0 * (e->y - from.y)) / push;
+    const double var = (n.loops.map.slip_mm2_mm * d_fabs(push * e->gain) + 2 * (e->P[0][0] + e->P[1][1])) / (push * push);
+    const double gain = e->P[4][4] / (e->P[4][4] + var);
+    e->gain += gain * (z - e->gain);
+    for (int i = 0; i < Estimate::kStates; i++) e->P[4][i] = e->P[i][4] = i == 4 ? e->P[4][4] * (1 - gain) : e->P[4][i] * (1 - gain);
+  }
   const double share = e->gain * e->scale, c = fcos(from.th), sn = fsin(from.th);
   const double dx = (e->x - from.x) * e->scale, dy = (e->y - from.y) * e->scale, turn = wrapped(e->th - from.th);
   uint8_t flags = e->stretch.flags;
@@ -446,12 +464,13 @@ void told_stretch(const Seen& s, Estimate* e) {
 
 // A keyframe here: where he is, what each landmark in view looked like from here, and a landmark begun for every
 // track that has none.
-void take_key(const ModelNumbers& n, const Lens& lens, const Seen& s, const Camera& cam, const Held* held, int helds,
+void take_key(const state::Body& body, const Seen& s, const Camera& cam, const Held* held, int helds,
               const Bound& bound, Estimate* e) {
+  const ModelNumbers& n = body.numbers;
   const auto& k = n.loops.map;
   const int slot = key_slot(n, e);
   if (slot == kNone) return;
-  told_stretch(s, e);
+  told_stretch(n, s, e);
   Key& key = e->key[slot];
   key.used = true, key.id = e->next_key++, key.frame = s.frame, key.time_s = e->time_s;
   key.x = e->x, key.y = e->y, key.th = e->th, key.view = s.view;
@@ -484,9 +503,9 @@ void take_key(const ModelNumbers& n, const Lens& lens, const Seen& s, const Came
     if (!l.placed() || l.track != kNoTrack || !(l.flags & Landmark::kLook) || l.key == slot) continue;
     float u, v;
     const Camera a = camera_at(e->key[l.key].x, e->key[l.key].y, e->key[l.key].th, e->key[l.key].view, e->scale);
-    if (!landing(lens, a, cam, l.m, l.rho, &u, &v, nullptr, nullptr, nullptr)) continue;
+    if (!landing(body, a, cam, l.m, l.rho, &u, &v, nullptr, nullptr, nullptr)) continue;
     const float edge = (float)k.refind_px;
-    if (u < edge || v < edge || u > lens.width - edge || v > lens.height - edge) continue;
+    if (u < edge || v < edge || u > kWide - edge || v > kHigh - edge) continue;
     int best = kNone, least = k.look_bits + 1;
     for (int j = 0; j < t.n; j++) {
       const float du = t.of[j].x / 16.0f - u, dv = t.of[j].y / 16.0f - v;
@@ -507,7 +526,7 @@ void take_key(const ModelNumbers& n, const Lens& lens, const Seen& s, const Came
     l = Landmark();
     l.flags = Landmark::kUsed, l.key = (uint8_t)slot, l.id = e->next_landmark++;
     l.track = l.first_track = t.of[i].id, l.seen_frame = s.frame, l.u = u, l.v = v;
-    lens.ray(u, v, l.m);
+    ray(body, u, v, l.m);
     l.rho = 1 / (float)(k.depth_first_mm / e->scale), l.var = (float)(k.depth_first_sd * k.depth_first_sd) * l.rho * l.rho;
     float d[3];
     mul(cam.R, l.m, d);
@@ -554,14 +573,14 @@ Camera camera_at(double x, double y, double th, const View& v, double scale) {
   return c;
 }
 
-bool landing(const Lens& lens, const Camera& a, const Camera& c, const float m[3], float rho, float* u, float* v,
+bool landing(const state::Body& body, const Camera& a, const Camera& c, const float m[3], float rho, float* u, float* v,
              float Jc[2][3], float Ja[2][3], float Jr[2]) {
   float d[3], q[3], p[3], Jp[2][3];
   mul(a.R, m, d);
   const float apart[3] = {a.t[0] - c.t[0], a.t[1] - c.t[1], a.t[2] - c.t[2]};
   for (int i = 0; i < 3; i++) q[i] = d[i] + rho * apart[i];
   mul_t(c.R, q, p);
-  if (!lens.project(p, u, v, Jp)) return false;
+  if (!lands(body, p, u, v, Jp)) return false;
   const auto by = [&](const float dq[3], float* ju, float* jv) {  // how a change dq of q moves the landing
     float dp[3];
     mul_t(c.R, dq, dp);
@@ -606,7 +625,8 @@ bool Estimate::place(const Landmark& l, float out[3]) const {
   return true;
 }
 
-void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted& adjusted, Estimate* e) {
+void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Estimate* e) {
+  const ModelNumbers& n = body.numbers;
   const auto& k = n.loops.map;
   e->told = Estimate::Told();
   e->key_new = false;
@@ -648,10 +668,10 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
     for (int i = 0; i < t.n; i++) {
       if (!flowed[i]) continue;
       const float u = t.of[i].x / 16.0f, v = t.of[i].y / 16.0f;
-      float ray[3], way[3], now[3], pu, pv;
-      lens.ray(u - flow[i][0], v - flow[i][1], ray);
-      mul(e->last_camera.R, ray, way), mul_t(turned.R, way, now);
-      if (!lens.project(now, &pu, &pv)) continue;
+      float was[3], way[3], now[3], pu, pv;
+      ray(body, u - flow[i][0], v - flow[i][1], was);
+      mul(e->last_camera.R, was, way), mul_t(turned.R, way, now);
+      if (!lands(body, now, &pu, &pv)) continue;
       // (against how far the turn says they go, not how far they went: the track's own noise is in that twice)
       const float tu = pu - (u - flow[i][0]), tv = pv - (v - flow[i][1]);
       wide += (u - pu) * tu + (v - pv) * tv, wide2 += tu * tu + tv * tv;
@@ -702,7 +722,7 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
         Held& h = held[i];
         const Landmark& l = e->landmark[h.slot];
         float pu, pv;
-        h.front = landing(lens, keys[l.key], cam, l.m, l.rho, &pu, &pv, h.Jc, nullptr, h.Jr);
+        h.front = landing(body, keys[l.key], cam, l.m, l.rho, &pu, &pv, h.Jc, nullptr, h.Jr);
         if (!h.front) {
           h.in = false;
           continue;
@@ -801,7 +821,7 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
       Held& h = held[i];
       Landmark& l = e->landmark[h.slot];
       float pu = 0, pv = 0;
-      if (h.in && landing(lens, keys[l.key], cam, l.m, l.rho, &pu, &pv, h.Jc, nullptr, h.Jr)) {
+      if (h.in && landing(body, keys[l.key], cam, l.m, l.rho, &pu, &pv, h.Jc, nullptr, h.Jr)) {
         h.ru = h.u - pu, h.rv = h.v - pv;
         // its distance, as a filter of one number: his own place's uncertainty is noise to it
         float S[3] = {noise + l.var * h.Jr[0] * h.Jr[0], l.var * h.Jr[0] * h.Jr[1], noise + l.var * h.Jr[1] * h.Jr[1]}, Si[3];
@@ -840,7 +860,7 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
       l.stray = 0, l.gone = 0;
       in++;
       sum2 += h.ru * h.ru + h.rv * h.rv, mx += h.ru, my += h.rv;
-      const float cu = h.u - lens.cx, cv = h.v - lens.cy;
+      const float cu = h.u - (float)n.model.camera.centre[0] * kWide, cv = h.v - (float)n.model.camera.centre[1] * kHigh;
       roll += cu * h.rv - cv * h.ru, roll2 += cu * cu + cv * cv;
     }
     // What missed its place while the rest of the picture held moves by itself (or is a wrong match): after
@@ -915,7 +935,7 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
   }
   if (take) {
     bound.build(*e);
-    take_key(n, lens, s, cam, held, helds, bound, e);
+    take_key(body, s, cam, held, helds, bound, e);
   }
 
   e->last_camera = cam;

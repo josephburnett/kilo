@@ -1278,12 +1278,12 @@ depth_base_sd = 4.0            # a landmark's distance is worked on once the cam
 placed_pct = 15.0               # a landmark is placed once its distance is known to this share of itself
 gone_keys = 5                  # a placed landmark not found again from this many keyframes in a row from which it should be seen is forgotten: the thing has gone
 refind_px = 12.0               # a landmark he does not follow is found again in a track this near where it should land, when the two look alike
-stray_pictures = 4             # a track that missed its landmark's place this many pictures in a row, while the rest of the picture held, is set aside as moving, and the landmark forgotten
+stray_pictures = 8             # a track that missed its landmark's place this many pictures in a row, while the rest of the picture held, is set aside as moving, and the landmark forgotten
 key_move_mm = 90.0              # a keyframe is taken when he has gone this far from the last one ...
 key_turn_deg = 12.0             # ... or the camera has turned this far ...
 key_new_pct = 45.0              # ... or this share of a picture's tracks have no landmark yet ...
 key_gap = 4                    # ... but not sooner than this many pictures after the last
-key_place_mm = 3.0             # a keyframe is this much less sure of its place than the one he hung on when he took it: what the map adds up over a chain of them
+key_place_mm = 10.0            # a keyframe is this much less sure of its place than the one he hung on when he took it: what the map adds up over a chain of them
 key_like_mm = 60.0              # when the map is full, the keyframe that goes is the one nearest another: nearer than this it is as good as that one ...
 key_like_deg = 10.0             # ... if it looks the same way to within this
 slip_mm2_mm = 0.4              # mm^2 a mm pushed: how unsure each step leaves where he is, ahead and aside
@@ -1302,7 +1302,6 @@ floor_down_deg = 8.0            # a landmark seen this far below level may lie o
 floor_min = 6                  # landmarks on the floor that say how large the map is, at least
 floor_band_pct = 6.0            # they agree on it to this share
 height_sd_pct = 5.0             # how well the camera's height above the floor is known, as a share of it
-range_cone_deg = 15.0           # the distance sensor hears what is this far off its axis at most
 range_sd_pct = 12.0             # how far its reading and the nearest landmark in the beam are apart at most as a rule, as a share of the reading
 adjust_keys = 5                # keyframes adjusted together
 adjust_rounds = 3              # times over
@@ -1311,7 +1310,6 @@ range_min = 3                  # landmarks in the beam that must lie at one dist
 look_bits = 48                 # of the 256 bits of a look this many may differ for two to be the same thing ...
 look_lead_bits = 16            # ... and the next best must differ by this many more
 found_min = 10                 # landmarks of a keyframe whose looks a picture must hold, and which must land where one place of his puts them, for him to be there
-found_keys = 6                 # keyframes a picture's looks are held against at a time
 
 # His sources held against each other (cross/checks.h on Kilo; learn/lag.h over a recording): over how long two are
 # compared, and how the delay between them is looked for. What each source is off by is [sources].

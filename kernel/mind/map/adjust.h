@@ -9,10 +9,12 @@
 //     unknown, so its part of the equations is taken out one landmark at a time (the Schur complement) and what is
 //     left to solve is three numbers a keyframe: at most 21 x 21.
 //   Finding himself again, when he is lost or has just taken a keyframe: the looks of the picture's tracks against
-//     the looks of placed landmarks he does not follow now, of the found_keys keyframes nearest where he holds
-//     himself to be (lost: the nearest of all). Where enough are alike (found_min), one place of his is looked for
-//     that puts them where the tracks are, starting from where he holds himself to be and from that keyframe's own
-//     place; when found_min land, he is there: Adjusted says where, and which track is which landmark.
+//     the looks of placed landmarks he does not follow now: those that should be in the picture or near it from
+//     where he holds himself to be, and all of them when he is lost. Where enough are alike (found_min), one place
+//     of his is looked for that puts them where the tracks are, starting from where he holds himself to be and from
+//     the place of the keyframe most of them were first seen from. When found_min land: he is where he held himself
+//     to be, and follows them again; or he is somewhere else, which is believed when he was lost or when more
+//     landmarks say so than hold now (Adjusted says where, and which track is which landmark).
 #ifndef KILO_MIND_MAP_ADJUST_H
 #define KILO_MIND_MAP_ADJUST_H
 #include "map/estimate.h"
@@ -36,7 +38,7 @@ struct AdjustWork {
 
 // What the slow side has to do after this picture: nothing (false), or work whose answer is in `out`, its serial
 // counted on.
-bool adjust(const ModelNumbers& n, const Lens& lens, const Estimate& e, AdjustWork* work, Adjusted* out);
+bool adjust(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted* out);
 
 }  // namespace map
 }  // namespace kilo

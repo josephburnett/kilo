@@ -45,6 +45,7 @@
 #include <stdint.h>
 #include "map/view.h"
 #include "proto/kilo_model.h"
+#include "state/kilo.h"
 #include "proto/kilo_protocol.h"
 #include "util/dmath.h"
 #include "vision/tracks.h"
@@ -191,6 +192,13 @@ struct Estimate {
   Key key[kKeys];
   uint16_t next_landmark = 1, next_key = 1;
 
+  // ---- what the stage last heard of the body (map/stages.h) ----
+  struct Heard {
+    bool any = false;
+    double t_us = 0;       // the last picture's moment
+    double ahead_mm = 0;   // how far his feet had pushed him by then
+  } heard;
+
   // ---- the stretch since the last keyframe ----
   struct Stretch {
     uint32_t pictures = 0;
@@ -255,14 +263,14 @@ struct Estimate {
 // The share of his feet's push he goes when nothing says which gait pushes: the middle of the model's.
 double model_share(const ModelNumbers& n);
 
-// One picture. `lens` and the view in `seen` are the model's ([model.camera]).
-void step(const ModelNumbers& n, const Lens& lens, const Seen& seen, const Adjusted& adjusted, Estimate* e);
+// One picture. The numbers are the body's ([loops.map]; the lens, [model.camera]).
+void step(const state::Body& body, const Seen& seen, const Adjusted& adjusted, Estimate* e);
 
 // ---- shared with the slow side ----
 Camera camera_at(double x, double y, double th, const View& v, double scale);
 // Where a landmark of the keyframe's camera `a` lands in the camera `c`. False: behind it. Jc: d(u, v) by where `c`'s
 // owner is (x, y, heading); Ja: by where the keyframe is; Jr: by the inverse distance. Any may be null.
-bool landing(const Lens& lens, const Camera& a, const Camera& c, const float m[3], float rho, float* u, float* v,
+bool landing(const state::Body& body, const Camera& a, const Camera& c, const float m[3], float rho, float* u, float* v,
              float Jc[2][3], float Ja[2][3], float Jr[2]);
 
 }  // namespace map

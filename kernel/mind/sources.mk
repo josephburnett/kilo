@@ -117,6 +117,13 @@ MIND_SRCS += \
 	mind/vision/self_motion.cpp \
 	mind/vision/worker.cpp
 
+# Where he is and the map (map/): the estimator sight's second core runs, and its slow side.
+MIND_SRCS += \
+	mind/map/view.cpp \
+	mind/map/estimate.cpp \
+	mind/map/adjust.cpp \
+	mind/map/stages.cpp
+
 # The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run
 # on the card's own core through the hand-over), the metrics.
 MIND_SRCS += \

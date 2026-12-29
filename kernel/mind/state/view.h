@@ -71,6 +71,8 @@ Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h);
 // The lens. Where in the picture a point of the camera's frame is seen; false: it is behind, or so far aside that the
 // distortion's numbers no longer hold. It may lie outside the picture (u, v not in 0 to 1).
 bool seen_at(const Body& body, const P3& in_camera, double* u, double* v);
+// ... with how a step of the point moves that place: J, d(u, v) by the point's x, y and z.
+bool seen_at(const Body& body, const P3& in_camera, double* u, double* v, double J[2][3]);
 // The other way: which way a place in the picture looks, in the camera's frame, as long along the optical axis as 1.
 P3 looks_along(const Body& body, double u, double v);
 // His own face is there and nothing of the room is seen (spec [model.camera] hidden_*).

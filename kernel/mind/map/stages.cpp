@@ -1,0 +1,117 @@
+#include "map/stages.h"
+#include "cross/checks.h"
+#include "cross/turn.h"
+#include "engine/posture.h"
+#include "map/num.h"
+#include "planner/fmath.h"
+
+namespace kilo {
+namespace map {
+
+namespace {
+// How high his body's origin is: by the legs' keys at that tick while a stream has them, else as he stands.
+double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll) {
+  state::Moment m;
+  engine::posture_moment(KILO_POSTURE_STAND, &m);
+  double angle[cross::kDriven];
+  if (r.any() && cross::joints_by_keys(body, sent, tick, state::streams(r.t), angle))
+    for (int j = 3; j < cross::kDriven; j++)
+      if (angle[j] != cross::kNoKey) m.joint[j] = (int16_t)d_iround(angle[j]);
+  return state::height_of(body, m, pitch, roll);
+}
+}  // namespace
+
+void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
+               const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out) {
+  const ModelNumbers& n = body.numbers;
+  Seen s;
+  s.frame = tracks.frame, s.tracks = &tracks;
+  const bool dated = frame.seq == tracks.frame && frame.t_us != 0 && imu_raw.size() > 0;
+  const double t_us = (double)frame.t_us - n.sources.camera.lag_ms * 1000, gap_us = n.loops.cross.gap_ms * 1000.0;
+  Estimate::Heard& heard = out->heard;
+  // the servos are as far behind their keys as [model] says: his feet's push is taken that much earlier
+  const double behind = (body.servo_lag_ms + body.servo_tau_ms) / KILO_TICK_MS;
+  double tick = 0, ahead = heard.ahead_mm;
+  if (dated) {
+    tick = imu_raw.tick_at(t_us);
+    const double at = tick - behind;
+    ahead = pose.at((uint16_t)(int64_t)(at < 0 ? 0 : at)).ahead_mm;
+  }
+  // which way is up in the sensor's axes at the picture: the last reading's attitude, carried on by the gyro
+  double pitch = 0, roll = 0;
+  cross::Up up = cross::up_of(0, 0);
+  s.level = dated && telemetry.any() && telemetry.settled && !telemetry.failed();
+  if (s.level) {
+    up = cross::up_of(telemetry.t.pitch / 16.0, telemetry.t.roll / 16.0);
+    if ((double)telemetry.at_us < t_us) cross::carry(imu_raw, (double)telemetry.at_us, t_us, gap_us, &up);
+    cross::attitude_of(up, &pitch, &roll);
+  }
+  if (dated && heard.any && t_us > heard.t_us) {
+    s.dt_s = (t_us - heard.t_us) / 1e6;
+    // the turn about up: the sensor turns about its x at the roll rate, about its y at minus the pitch rate, about z
+    // at the yaw rate (cross/turn.h); what it reads at rest by the model is taken off
+    const auto& off = n.sources.gyro.offset_dps;
+    double turned = 0, fastest = 0;
+    s.body = cross::over(imu_raw, heard.t_us, t_us, gap_us, [&](double dt, const double* rate) {
+      turned += dt * ((rate[1] - off[1]) * up.x - (rate[0] - off[0]) * up.y + (rate[2] - off[2]) * up.z);
+      for (int k = 0; k < 3; k++) fastest = d_max(fastest, d_fabs(rate[k]));
+    });
+    s.turned_rad = turned * kRad, s.rate_dps = fastest;
+    s.push_mm = s.body ? ahead - heard.ahead_mm : 0;
+  }
+  if (dated) heard.any = true, heard.t_us = t_us, heard.ahead_mm = ahead;
+  if (s.level) {
+    state::Where how;
+    state::body_attitude(body, pitch, roll, &how);
+    how.height = height_at(body, pose, telemetry, (uint16_t)(int64_t)tick, how.pitch, how.roll);
+    double pan[2], tilt[2];
+    cross::head_turned(body, pose, tick, tick, pan, tilt);
+    s.view = view_of(body, how, {pan[1], tilt[1]});
+    const double c = planner::m_cos(planner::radians((planner::real)how.pitch)) * planner::m_cos(planner::radians((planner::real)how.roll));
+    // (how far off level, by the small-angle rule: enough to tell tipped over from standing)
+    s.tilt_deg = (float)d_sqrt(how.pitch * how.pitch + how.roll * how.roll) * (c > 0 ? 1.0f : 2.0f);
+    // the distance sensor's reading of that TELEMETRY, when it is no older than a picture
+    s.range = telemetry.t.dist_mm != 0 && t_us - (double)telemetry.at_us < 1e6 / 10;
+    s.range_mm = telemetry.t.dist_mm;
+  }
+  step(body, s, map_adjusted, out);
+}
+
+void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work, Adjusted* out) { adjust(body, where, &work, out); }
+
+void around_of(const Estimate& e, uint64_t t_us, state::Around* out) {
+  state::Here& h = out->here;
+  double cov[3][3];
+  e.world(&h.x, &h.y, cov);
+  h.any = e.began, h.lost = e.lost, h.t_us = t_us, h.frame = e.frame;
+  h.x_sd = d_sqrt(cov[0][0]), h.y_sd = d_sqrt(cov[1][1]);
+  h.heading = e.th / kRad, h.heading_sd = d_sqrt(cov[2][2]) / kRad;
+  h.speed = e.told.w.speed, h.speed_sd = h.speed * (e.share() > 0 ? e.share_sd() / e.share() : 0);
+  h.gyro_drift_dps = e.drift / kRad, h.gyro_drift_sd = d_sqrt(e.P[3][3]) / kRad;
+  h.step_share = e.share(), h.step_share_sd = e.share_sd();
+  // the landmarks: the placed ones, those he follows now first, as many as the table holds
+  state::Landmarks& to = out->landmarks;
+  to.n = 0;
+  for (int pass = 0; pass < 2; pass++)
+    for (int i = 0; i < kLandmarks && to.n < state::Landmarks::kMost; i++) {
+      const Landmark& l = e.landmark[i];
+      if (!l.placed() || (l.track != kNoTrack) != (pass == 0)) continue;
+      float p[3];
+      if (!e.place(l, p)) continue;
+      state::Landmark& a = to.of[to.n++];
+      a = state::Landmark();
+      a.id = l.first_track, a.x = p[0], a.y = p[1], a.z = p[2], a.frame = l.seen_frame, a.missed = l.gone;
+      // unsure along the line from its keyframe: its distance's deviation, and the map's size
+      const Key& k = e.key[l.key];
+      const Camera c = camera_at(k.x, k.y, k.th, k.view, e.scale);
+      float d[3];
+      mul(c.R, l.m, d);
+      const double far = e.scale / l.rho, rel2 = l.var / ((double)l.rho * l.rho) + e.scale_var / (e.scale * e.scale);
+      const double var = far * far * rel2;
+      a.cov[0] = (float)(var * d[0] * d[0]), a.cov[1] = (float)(var * d[0] * d[1]), a.cov[2] = (float)(var * d[0] * d[2]);
+      a.cov[3] = (float)(var * d[1] * d[1]), a.cov[4] = (float)(var * d[1] * d[2]), a.cov[5] = (float)(var * d[2] * d[2]);
+    }
+}
+
+}  // namespace map
+}  // namespace kilo

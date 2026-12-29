@@ -109,14 +109,23 @@ double bent(const double d[2], double r2) { return 1 + r2 * (d[0] + r2 * d[1]); 
 double bent_slope(const double d[2], double r2) { return 1 + r2 * (3 * d[0] + r2 * 5 * d[1]); }
 }  // namespace
 
-bool seen_at(const Body& body, const P3& p, double* u, double* v) {
+bool seen_at(const Body& body, const P3& p, double* u, double* v) { return seen_at(body, p, u, v, nullptr); }
+
+bool seen_at(const Body& body, const P3& p, double* u, double* v, double J[2][3]) {
   const auto& c = body.numbers.model.camera;
   if (p.z <= 0) return false;
   const double x = p.x / p.z, y = p.y / p.z, r2 = x * x + y * y;
   if (bent_slope(c.distortion, r2) <= 0) return false;  // (past this two rays would be seen in one place)
-  const double k = c.focal * bent(c.distortion, r2);
+  const double b = bent(c.distortion, r2), k = c.focal * b;
   *u = c.centre[0] + k * x;
   *v = c.centre[1] + k * y * kAspect;
+  if (J != nullptr) {
+    // by x and y over z first: the bend grows with r2 by db, and r2 with x by 2x; then those by the point
+    const double db = c.distortion[0] + 2 * r2 * c.distortion[1];
+    const double ux = c.focal * (b + 2 * db * x * x), uy = c.focal * 2 * db * x * y, vy = c.focal * (b + 2 * db * y * y);
+    J[0][0] = ux / p.z, J[0][1] = uy / p.z, J[0][2] = -(ux * x + uy * y) / p.z;
+    J[1][0] = kAspect * uy / p.z, J[1][1] = kAspect * vy / p.z, J[1][2] = -kAspect * (uy * x + vy * y) / p.z;
+  }
   return true;
 }
 
