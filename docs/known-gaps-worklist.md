@@ -2201,7 +2201,10 @@ Where the code is not yet one path, one model and one stream.
       floor: `CORE_FAULT` twice, everything else as before; then the build without it.
 
 551. **Some faults of sight's cores can still stop the loop.**
-    - Gap: a wild write lands anywhere, and a stack that runs over its 128 KB runs into the next core's without a word. A fault in the
+    - Gap: a wild write lands anywhere, and a stack that runs over its 128 KB runs into the next core's without a word (a map
+      built on the estimator's stack did, and took core 0's with it: every start that found a map file stopped. No frame of ours
+      is now more than a quarter of a stack, by the Pi's build, and the estimator's depth is measured on the laptop, 57 KB;
+      the depth of the loop, the card's core and sight's front half is not measured, and nothing looks at run time). A fault in the
       few instructions in which core 2 holds the camera's lock leaves it held, and the camera's interrupt on core 0 then waits for ever
       (none of them can fail by itself, but for memory already spoilt). A fault on core 1 (the card) halts all
       the cores, as one on core 0 does.
@@ -2245,3 +2248,19 @@ Where the code is not yet one path, one model and one stream.
     - Why: where he is after a turn, and what his feet pass over in it.
     - To close: a recording with sight in use of turns on the spot: `STEP_RESIDUAL` and `WHERE` across each turn say how far the
       origin moved; then the turn's centre as a number of the model that the estimator, the chooser and the made rooms go by.
+
+557. **A start that finds a map file has not run on Kilo since it stopped him.**
+    - Gap: the estimator's worker built the map on its stack to copy it into place, 324 KB on a stack of 128 KB, which wrote over
+      the stacks of the other cores: the first start with a map file on the card, and every one after it, ended with his eyes
+      green and nothing alive. The map is now made where it lies, and the laptop's tests take in the very file (and every map
+      backed up in `~/kilo-logs/maps/`); that it was the cause is read from the Pi's build, not seen on Kilo.
+    - Why: until then the cause is the best account of the evidence, not a start that worked.
+    - To close: a start with a map file on the card: `MAP_FILE` LOADED in the boot's recording, keys and the network alive; and
+      one with the old build's file put back, the same.
+
+558. **A map the card gives too late is set aside, not kept for the next start.**
+    - Gap: the map's file is read after the first save, by the card's core. A card that takes no save, or one an update, a flash or
+      a laptop's download has, for 5 s after the recordings are listed has him begin without it (`MAP_FILE` NO_CARD), and the
+      file is then set aside as one from a card that came late is; the next map he makes takes its name.
+    - Why: a good map lost to a slow moment.
+    - To close: one nobody read left under its name, with the new map kept apart until he is found in one of them.

@@ -221,6 +221,12 @@ void Saver::poll(const Moment& m) {
   // A save's calls: to the card's core, moving or not, while no one else has the card.
   if (!m.card_free) return;
   if (job_ != Job::None) return issue_save();
+  // The map's file, once: after the first save, so that what the card has of this boot says it was next.
+  if (map_due_ && saves_ != 0 && !rd_.on) {
+    job_ = Job::MapOpen;
+    map_off_ = 0;
+    return issue_save();
+  }
   // A delete: the loop's, a file a quiet pass between saves.
   if (delete_on_ && m.safe && !rd_.on) return step_delete();
   if (want_save(now)) {
@@ -325,8 +331,16 @@ void Saver::step_scan() {
         }
         if (n_card_runs_ > 0)
           logf(log_, LogLevel::Info, "card: %u runs of earlier boots listed (kilo runs --host)", (unsigned)n_card_runs_);
-        job_ = Job::ScanMap;
-        map_off_ = 0;
+        // The recordings are listed: saving begins. The map's file is read after the first save (poll()), which
+        // puts this on the card: a recording that ends with MAP_NEXT is of a start that got no further than the map.
+        card_.make_dir(kMapDir);
+        timed(t0, "making kilomap/");
+        phase_ = Phase::Idle;
+        job_ = Job::None;
+        map_due_ = true, map_due_us_ = clock_.now_us();
+        kilo_rec_card_t c = {};
+        c.event = KILO_CARD_EVENT_MAP_NEXT;
+        say(c, kMap);
         return;
       }
       uint32_t boot = run_boots_[run_boot_i_];
@@ -367,52 +381,54 @@ void Saver::step_scan() {
       }
       return;
     }
-    case Job::ScanMap: {
-      // His map, a chunk a pass, to whoever keeps it. No file, or one that cannot be read whole: he begins with none
-      // (one too long to be his is left where it is, and set aside when the keeper says so).
-      uint32_t most = 0;
-      uint8_t* room = map_ != nullptr ? map_->map_room(&most) : nullptr;
-      const auto done = [this](uint32_t n) {
-        if (file_open_) card_.close();
-        file_open_ = false;
-        if (map_ != nullptr) map_->map_read(n);
-        phase_ = Phase::Idle;
-        job_ = Job::None;
-      };
-      if (room == nullptr) return done(0);
-      if (!file_open_ && map_new_ == New::ToName) {
-        // (the power went after the old one was removed and before the new one had its name: it is given it now)
-        const RecordCard::Result r = card_.rename(kMapNew, kMap);
-        timed(t0, "renaming a map saved and not yet named");
-        if (r != RecordCard::Result::Ok) return done(0);
-        map_new_ = New::Named;
-        return;
-      }
-      if (!file_open_) {
-        card_.make_dir(kMapDir);
-        const RecordCard::Result r = card_.open(kMap);
-        timed(t0, "opening the map");
-        if (r == RecordCard::Result::Missing && map_new_ == New::NotAsked) {
-          map_new_ = New::ToName;
-          return;
-        }
-        if (r != RecordCard::Result::Ok) return done(0);
-        file_open_ = true;
-        return;
-      }
-      const uint32_t want = most - map_off_ < kChunk ? most - map_off_ : kChunk;
-      const int32_t n = want != 0 ? card_.read(room + map_off_, want) : 0;
-      timed(t0, "reading the map");
-      if (n > 0) {
-        map_off_ += (uint32_t)n;
-        return;
-      }
-      // (a file longer than the room is cut short there: no map of his, as its keeper will find)
-      return done(n < 0 ? 0 : map_off_);
-    }
     default:
       job_ = Job::ScanDir;
       return;
+  }
+}
+
+// His map's file is read, or there is none to read: n bytes of it to whoever keeps it (0: he begins with none).
+void Saver::map_done(uint32_t n) {
+  map_due_ = false;
+  job_ = Job::None;
+  if (map_ != nullptr) map_->map_read(n);
+}
+
+// A call of the map's reading came back. No file, or one that cannot be read whole: he begins with none (one too long to
+// be his is cut short at the room there is, and set aside when the keeper says so).
+void Saver::map_read_done(const CardCall& c, RecordCard::Result r) {
+  uint32_t most = 0;
+  uint8_t* room = map_ != nullptr ? map_->map_room(&most) : nullptr;
+  switch (job_) {
+    case Job::MapOpen:
+      if (r == RecordCard::Result::Missing && map_new_ == New::NotAsked) {
+        // (the power may have gone after the old one was removed and before the new one had its name: it is given it now)
+        map_new_ = New::ToName;
+        job_ = Job::MapName;
+        return;
+      }
+      if (r != RecordCard::Result::Ok) return map_done(0);
+      file_open_ = true;
+      job_ = Job::MapRead;
+      return;
+    case Job::MapName:
+      if (r != RecordCard::Result::Ok) return map_done(0);
+      map_new_ = New::Named;
+      job_ = Job::MapOpen;
+      return;
+    case Job::MapRead:
+      if (r != RecordCard::Result::Ok || room == nullptr) map_off_ = 0;  // (not read whole, or its keeper waits no longer)
+      else if (c.len != 0 && map_off_ < most) {
+        const uint32_t n = c.len < most - map_off_ ? c.len : most - map_off_;
+        mem_copy(room + map_off_, c.data, n);
+        map_off_ += n;
+        return;
+      }
+      job_ = Job::MapReadClose;
+      return;
+    default:  // MapReadClose
+      file_open_ = false;
+      return map_done(map_off_);
   }
 }
 
@@ -493,6 +509,7 @@ void Saver::next_save_part() {
     return;
   }
   job_ = Job::None;
+  saves_++;
   uint64_t now = clock_.now_us();
   last_save_us_ = now;
   if (rec_.last_run_end_us() > last_run_saved_us_) run_saves_++;  // a run's end is on the card now
@@ -551,7 +568,7 @@ void Saver::watch_behind(const Moment& m, uint64_t now) {
 void Saver::say(kilo_rec_card_t c, const char* what) {
   c.waiting = unsaved_bytes() >> 10;
   rec_.typed(KILO_WALK_RECORD_CARD, &c, sizeof c, what != nullptr ? what : "");
-  logf(log_, c.event == KILO_CARD_EVENT_SAVING_AGAIN ? LogLevel::Info : LogLevel::Warn,
+  logf(log_, c.event == KILO_CARD_EVENT_SAVING_AGAIN || c.event == KILO_CARD_EVENT_MAP_NEXT ? LogLevel::Info : LogLevel::Warn,
        "card: %s why=%s what=\"%s\" waited=%us waiting=%uKB took=%ums first=%u count=%u", kilo_card_event_name(c.event),
        kilo_card_why_name(c.why), what != nullptr ? what : "", (unsigned)c.waited, (unsigned)c.waiting, (unsigned)c.took,
        (unsigned)c.first, (unsigned)c.count);
@@ -733,6 +750,21 @@ void Saver::issue_save() {
         hand_over(CardCall::Op::Remove, name, nullptr, 0, "removing the oldest recording");
         return;
       }
+      case Job::MapOpen: {
+        uint32_t most = 0;
+        if (map_ == nullptr || map_->map_room(&most) == nullptr) return map_done(0);  // (nobody keeps one, or its keeper waits no longer)
+        hand_over(CardCall::Op::Open, kMap, nullptr, 0, "opening the map");
+        return;
+      }
+      case Job::MapName:
+        hand_over(CardCall::Op::Rename, kMapNew, kMap, 0, "renaming a map saved and not yet named");
+        return;
+      case Job::MapRead:
+        hand_over(CardCall::Op::Read, nullptr, nullptr, kChunk, "reading the map");
+        return;
+      case Job::MapReadClose:
+        hand_over(CardCall::Op::Close, nullptr, nullptr, 0, "closing the map");
+        return;
       case Job::MapCreate:
         hand_over(CardCall::Op::Create, kMapNew, nullptr, 0, "creating the map");
         return;
@@ -794,6 +826,7 @@ void Saver::complete_save() {
     job_ = Job::Abort;
     return;
   }
+  if (job_ >= Job::MapOpen && job_ <= Job::MapReadClose) return map_read_done(c, r);
   if (r == RecordCard::Result::Missing && (job_ == Job::RunsRemove || job_ == Job::Cap || job_ == Job::MapRemove ||
                                            job_ == Job::MapAsideRemove || job_ == Job::MapAside || job_ == Job::MapDropNew || job_ == Job::MapDrop))
     r = RecordCard::Result::Ok;  // a remove of what is not there

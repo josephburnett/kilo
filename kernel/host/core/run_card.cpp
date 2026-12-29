@@ -964,6 +964,17 @@ class Maker {
                                                       : std::string(r_.text(*x.item, 0)));
         }
       }
+      // A start that got no further than the map's file: the card said the map was next (which is on the card before
+      // the file is touched), and nothing says what came of it.
+      int64_t next = 0, at = 0;
+      for (const auto& x : card)
+        if (x.v.event == KILO_CARD_EVENT_MAP_NEXT) next++, at = x.t_us;
+      if (next != 0) {
+        kr_health& h = count("starts that ended at the map's file", next, "starts");
+        bool said = false;
+        for (const auto& f : r_.of<kilo_rec_map_file_t>(KILO_WALK_RECORD_MAP_FILE)) said = said || f.t_us >= at;
+        if (!said) one(&h, at);
+      }
     }
     if (r_.cores()) {
       const auto faults = r_.of<kilo_rec_core_fault_t>(KILO_WALK_RECORD_CORE_FAULT);

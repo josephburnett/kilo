@@ -16,6 +16,7 @@
 #include "link/serial_link.h"
 #include "net/host_frame.h"
 #include "net/host_server.h"
+#include "record/reader.h"
 #include "record/saver.h"
 #include "state/kilo.h"
 #include "tests/check.h"
@@ -624,14 +625,12 @@ bool parse_blocks(const std::vector<uint8_t>& b, std::vector<BRec>* out, uint32_
     uint32_t c = crc32(b.data() + at + sizeof h, h.used - (uint32_t)sizeof h);
     if (h.crc32 != 0 && h.crc32 != (c == 0 ? 1u : c)) return false;
     uint64_t t0 = ((uint64_t)h.t0_us_hi << 32) | h.t0_us_lo;
-    size_t p = at + sizeof h;
-    while (p + KILO_WALK_RECORD_HEADER_SIZE <= at + h.used) {
-      kilo_walk_record_header_t rh;
-      std::memcpy(&rh, b.data() + p, sizeof rh);
-      p += sizeof rh;
-      if (p + rh.len > at + h.used) return false;
-      out->push_back({rh.kind, t0 + rh.t_us, std::string((const char*)b.data() + p, rh.len)});
-      p += rh.len;
+    const uint8_t* body = b.data() + at + sizeof h;
+    const uint32_t n_body = h.used - (uint32_t)sizeof h;
+    recording::Raw x;  // (the reader's own step from record to record: a long record's header is another)
+    for (uint32_t i = 0; recording::next_raw(body, n_body, i, &x); i = x.at + x.len) {
+      if (x.have < x.len) return false;
+      out->push_back({x.kind, t0 + x.t_us, std::string((const char*)body + x.at, x.len)});
     }
     at += h.used;
     n++;

@@ -38,6 +38,15 @@ void CardHand::execute(RecordCard& card, CardCall& c) {
     case CardCall::Op::Rename:
       r = card.rename(c.path, c.path2);
       break;
+    case CardCall::Op::Open:
+      r = card.open(c.path);
+      break;
+    case CardCall::Op::Read: {
+      const int32_t n = c.len <= CardCall::kDataMax ? card.read(c.data, c.len) : -1;
+      c.len = n > 0 ? (uint32_t)n : 0;
+      r = n < 0 ? RecordCard::Result::Failed : RecordCard::Result::Ok;
+      break;
+    }
   }
   c.result = r;
 }

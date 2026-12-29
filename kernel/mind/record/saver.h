@@ -11,8 +11,10 @@
 //   bBBBBB.log           boot B's log history, "t_ms L text" a line, and the
 //                        session metrics ("t_ms M ...") at most once a
 //                        minute and after each run, appended
-//   (kilomap/map.kmap    his map (map/store.h): no recording. It is read once, after the scan, and handed to whoever keeps the
-//                        map (MapStore); written as map.new, the old one removed, then renamed, when that one has a map
+//   (kilomap/map.kmap    his map (map/store.h): no recording. It is read once, after the scan and after the first save
+//                        (so that this boot's recording and log are on the card, saying the map is next: a start
+//                        that ends in the map leaves that), by the card's core as a save's calls are, moving or not, and
+//                        handed to whoever keeps the map (MapStore); written as map.new, the old one removed, then renamed, when that one has a map
 //                        to save (a start that finds map.new alone, the power gone between the two, renames it then); a file
 //                        he would not load is renamed map.aside; forgetting the map removes it)
 //   bN.known             the laptop's: every boot up to N is in the repository
@@ -207,9 +209,15 @@ class Saver {
   void fill_status(kilo_host_rec_status_t& s) const;
   uint8_t state() const;
   bool scanned() const { return phase_ != Phase::Scan && phase_ != Phase::NoCard; }
-  // No card has been there, or none that can be read, for kNoCardUs of asking: nobody waits for it any longer. (One that
+  // The recordings are listed and the map's file is still to be read: whoever keeps the map hears of it (map_read()).
+  bool map_due() const { return map_due_; }
+  // No card has been there, or none that can be read, for kNoCardUs of asking; or its recordings are listed and it has
+  // not given the map for as long (no save gets through, something else has the card): nobody waits for it any longer. (One that
   // comes later is still scanned and saved to.)
-  bool no_card() const { return !scanned() && no_card_us_ != 0 && clock_.now_us() - no_card_us_ >= kNoCardUs; }
+  bool no_card() const {
+    const uint64_t now = clock_.now_us();
+    return (!scanned() && no_card_us_ != 0 && now - no_card_us_ >= kNoCardUs) || (map_due_ && now - map_due_us_ >= kNoCardUs);
+  }
   // The map is on its way to the card: what map_to_save() gave is being written, or takes the old one's place.
   bool map_saving() const { return job_ >= Job::MapCreate && job_ <= Job::MapRename; }
   uint32_t boot() const { return boot_; }
@@ -238,11 +246,12 @@ class Saver {
  private:
   enum class Phase : uint8_t { NoCard, Scan, Idle };
   enum class Job : uint8_t {
-    None, ScanDir, ScanList, ScanClean, ScanRuns, ScanMap,
+    None, ScanDir, ScanList, ScanClean, ScanRuns,
     ReaderClose, BlocksOpen, BlocksWrite, BlocksClose,
     RunsCreate, RunsWrite, RunsClose, RunsRemove, RunsRename,
     LogOpen, LogWrite, LogClose, Cap, Abort,  // a save's: the card core's calls
     MapCreate, MapWrite, MapClose, MapRemove, MapRename, MapAsideRemove, MapAside, MapDropNew, MapDrop,  // ... the map's file
+    MapOpen, MapName, MapRead, MapReadClose,  // ... and its reading at the start
     BenchCreate, BenchWrite, BenchSync, BenchClose, BenchRemove,
   };
   struct File {
@@ -254,6 +263,8 @@ class Saver {
   void took(uint32_t us, const char* what);
   void failure(const char* what);
   void step_scan();
+  void map_read_done(const CardCall& c, RecordCard::Result r);
+  void map_done(uint32_t n);
   void issue_save();
   void complete_save();
   bool hand_over(CardCall::Op op, const char* path, const char* path2, uint32_t len, const char* what);
@@ -288,6 +299,9 @@ class Saver {
   bool map_part() const;
   enum class New : uint8_t { NotAsked, ToName, Named };  // the scan, with no map there: whether a new one is that was not yet given its name
   New map_new_ = New::NotAsked;
+  bool map_due_ = false;       // the scan is over and the map's file not read yet: it waits for the first save
+  uint64_t map_due_us_ = 0;    // ... since when
+  uint32_t saves_ = 0;         // saves that came to their end
 
   Phase phase_ = Phase::NoCard;
   Job job_ = Job::None;

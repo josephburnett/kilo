@@ -634,6 +634,20 @@ def test_what_did_not_get_onto_the_card_is_counted_where_it_is_recorded():
             assert "calls_fail" not in health(c, "card calls too slow")["detail"].lower()
 
 
+def test_a_start_that_ended_at_the_map_is_counted():
+    """CARD MAP_NEXT is on the card before the map's file is touched: a recording with no MAP_FILE after it is of a start
+    that got no further; one with it is a start as any; a recording without MAP_NEXT has no such count."""
+    for said, count in ((None, None), ((), 1), (("LOADED",), 0), (("LOAD_FAILED",), 0)):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))
+        if said is not None:
+            t.typed(2 * S, P.WalkRecord.CARD, P.RecCard(event=int(P.CardEvent.MAP_NEXT)), {"what": "kilomap/map.kmap"})
+        for event in said or ():
+            t.typed(3 * S, P.WalkRecord.MAP_FILE, P.RecMapFile(event=int(P.MapFileEvent[event]), bytes=37150))
+        rows = [h for h in card.of_stream(t.stream())["health"] if h["what"] == "starts that ended at the map's file"]
+        assert [(h["count"], h["of"]) for h in rows] == ([] if count is None else [(count, 1)])
+
+
 def test_the_card_says_why_a_flash_was_refused():
     t = Tape(boot=5)
     t.typed(3 * S, P.WalkRecord.FLASH, P.RecFlash(by=int(P.FlashBy.CARD), outcome=int(P.FlashOutcome.REFUSED),

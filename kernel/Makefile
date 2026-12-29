@@ -111,6 +111,12 @@ $(BUILD)/mind/%.o: CPPFLAGS += $(FPFLAGS)
 $(BUILD)/mind/%.o: CPPFLAGS += -Werror
 # The picture's arithmetic is long loops over whole numbers: at -O3 the compiler does several pixels at once.
 $(BUILD)/mind/vision/%.o: CPPFLAGS += -O3
+# No function of ours may take more of a stack than this in one frame (bytes, a quarter of a core's): the build stops
+# at one that does. Each core's stack is kCoreStackBytes (mind/platform.h), they lie back to back with nothing between,
+# and a frame larger than what is left of one is written into the next core's. (How deep the calls go is measured on
+# the host: host/tests/stack_rig.h.)
+FRAME_MOST := 32768
+$(BUILD)/mind/%.o $(BUILD)/src/%.o: CPPFLAGS += -Wframe-larger-than=$(FRAME_MOST) -Werror=frame-larger-than=$(FRAME_MOST)
 
 # Build id (build-id.mk): the kernel logs it and serves it as
 # STATUS.mind_build (kernel/host's KILO_MIND_BUILD, same hash).

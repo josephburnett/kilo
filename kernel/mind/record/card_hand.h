@@ -18,7 +18,7 @@
 // A write carries its bytes in the slot (a copy made when it is posted), so
 // the flight recorder may reuse the block's RAM while the card writes it.
 //
-// Only the saver's own save goes this way. The scan at boot, a laptop's
+// Only the saver's own save goes this way, and its read of the map's file. The scan at boot, a laptop's
 // read-back, a delete and the card bench stay on the loop in quiet passes,
 // started only while nothing is posted; the kernel updater, the boot flash
 // check and the kept body images call the card on the loop too. On the Pi
@@ -42,6 +42,8 @@ struct CardCall {
     Close,   // the open file (its size on the card)
     Remove,  // path (Missing if there is none)
     Rename,  // path to path2 (path2 must not exist)
+    Open,    // path: opened for reading (Missing if there is none)
+    Read,    // up to len bytes of the open file into data: len is then how many came (0: its end)
   };
   static constexpr uint32_t kPathMax = 48;
   static constexpr uint32_t kDataMax = KILO_HOST_RECORD_WRITE_CHUNK;
@@ -49,7 +51,7 @@ struct CardCall {
   Op op;
   char path[kPathMax];
   char path2[kPathMax];
-  uint32_t len;  // Write: the bytes in data
+  uint32_t len;  // Write: the bytes in data; Read: the most wanted, then those that came
   uint32_t seq;  // the hand's count of posted calls (this one's), for the tests and the log
   uint8_t data[kDataMax];
   // the card core's answer

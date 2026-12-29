@@ -587,12 +587,15 @@ class Mind final : public LinkListener,
     void map_filed() override { file_ = File::Keep; }
     // He begins with none: there is no card.
     void no_card();
-    // Once a pass: what the worker made of the file is known, and one he does not load is set aside.
+    // Once a pass: what the worker made of the file is known, and one he does not load is set aside; so is one its core
+    // stopped over.
     void look();
     // Forget it: the worker's, and the card's.
     void forget();
     File file_ = File::Keep;
     bool asked_ = false;        // the worker has been told how he begins ...
+    uint32_t read_ = 0;         // ... with this much of the card's file
+    bool file_failed_ = false;  // its core stopped with that file in its hands
     bool judged_ = false;       // ... and has said what came of it: nothing goes onto the card before
     bool forgotten_ = false;    // what is on its way to the card is of a map he has forgotten since
     uint32_t saved_bytes_ = 0;  // the file last put on the card
