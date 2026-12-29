@@ -36,6 +36,11 @@ Nor is his map in here. It is a file of its own on the card (`kilomap/map.kmap`)
 of the rooms he lives in; a fetch backs it up in `~/kilo-logs/maps/` on the
 machine that fetched it and leaves it on the card.
 
+Nor is anything exported from a recording. `python -m kilo.logs export` and
+`python -m kilo.logs rerun` write his map, his path, the floor and his pictures as files other
+programs open. They describe the home as the recordings' private bytes do, so both
+refuse a folder in here; keep the files on the machine they were made on.
+
 What a recording in here can still tell of the room: how many points he saw
 and how far each source was off (`SEEN_RESIDUAL`, `STEP_RESIDUAL`,
 `HEADING_RESIDUAL`, `RANGE_MAP_RESIDUAL`, `RANGE_GRID_RESIDUAL`); how big his

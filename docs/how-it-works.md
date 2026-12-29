@@ -1379,6 +1379,24 @@ it, what sight would have him do is asked through the same check as any
 other request, and the guard and the watch hold for it as for a key; its
 residuals over recordings are what says how far it can be trusted.
 
+**Looking at what he has seen.** `python -m kilo.logs export FILE --out DIR`
+writes a boot as files the usual programs of this field open, in metres and
+in his world's axes. COLMAP opens `colmap/`: a camera a keyframe, with its working
+picture where the recording has one, and a point a placed landmark with every
+place it was seen. MeshLab and CloudCompare open `landmarks.ply`, which has for each
+point how unsure its distance is and whether it lies on the floor. `evo` reads
+`path.tum`, and for a made recording holds it against `truth.tum`. ROS's `map_server`
+loads `grid.yaml` and `grid.pgm`, in which an end of the floor counts as blocked. `python -m
+kilo.logs rerun FILE` puts the same run on a time line for the Rerun viewer: pictures, followed
+points, the camera, the landmarks as they came, the grid, the distance sensor's
+beam, when he was lost and what he chose; with `--serve` the viewer is a page
+for a browser, on this machine alone and reached from another through ssh. The
+map in both is the estimator's own, run again over the recording through the core
+library (`kernel/host/core/atlas.h`); the laptop's side changes only
+conventions. A boot begun with the card's map needs that map (`--map`). COLMAP's
+RADIAL camera is his lens exactly; Rerun's camera has no bend. Everything
+exported describes the home he lives in, so a place inside the repository is refused.
+
 The made scenes (`kernel/host/made_run.h`, `made_scene.h`) are ground truth, not
 a likeness. What Kilo does in one is planned by the walk's own solver, with
 the sway the model gives it and the head as the board's own rules move it, so
