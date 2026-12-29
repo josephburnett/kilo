@@ -76,7 +76,7 @@ void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
   echo_.age(t, n_.window_s);
   if (fresh) {
     raw_ = raw_mm;
-    const bool none = raw_mm == 0 || raw_mm > n_.max_mm;
+    const bool none = !is_echo(n_, raw_mm);
     if (!none) echo_.add(t, raw_mm);
     if (none) {
       dropouts_++;

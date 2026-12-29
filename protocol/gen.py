@@ -376,8 +376,8 @@ def validate_host(spec: dict) -> None:
 # ---- the table of streams -------------------------------------------------------------------
 
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "codes", "hz", "walk_hz", "card", "network", "repository", "gives_way", "live",
-               "mind", "laptop", "slot", "every", "bytes"}
-STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
+               "mind", "laptop", "slot", "hands", "every", "bytes"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole", "other_core"}
 MOST_STAGES = 256  # rec_timing.stage is a byte
 SINKS = ("card", "network", "repository")
 
@@ -601,11 +601,14 @@ def check_learning(spec: dict) -> None:
             raise SpecError(f"evidence.{number}: its bodies are of [[bodies]], and it is of as many or more than its boots")
 
 
-def slot_of(spec: dict, stream: str, whole: bool = False) -> tuple[str, str] | None:
+def slot_of(spec: dict, stream: str, whole: bool = False, other_core: bool = False) -> tuple[str, str] | None:
     """The C++ type a stream lies in memory as and what its argument is called: its own `slot`, or that of the
     body link frame it rides in ([slots]), one argument for all the values of the frame and for the frames that lie
-    in one type, and one for all that one stage makes. whole: the frame's also for a value with a slot of its own."""
+    in one type, and one for all that one stage makes. whole: the frame's also for a value with a slot of its own.
+    other_core: for a stage of another core than the stream's maker, what the row `hands` it."""
     r, slots = spec["streams"][stream], spec["slots"]
+    if other_core and "hands" in r:
+        return r["hands"], stream.lower()
     if "slot" in r and not (whole and r.get("msg") in slots):
         made = next((n for n, x in spec["streams"].items() if r["from"] in spec["stages"] and x["from"] == r["from"]), stream)
         return r["slot"], made.lower()  # (all a stage makes is one slot: one argument, by the first of them)
@@ -647,7 +650,7 @@ def gen_streams_h(spec: dict) -> str:
     L += ["", "namespace kilo {", "namespace streams {", ""]
     for n, s in run.items():
         out, row = next((k, r) for k, r in spec["streams"].items() if r["from"] == n)
-        ins = list(dict.fromkeys(slot_of(spec, i, s.get("whole", False)) for i in dict.fromkeys(row["of"])))
+        ins = list(dict.fromkeys(slot_of(spec, i, s.get("whole", False), s.get("other_core", False)) for i in dict.fromkeys(row["of"])))
         for i in {i for i in row["of"] if row["of"].count(i) == 2}:  # its newest item and the one before it
             t, v = slot_of(spec, i)
             ins.insert(ins.index((t, v)) + 1, (t, f"{v}_before"))

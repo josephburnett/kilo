@@ -35,11 +35,33 @@ bool Worker::work(bool closed) {
   return true;
 }
 
-void Worker::picture(const Seen&) {}
+// The slow side runs in the same turn as the picture it follows, and what it works out is taken in at the next: so a
+// recording gives the same order, whichever core ran it. (Both stages' TIMING lie before the picture's own records:
+// whoever reads the recording knows what ran before it sees what that made.)
+void Worker::picture(const Seen& seen) {
+  const uint32_t seq = seen.tracks.frame;
+  camera::Frame frame;
+  frame.seq = seq, frame.t_us = seen.t_us;
+  if (!runner_.run<streams::WhereNow>(seq, seen.next_us, &estimate_, seen.tracks, frame, samples_, reading_, sent_, adjusted_)) return;
+  if (adjust_due(estimate_)) runner_.run<streams::MapAdjust>(seq, seen.next_us, &adjusted_, estimate_, adjust_work_);
+  tell(estimate_.told);
+  state::Around* a = around_.claim();
+  if (a == nullptr) return;  // (the loop has not looked for three pictures: what it has stays)
+  around_of(estimate_, seen.t_us, a);
+  around_.publish();
+}
 
-const state::Around& Worker::before() const {
-  const state::Around* a = around_.back(0);
-  return a != nullptr ? *a : state::kNothingAround;
+void Worker::tell(const Estimate::Told& t) {
+  if (t.where) notes_.put(KILO_WALK_RECORD_WHERE, t.w);
+  if (t.seen) notes_.put(KILO_WALK_RECORD_SEEN_RESIDUAL, t.s);
+  if (t.step) notes_.put(KILO_WALK_RECORD_STEP_RESIDUAL, t.st);
+  if (t.heading) notes_.put(KILO_WALK_RECORD_HEADING_RESIDUAL, t.h);
+  if (t.range) notes_.put(KILO_WALK_RECORD_RANGE_MAP_RESIDUAL, t.r);
+  if (t.found) notes_.put(KILO_WALK_RECORD_FOUND, t.f);
+  if (t.adjusted) notes_.put(KILO_WALK_RECORD_MAP_ADJUSTED, t.a);
+  for (int i = 0; i < t.keys; i++) notes_.put(KILO_WALK_RECORD_KEYFRAME, t.key[i]);
+  for (int i = 0; i < t.landmarks; i++) notes_.put(KILO_WALK_RECORD_LANDMARK, t.landmark[i]);
+  for (int i = 0; i < t.movings; i++) notes_.put(KILO_WALK_RECORD_MOVING, t.moving[i]);
 }
 
 const state::Around& Worker::around() {

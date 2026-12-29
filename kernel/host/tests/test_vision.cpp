@@ -193,7 +193,9 @@ struct Order final : map::Worker {
   void picture(const Seen& seen) override {
     const int n = samples_.size();
     runs.push_back({seen.tracks.frame, seen.t_us, n > 0 ? samples_.last().at_us : -1, n > 1 ? samples_[n - 2].at_us : -1, reading_.count, sent_.key.tick});
-    if (runner_.run<Times>(seen.tracks.frame, seen.next_us, around_.claim(), seen.tracks, before())) around_.publish();
+    const state::Around* last = around_.back(0);
+    if (runner_.run<Times>(seen.tracks.frame, seen.next_us, around_.claim(), seen.tracks, last != nullptr ? *last : state::kNothingAround))
+      around_.publish();
   }
 };
 

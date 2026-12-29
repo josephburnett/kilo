@@ -38,6 +38,8 @@ class Worker {
   bool idle() const { return __atomic_load_n(&busy_, __ATOMIC_SEQ_CST) == 0; }
   // What the stages' records said so far.
   const Ledger& ledger() const { return ledger_; }
+  // Over a recording (stream/stage.h Recorded): its stages' runs go as the recording says they went.
+  void as_recorded(Recorded* r) { runner_.as_recorded(r); }
 
   // Called whenever something was handed to the worker, from whichever core did: its own may sleep.
   using Wake = void (*)(void* ctx);

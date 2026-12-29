@@ -756,7 +756,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 35               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; 34: that he came down hard (HARD_LANDING), a stop's keys from where he is then (PLAY_STOP), and STOP_WAYS of the way a stop really takes, from half way along the frames too; 35: the working picture (HALF), a sight session (SIGHT_SESSION, and its REQUEST), what the estimator's core did not get (SHED MAP); bump on any change
+walk_format = 36               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; 34: that he came down hard (HARD_LANDING), a stop's keys from where he is then (PLAY_STOP), and STOP_WAYS of the way a stop really takes, from half way along the frames too; 36: the working picture (HALF), a sight session (SIGHT_SESSION, and its REQUEST), what the estimator's core did not get (SHED MAP); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1014,6 +1014,16 @@ CHECK = 182                    # rec_check: what the one check found of it, and 
 STOP_WAYS = 183                # rec_stop_ways: where a stop would take him from its frames, by the model
 MAKE = 190                     # rec_make: a move asked of its maker: which, from where he is, with which numbers
 MADE = 191                     # rec_made: the move made of it, or why there is none
+WHERE = 200                    # rec_where: where he is by sight, his steps and the gyro, how sure, and whether he is lost: once a picture
+SEEN_RESIDUAL = 201            # rec_seen_residual: where his landmarks landed in a picture less where they should have, summed up
+STEP_RESIDUAL = 202            # rec_step_residual: how far his feet pushed him between two keyframes against how far sight has him gone
+HEADING_RESIDUAL = 203         # rec_heading_residual: how far the gyro has him turned between two keyframes against sight
+RANGE_MAP_RESIDUAL = 204       # rec_range_map_residual: the distance sensor's reading less the map's depth along its beam
+KEYFRAME = 205                 # rec_keyframe: a keyframe taken, moved by the adjustment or forgotten
+LANDMARK = 206                 # rec_landmark: a landmark placed, moved or forgotten
+FOUND = 207                    # rec_found: he found himself again by a keyframe's looks: where he held himself to be, and where he is
+MOVING = 209                   # rec_moving: a track set aside: it lands where no motion of his own puts its landmark, so it moves by itself, or was matched wrongly
+MAP_ADJUSTED = 208             # rec_map_adjusted: the last keyframes and their landmarks adjusted together: what it left, and how far it moved them
 SETTLED = 225                  # rec_settled: the wait for the attitude after a start of the motion sensor began, or is over, and how; or the sensor has failed
 SILENCE = 230                  # rec_silence: the board heard nothing of the mind for longer than it waits before it stops him
 CHANGE = 245                   # rec_change: the laptop asked for the board to be flashed or for a new kernel on the card: it began, or why not
@@ -1459,6 +1469,31 @@ ROLL = 1                       # the roll's rate alone under it
 FLOOR = 2                      # as still as on a floor, no hand holding him
 LEVEL = 3                      # pitch and roll rates so small that the yaw rate is the gyro's own offset
 HELD = 4                       # a pose held, not a move
+
+[flags.where_flags]            # rec_where.flags
+LOST = 0                       # too few landmarks hold: he is carried on by his steps and the gyro alone
+NO_VIEW = 1                    # the picture was not held against the map: none came, it was blurred or dark, or he is tipped too far for the camera's place to be known
+NO_BODY = 2                    # the gyro's samples or the feet's keys did not reach this picture: the turn since the last one is not known
+SCALE_HELD = 3                 # the map's size is held by the floor or the distance sensor, not by his steps alone
+KEYFRAME = 4                   # a keyframe was taken at this picture
+FOUND = 5                      # he found himself again at this picture (FOUND says from where)
+
+[flags.map_residual_flags]     # rec_step_residual.flags, rec_heading_residual.flags
+SCALE_HELD = 0                 # the map's size was held by the floor or the distance sensor over the stretch: sight's way is its own
+LOST = 1                       # he was lost in the stretch: sight says nothing of it
+NO_BODY = 2                    # the body's streams did not reach all of it
+
+[flags.range_map_flags]        # rec_range_map_residual.flags
+UNEXPLAINED = 0                # the map has nothing in the beam: the reading is not held against it
+FLOOR = 1                      # the beam looks at the floor: not held against the map
+USED = 2                       # the reading set the map's size
+GATED = 3                      # further off the map than the two can be apart: something the map does not hold
+
+[flags.map_item_flags]         # rec_keyframe.flags, rec_landmark.flags
+NEW = 0                        # taken, or placed
+MOVED = 1                      # by the adjustment, or as the map's size became known
+FORGOTTEN = 2                  # no longer in the map
+FLOOR = 3                      # a landmark on the floor: its distance is the camera's height's
 
 [flags.range_flags]            # rec_range.flags
 CLEAR = 0                      # nothing closer than [loops.range] clear_mm, or nothing seen for long enough
@@ -2451,6 +2486,161 @@ fields = [
   { name = "passes", type = "u16", note = "slices it took" },
   { name = "why_not", type = "u8", enum = "not_made", note = "not ready: why (the text says it); where: the frame it is found in" },
   { name = "value", type = "i16", note = "... and how much, where why_not says so" },
+]
+
+[structs.rec_where]            # 32 B: WHERE, once a picture
+record = "WHERE"
+texts = []
+fields = [
+  { name = "frame", type = "u32", note = "the picture (FRAME seq)" },
+  { name = "x", type = "i32", unit = "0.1 mm", note = "ahead of where he first stood in the boot" },
+  { name = "y", type = "i32", unit = "0.1 mm", note = "to the left of it" },
+  { name = "heading", type = "i16", unit = "0.01 deg", note = "+ left, -180 to 180" },
+  { name = "speed", type = "i16", unit = "mm/s", note = "ahead: his feet's push since the picture before, by the share of it he goes" },
+  { name = "drift", type = "i16", unit = "0.001 deg/s", note = "what the gyro reads about up when nothing turns, less the model's" },
+  { name = "share", type = "u16", unit = "0.001", note = "how far he goes of what his feet push" },
+  { name = "sd_x", type = "u16", unit = "0.1 mm", note = "how sure: one standard deviation, the map's size and the keyframes' own places in it" },
+  { name = "sd_y", type = "u16", unit = "0.1 mm" },
+  { name = "corr", type = "i8", unit = "1/127", note = "how x and y go together" },
+  { name = "sd_heading", type = "u16", unit = "0.01 deg" },
+  { name = "sd_share", type = "u16", unit = "0.001" },
+  { name = "held", type = "u8", note = "landmarks that landed where the map has them" },
+  { name = "finds", type = "u8", note = "how often he has found himself again: a place kept from before a find is moved by its FOUND" },
+  { name = "flags", type = "u8", flags = "where_flags" },
+]
+
+[structs.rec_seen_residual]    # 22 B: SEEN_RESIDUAL, each picture held against the map
+record = "SEEN_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "seen", type = "u8", note = "tracks with a landmark" },
+  { name = "out", type = "u8", note = "of them, too far off for any place of his to explain: a wrong match, or something that moved" },
+  { name = "rms", type = "u16", unit = "px/256", note = "of those that held, after his place was corrected" },
+  { name = "x", type = "i16", unit = "px/256", note = "their mean: to the right" },
+  { name = "y", type = "i16", unit = "px/256", note = "down" },
+  { name = "wide", type = "i16", unit = "0.0001", note = "how much further the tracks went since the picture before than the camera's turn alone takes them (the gyro's and the head's), as a share of that: while he only turns, the lens's focal length is that share longer than the model's" },
+  { name = "wide_px2", type = "u32", unit = "px^2", note = "what that rests on: the squares of how far the turn takes them, added up" },
+  { name = "roll", type = "i16", unit = "deg/256", note = "how far they landed turned about the picture's centre, clockwise" },
+  { name = "before", type = "u16", unit = "px/256", note = "rms before the correction: the prediction's own miss" },
+]
+
+[structs.rec_step_residual]    # 22 B: STEP_RESIDUAL, at each keyframe: the stretch since the one before
+record = "STEP_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32", note = "the picture it ends at" },
+  { name = "pictures", type = "u16", note = "how many it is long" },
+  { name = "push", type = "i16", unit = "0.1 mm", note = "how far his feet pushed him ahead in it (POSE)" },
+  { name = "ahead", type = "i16", unit = "0.1 mm", note = "how far sight has him gone: along his heading at its start" },
+  { name = "aside", type = "i16", unit = "0.1 mm", note = "to the left of it" },
+  { name = "turn", type = "i16", unit = "0.01 deg", note = "how far sight has him turned" },
+  { name = "share", type = "u16", unit = "0.001", note = "the share of the push he goes, as the estimator holds it at the end" },
+  { name = "sd_share", type = "u16", unit = "0.001" },
+  { name = "off", type = "i16", unit = "0.1 mm", note = "ahead less the push by that share: what the steps did not say" },
+  { name = "floor", type = "u8", note = "landmarks on the floor the map's size rests on" },
+  { name = "flags", type = "u8", flags = "map_residual_flags" },
+]
+
+[structs.rec_heading_residual] # 17 B: HEADING_RESIDUAL, at each keyframe: the stretch since the one before
+record = "HEADING_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "ms", type = "u16", unit = "ms", note = "how long the stretch is; 65535: longer" },
+  { name = "gyro", type = "i16", unit = "0.01 deg", note = "how far the gyro has him turned about up in it, the model's offset taken off" },
+  { name = "sight", type = "i16", unit = "0.01 deg", note = "how far sight has" },
+  { name = "off", type = "i16", unit = "0.01 deg", note = "the gyro's less sight's" },
+  { name = "drift", type = "i16", unit = "0.001 deg/s", note = "the gyro's drift as the estimator holds it at the end" },
+  { name = "sd_drift", type = "u16", unit = "0.001 deg/s" },
+  { name = "flags", type = "u8", flags = "map_residual_flags" },
+]
+
+[structs.rec_range_map_residual]  # 13 B: RANGE_MAP_RESIDUAL, each picture with a reading of the distance sensor
+record = "RANGE_MAP_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "range", type = "u16", unit = "mm", note = "the reading (TELEMETRY)" },
+  { name = "map", type = "u16", unit = "mm", note = "the nearest landmark in the beam, along it; 0: none" },
+  { name = "off", type = "i16", unit = "mm", note = "the reading less that" },
+  { name = "landmark", type = "u16", note = "which (rec_landmark.id)" },
+  { name = "flags", type = "u8", flags = "range_map_flags" },
+]
+
+[structs.rec_keyframe]         # 25 B: KEYFRAME
+record = "KEYFRAME"
+texts = []
+fields = [
+  { name = "id", type = "u16", note = "its number, 1.., never used again in a boot" },
+  { name = "frame", type = "u32", note = "the picture it was taken at" },
+  { name = "x", type = "i32", unit = "0.1 mm" },
+  { name = "y", type = "i32", unit = "0.1 mm" },
+  { name = "heading", type = "i16", unit = "0.01 deg" },
+  { name = "sd_x", type = "u16", unit = "0.1 mm", note = "how well its own place in the world is known" },
+  { name = "sd_y", type = "u16", unit = "0.1 mm" },
+  { name = "sd_heading", type = "u16", unit = "0.01 deg" },
+  { name = "begun", type = "u8", note = "landmarks first seen from it" },
+  { name = "seen", type = "u8", note = "landmarks seen from it" },
+  { name = "flags", type = "u8", flags = "map_item_flags" },
+]
+
+[structs.rec_landmark]         # 15 B: LANDMARK
+record = "LANDMARK"
+texts = []
+fields = [
+  { name = "id", type = "u16", note = "its number, 1.., never used again in a boot" },
+  { name = "key", type = "u16", note = "the keyframe it was first seen from (rec_keyframe.id)" },
+  { name = "track", type = "u16", note = "the track it was begun from (TRACKS)" },
+  { name = "x", type = "i16", unit = "mm", note = "where it is in the world" },
+  { name = "y", type = "i16", unit = "mm" },
+  { name = "z", type = "i16", unit = "mm", note = "above the floor" },
+  { name = "sd", type = "u16", unit = "mm", note = "how well its distance from that keyframe is known; 65535: not at all" },
+  { name = "flags", type = "u8", flags = "map_item_flags" },
+]
+
+[structs.rec_found]            # 29 B: FOUND
+record = "FOUND"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "key", type = "u16", note = "the keyframe whose looks he knew (rec_keyframe.id)" },
+  { name = "alike", type = "u8", note = "landmarks of it whose look a track of the picture has" },
+  { name = "held", type = "u8", note = "of them, those that land where one place of his puts them" },
+  { name = "was_x", type = "i32", unit = "0.1 mm", note = "where he held himself to be" },
+  { name = "was_y", type = "i32", unit = "0.1 mm" },
+  { name = "was_heading", type = "i16", unit = "0.01 deg" },
+  { name = "x", type = "i32", unit = "0.1 mm", note = "where he is" },
+  { name = "y", type = "i32", unit = "0.1 mm" },
+  { name = "heading", type = "i16", unit = "0.01 deg" },
+  { name = "lost", type = "u8", note = "1: he was lost; 0: he came back to a place he knew" },
+]
+
+[structs.rec_moving]           # 15 B: MOVING, when a track is set aside; TRACKS says where it goes from then on
+record = "MOVING"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "track", type = "u16", note = "the track (TRACKS): no landmark is begun from it again" },
+  { name = "landmark", type = "u16", note = "the landmark it was, forgotten with this (rec_landmark.id)" },
+  { name = "u", type = "u16", unit = "px/16", note = "where the track is in the picture" },
+  { name = "v", type = "u16", unit = "px/16" },
+  { name = "miss", type = "u16", unit = "px/16", note = "how far that is from where the landmark should land" },
+  { name = "placed", type = "u8", note = "1: the landmark's distance was known: it stood still before; 0: it never settled" },
+]
+
+[structs.rec_map_adjusted]     # 16 B: MAP_ADJUSTED
+record = "MAP_ADJUSTED"
+texts = []
+fields = [
+  { name = "frame", type = "u32", note = "the picture whose keyframe set it off" },
+  { name = "keys", type = "u8", note = "keyframes adjusted" },
+  { name = "rounds", type = "u8" },
+  { name = "landmarks", type = "u16" },
+  { name = "before", type = "u16", unit = "px/256", note = "rms of where the landmarks landed in those keyframes less where they should have" },
+  { name = "after", type = "u16", unit = "px/256" },
+  { name = "moved", type = "u16", unit = "0.1 mm", note = "the furthest a keyframe went" },
+  { name = "turned", type = "i16", unit = "0.01 deg", note = "the newest keyframe's turn" },
 ]
 
 [structs.rec_play_start]       # 10 B: PLAY_START

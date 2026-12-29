@@ -42,6 +42,8 @@ class Range {
  public:
   // The model's numbers: [loops.range] and [model.sensor].
   explicit Range(const ModelNumbers& n) : n_(n.loops.range), sensor_(n.model.sensor) {}
+  // A reading of the sensor that is one: an echo came, from no further than it measures.
+  static bool is_echo(const ModelNumbers::Loops::Range& n, uint16_t raw_mm) { return raw_mm != 0 && raw_mm <= n.max_mm; }
   // Where the beam meets the floor when it is tilted down_deg below level: 0 when it does not (sensor
   // ultrasonic_floor_tilt_deg or less); readings from the return on are the floor (the sensor
   // ultrasonic_height_mm above it standing).

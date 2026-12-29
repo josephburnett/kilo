@@ -1971,3 +1971,117 @@ Where the code is not yet one path, one model and one stream.
       pictures the same point differs in 16 bits a while later, another point in 128. No stage calls it, and it is not recorded.
     - Why: finding a place again when he is lost needs it.
     - To close: the back half keeps one for each landmark of a keyframe, and its stream.
+485. **The estimator's own numbers are chosen on made rooms.**
+    - Gap: every number of `[loops.map]` (how far off a track may be, when a keyframe is taken, how unsure a step leaves him, when a
+      landmark is placed, set aside or forgotten) was set on made tracks with exact truth (`kernel/host/tests/test_map.cpp`), where the
+      noise is the test's own. No recording holds `TRACKS` yet.
+    - Why: a gate too tight throws good tracks away, one too wide lets a moving thing move him; neither shows without real pictures.
+    - To close: the first recorded sight session (he stands and looks about, walks 2 m past things, turns on the spot, walks a loop
+      back to a mark on the floor); then `SEEN_RESIDUAL`, `STEP_RESIDUAL` and `HEADING_RESIDUAL` with other values (`kilo.logs stages --set`),
+      and where he says he ends against the mark.
+
+486. **The estimator runs nowhere but in its tests: no worker hands it tracks, nothing records what it makes, and a recording is not run through it.**
+    - Gap: `map::where_now` and `map::map_adjust` are stages of the table with budgets, and the same input gives the same records
+      (`test_map` same_again), but sight's second worker (`map/worker.h`, the plumbing's) is not written, the recorder has no call for
+      `WHERE` to `MAP_ADJUSTED`, a worker's note holds 18 bytes where `WHERE` has 32, and the laptop's replay (`kernel/host/core/replay.h`,
+      `kilo.logs stages`) does not know `TRACKS`, whose record is the front half's. `WHERE`, `KEYFRAME`, `LANDMARK`, `FOUND`, `MOVING`,
+      `HEADING_RESIDUAL` and `RANGE_MAP_RESIDUAL` have no reader on the laptop; `Kilo::around` is not filled on Kilo (`map::around_of` fills one in `test_map`).
+      `where_now` has not been run on a made run's own records (`made_run.h`): its part that makes the gyro's turn, the feet's push and
+      the camera's place of `IMU_RAW`, `POSE` and `TELEMETRY` is untested.
+    - Why: until it is recorded and replayed it is not a stage in the sense of the model, and nothing of it can be learned from.
+    - To close: the worker runs both after `follow`, map_adjust when `adjust_due()` and time allows; the recorder takes
+      `Estimate::told`; `Replay` feeds `TRACKS` with the body's records to the same two calls and `kc_replay_checked` gives their
+      records; a test runs a made run's records and tracks made of `made::Scene::hit` and `sees` through `where_now` and holds it against `Run::where`.
+
+487. **What a track looks like does not reach the estimator.**
+    - Gap: he finds himself again after being lost, follows a landmark again that he had lost sight of, and forgets a landmark that is
+      no longer there, all by the landmark's look (`map::Look`, 256 bits). `TRACKS` has no look: the front half keeps each track's patch
+      to itself. With no looks the stage runs without those three (the made tracks have looks, and the tests of them pass).
+    - Why: without it a hand over the lens costs him the map he had, and a box taken away stays in it for ever.
+    - To close: the front half says each new track's look once (a stream of its own, recorded, so that the back half still runs
+      from recordings alone), made of the patch it keeps; `where_now` takes it as an input.
+
+488. **Back at a place he knows, he does not close the loop.**
+    - Gap: round a square of 800 mm and back he is 60 to 110 mm and 1 to 2 degrees off, and says he may be 30 mm off: his error
+      lies within three of his own deviations in 84 to 94% of the pictures where it should in all but one in a hundred. The old
+      landmarks are found by their looks, but they disagree with the ones he made on the way, are the fewer, and are not believed;
+      nothing moves the keyframes between. Small changes of a number change the 100 mm to 20.
+    - Why: sure and wrong is the failure the estimator must not have, and a room is a loop.
+    - To close: when landmarks of an old keyframe are found and land consistently somewhere else than he holds, the keyframes since
+      are moved to fit (each by its share of the difference, weighed by `Key::came`), and the adjustment takes the old keyframe in;
+      then the loop's cases hold the end to 20 mm and the coverage to 97%.
+
+489. **Turning on the spot, his heading is the gyro's.**
+    - Gap: the camera swings sideways on the neck as he turns, and a drift of the gyro then looks like every landmark being a little
+      nearer or further: sight cannot tell them apart, so the drift is not learned while he turns (`drift_turn_dps`) and the landmarks
+      made in a turn are 7 to 24% off in distance. Once round he is up to 5 degrees off with a drift of 0.3 deg/s, and says so.
+    - Why: he turns on the spot often.
+    - To close: the gyro's resting offset as the heading hold learns it between walks (`GYRO_OFFSET`) as the estimator's start, so
+      that little drift is left; a landmark on the floor given the distance the camera's height says, which a drift cannot move;
+      and item 488 for the full turn.
+
+490. **How large the map is hangs on marks on the floor, and reads some 2 to 9% large.**
+    - Gap: the scale is told by the band of floor landmarks most of the downward-looking ones share (`scale_by_floor`). On made floors
+      with marks every 15 cm it ends 2% (the share right) to 9% (the share 30% low) off with 5% claimed; a floor with nothing to see
+      on it leaves the distance sensor alone, which tells the scale only from three landmarks at one distance in its beam. The camera's
+      height is taken as known to 5% (`height_sd_pct`), and is the model's, not measured (item 72).
+    - Why: every real millimetre he says is the map's times this number.
+    - To close: the floor's band found as a plane (three numbers) through the landmarks under the horizon in place of a band of
+      ratios; the first session on his floor says how many floor landmarks he gets; a walk at a wall from 1.5 m for the sensor.
+
+491. **STEP_RESIDUAL and SEEN_RESIDUAL teach in C++ only: no learning stage is in the table.**
+    - Gap: `learn::step_share` (the share of his feet's push he goes: 0.657 where it is 0.644, 0.915 where it is 0.920, on made walks)
+      and `learn::lens_wide` (+0.013 for a lens 5% long, -0.008 for the right one) are tested on made runs. Neither is a row of
+      `[learning]`: nothing joins a stretch to its gait (`WALK_GOAL`), keeps rows in `data/learned.json`, holds a boot out or tells
+      `model.travel.*_ground_frac` and `model.camera.focal` at a refresh. From `HEADING_RESIDUAL` the gyro's drift and from
+      `RANGE_MAP_RESIDUAL` the sensor's offset and lag are not worked out at all.
+    - Why: a residual nothing learns from is a stream with no reader.
+    - To close: once recordings hold the streams (item 486): `step_shows` and `lens_shows` over a boot, `step_told` and `lens_told`
+      over all (told, not written: the wall sets the ground fractions, and the focal length is kept by hand), each with its boots left out.
+
+492. **The lens's focal length is told as too long or too short, not by how much.**
+    - Gap: `SEEN_RESIDUAL` wide reads a quarter to a half of the lens's error (away from the picture's middle a longer lens moves
+      things less than in proportion), and with a lens 5% long he gives landmarks distances while only his head turns, 90% off, and is
+      4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong.
+    - Why: the focal length is the maker's number (item 72); 5% off is likely.
+    - To close: the estimator run over a recorded look-about with other focal lengths (`kilo.logs scores`' way), the one that leaves
+      least of `SEEN_RESIDUAL` before; `sources.camera.lens_px_per_deg` is the same number at 80 pixels and is derived from it then.
+
+493. **The slow side's time grows with the map.**
+    - Gap: finding himself again holds every track's look against every placed landmark he does not follow: on the host 0.4 to
+      1.2 ms in the middle and 5.8 ms for one run in twenty with some 900 landmarks, on the Pi (18 times slower by the key exchange
+      it times) 7 to 21 ms and 100 ms against a budget of 30. A picture's own stage takes 0.08 to 0.17 ms on the host, 1.5 to 3 ms
+      on the Pi, against 6. Neither is measured on the Pi.
+    - Why: a stage over its budget is left out, and the slow side left out for long leaves the map as the filter made it.
+    - To close: the looks held against the landmarks of the nearest keyframes first, a bounded number a run, the rest at the next;
+      both stages' `TIMING` from Kilo.
+
+494. **A thing that moved is set aside and not followed.**
+    - Gap: a track that misses its landmark eight pictures running while the rest hold is said (`MOVING`) and no landmark is begun
+      from it again in this boot; its landmark is forgotten. Nothing follows the tracks set aside as a thing with a place and a speed,
+      nothing makes them part of the room again when the thing is put down, and a slow thing (a box pushed 75 mm a second across
+      his walk) is told from a near one only after it has dragged the scale by some per cent. The front half's own mark
+      (`Tracks::moved`) is not read. In a made room with nothing moving, 5 to 50 still points are set aside in a walk of 2 to 3 m.
+    - Why: people and what they carry are most of what happens in a room.
+    - To close: a stage that takes `MOVING` and `TRACKS` and holds the tracks that move together as one thing (`state/around.h`
+      Thing: place, size, speed), carried on between pictures; a thing still for some seconds gives its tracks back; the landmarks
+      of a thing that stood still and then moved go together.
+
+495. **The grid of the floor and the things are not made.**
+    - Gap: `state::Around` has where he is and the landmarks (`map::around_of`); its grid and its things stay empty.
+    - Why: walking plans against the grid, and behaviour asks about things.
+    - To close: the grid from the landmarks above the floor, the floor landmarks and the distance sensor's beam (needs items 490
+      and 455); the things from item 494.
+
+496. **The camera's height is the stand's whenever no key says where his legs are.**
+    - Gap: `where_now` works the body's height out of the legs' keys while a stream has them, and takes him to stand otherwise:
+      sitting or lying, the camera is held some 40 to 90 mm higher than it is, and every floor landmark tells the scale wrong by as much.
+    - Why: he sits and lies most of the time.
+    - To close: `POSTURE` as an input of the stage, and the posture's own joints (`engine/posture.h` posture_moment) for the height.
+
+497. **Where he is says his speed, and does not estimate it.**
+    - Gap: the design names his speed as part of the state. `WHERE` speed is the push since the last picture by the share he goes:
+      nothing but his steps and sight tells his speed, and both are in the filter already; a slide or a push by a hand shows as his
+      place being corrected, not as a speed.
+    - Why: named so that the design and the code say the same.
+    - To close: the owner's word, or a use for a speed that the steps do not give.

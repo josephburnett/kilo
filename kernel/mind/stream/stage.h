@@ -9,6 +9,10 @@
 // time (once: the next time it is tried again), so a slow one costs itself and not the ones after it. A stage of
 // the control loop (kLoop: what he is, his battery) is never left out: everything after it reads what it makes.
 //
+// Over a recording the clock says nothing of what a stage could afford on Kilo: there the recording's own TIMING says
+// which runs he left out, and the same are left out again (Runner::as_recorded), so that what is kept from one run to the
+// next is what he kept.
+//
 // Notes is the worker's way to the recorder for its small records, whole and in order; the loop takes them
 // (stream/ledger.h). One that finds no room is counted, by its kind, in lost().
 #ifndef KILO_MIND_STREAM_STAGE_H
@@ -27,7 +31,7 @@ namespace stream {
 struct Note {
   uint8_t kind;  // enum walk_record
   uint8_t len;
-  uint8_t data[sizeof(kilo_rec_tracks_residual_t)];  // the longest there is
+  uint8_t data[40];  // the longest there is (put() refuses a longer one when it is compiled)
 };
 
 class Notes {
@@ -56,10 +60,20 @@ class Notes {
   uint32_t lost_[kKinds] = {};
 };
 
+// What a recording says came of a stage's run on one item (enum stage_result): RAN when it says nothing of it.
+struct Recorded {
+  virtual uint8_t result(uint8_t stage, uint32_t seq) = 0;
+
+ protected:
+  ~Recorded() = default;
+};
+
 class Runner {
  public:
   Runner(Clock& clock, const state::Body& body, Notes& notes) : clock_(clock), body_(body), notes_(notes) {}
   const state::Body& body() const { return body_; }
+  // Over a recording: each run goes as the recording says it went on Kilo, whatever the clock here says.
+  void as_recorded(Recorded* r) { recorded_ = r; }
 
   // Run stage S on the item `seq` of its inputs. deadline_us: when the next one comes. out: null when its last
   // outputs are all still waiting. True: out is written.
@@ -72,6 +86,10 @@ class Runner {
                    : over_[S::kId]                      ? KILO_STAGE_RESULT_SKIPPED_OVER
                    : start + S::kBudgetUs > deadline_us ? KILO_STAGE_RESULT_SKIPPED_LATE
                                                         : KILO_STAGE_RESULT_RAN;
+    if (recorded_ != nullptr && out != nullptr && !S::kLoop) {
+      skip = recorded_->result(S::kId, seq);
+      if (skip == KILO_STAGE_RESULT_OVERRAN) skip = KILO_STAGE_RESULT_RAN;
+    }
     if (skip != KILO_STAGE_RESULT_RAN) {
       if (skip == KILO_STAGE_RESULT_SKIPPED_OVER) over_[S::kId] = false;
       note(S::kId, skip, seq, start, 0);
@@ -98,6 +116,7 @@ class Runner {
   Clock& clock_;
   const state::Body& body_;
   Notes& notes_;
+  Recorded* recorded_ = nullptr;
   bool over_[streams::kStages] = {};
 };
 
