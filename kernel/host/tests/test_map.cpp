@@ -7,6 +7,7 @@
 #include "check.h"
 #include "learn/sight.h"
 #include "third_party/monocypher/monocypher.h"
+#include "map/stages.h"
 #include "map_rig.h"
 
 using namespace map_rig;
@@ -128,6 +129,19 @@ void walk_past_boxes() {
   CHECK((int)r.where.size() == ask.pictures && r.seen.size() > 400 && r.steps.size() > 10 && r.headings.size() == r.steps.size());
   CHECK(!r.keyframes.empty() && !r.landmarks.empty() && !r.ranges.empty());
   CHECK(r.where.back().flags & KILO_WHERE_FLAGS_SCALE_HELD);
+  // what is around him now (state/around.h): where he is as WHERE has it, and the placed landmarks where the room has them
+  const auto around = std::make_unique<state::Around>();
+  map::around_of(*r.e, 123, around.get());
+  CHECK(around->here.any && around->here.lost == r.e->lost && around->here.t_us == 123 && around->here.frame == r.where.back().frame);
+  CHECKF(std::fabs(around->here.x - r.where.back().x / 10.0) < 0.1 && around->here.x_sd > 0 && around->here.heading_sd > 0, "%.1f", around->here.x);
+  CHECKF(around->landmarks.n == r.placed, "%d landmarks around, %d placed", around->landmarks.n, r.placed);
+  int near = 0;
+  for (int i = 0; i < around->landmarks.n; i++) {
+    const state::Landmark& l = around->landmarks.of[i];
+    const made::Point& truth = mk.room.points[mk.point_of[l.id]];
+    near += std::hypot(l.x - truth.p[0], l.y - truth.p[1], l.z - truth.p[2]) < 150;
+  }
+  CHECKF(near * 10 >= around->landmarks.n * 9, "%d of %d landmarks within 150 mm of their marks", near, around->landmarks.n);
 }
 
 // ---- a rougher walk: twice the sway ----

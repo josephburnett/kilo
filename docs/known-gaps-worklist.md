@@ -1787,7 +1787,7 @@ Where the code is not yet one path, one model and one stream.
       (`test_map` same_again), but sight's second worker (`map/worker.h`, the plumbing's) is not written, the recorder has no call for
       `WHERE` to `MAP_ADJUSTED`, a worker's note holds 18 bytes where `WHERE` has 32, and the laptop's replay (`kernel/host/core/replay.h`,
       `kilo.logs stages`) does not know `TRACKS`, whose record is the front half's. `WHERE`, `KEYFRAME`, `LANDMARK`, `FOUND`, `MOVING`,
-      `HEADING_RESIDUAL` and `RANGE_MAP_RESIDUAL` have no reader on the laptop; `Kilo::around` is not filled on Kilo (`map::around_of` fills it in the tests).
+      `HEADING_RESIDUAL` and `RANGE_MAP_RESIDUAL` have no reader on the laptop; `Kilo::around` is not filled on Kilo (`map::around_of` fills one in `test_map`).
       `where_now` has not been run on a made run's own records (`made_run.h`): its part that makes the gyro's turn, the feet's push and
       the camera's place of `IMU_RAW`, `POSE` and `TELEMETRY` is untested.
     - Why: until it is recorded and replayed it is not a stage in the sense of the model, and nothing of it can be learned from.

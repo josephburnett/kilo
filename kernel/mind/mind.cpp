@@ -1338,6 +1338,7 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
         for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
           if (streams::kLoop[k] || streams::kBudgetUs[k] == 0) continue;
           const stream::Ledger::Stage& s = vision_->ledger().stage(k);
+          if (k >= KILO_STAGE_WHERE_NOW && k <= KILO_STAGE_MAP_ADJUST && s.runs == 0 && s.skipped == 0) continue;  // (not this worker's yet)
           len += format(out + len, n - len, " %s=%u over=%u skipped=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
                         (unsigned)s.over, (unsigned)s.skipped, (unsigned)s.max_us);
         }
