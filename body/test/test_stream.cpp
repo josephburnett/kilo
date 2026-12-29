@@ -894,6 +894,39 @@ static void test_travel() {
   CHECK(travel_events() == 2);
 }
 
+// A cut the EVENT cannot say (under its quarter degree) is not told, at either end of a travel; a run that goes on from
+// there to one it can say is told with that one.
+static void test_travel_too_small_to_say() {
+  for (int joint : {11, 12}) {
+    uint8_t k = 0;
+    while (joint_id(k) != joint) k++;
+    const int past = joint == 11 ? 1 : -1;  // 11 ends within its limits at the high end, 12 at the low one
+    int16_t cut = 0, far = past > 0 ? joint_hi_a16((uint8_t)joint) : joint_lo_a16((uint8_t)joint);
+    joint_counts((uint8_t)joint, far, &cut);
+    CHECKF(cut * past >= 8, "joint %d: %d", joint, cut);
+    const int end = far - cut;
+    Arbiter a;
+    arbiter_init(a, nullptr);
+    EventQueue ev = {};
+    int16_t j[DRIVEN_COUNT];
+    for (uint8_t i = 0; i < DRIVEN_COUNT; i++) j[i] = posture_angle(POSTURE_STAND, i);  // the others within theirs
+    uint16_t out[JOINT_COUNT];
+    auto held = [&](int beyond) {  // 30 ticks there; the EVENTs in the queue after them
+      j[k] = (int16_t)(end + past * beyond);
+      for (int i = 0; i < 30; i++) arbiter_run(a, out, 0, j, true, &ev, (uint16_t)i, 0);
+      return (int)ev.count;
+    };
+    held(0);  // (from REST, which lies past an end of joint 12's)
+    events_init(ev);
+    CHECK(held(0) == 0 && a.limited == 0);
+    for (int beyond : {1, 3}) CHECKF(held(beyond) == 0 && a.limited != 0, "joint %d, %d/16 deg past", joint, beyond);
+    CHECKF(held(8) == 1, "joint %d: half a degree, %d told", joint, ev.count);
+    const Event* e = events_peek(ev);
+    CHECKF(e && e->code == EV_JOINT_TRAVEL && (uint16_t)e->arg == (uint16_t)(joint << 12 | (past * 2 & 0xFFF)), "arg %04x", e ? (uint16_t)e->arg : 0);
+    CHECK(held(0) == 1 && held(3) == 1 && held(0) == 1);  // (a run of its own, too small, and over)
+  }
+}
+
 // ---- The correction's shares --------------------------------------------------------------
 // With the balance on and the body reading a steady 6 deg of roll, the
 // correction builds on four feet. Then LB's support bit clears (the same
@@ -1478,6 +1511,7 @@ int main() {
   test_joints();
   test_tripod();
   test_travel();
+  test_travel_too_small_to_say();
   test_shares();
   test_budget();
   test_plant_tip();
