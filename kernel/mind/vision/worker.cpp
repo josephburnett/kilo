@@ -81,6 +81,7 @@ bool Worker::step() {
         }
       }
     }
+    if (runner_.run<streams::Half>(f.seq, next, &working_, f)) track(working_, f.seq, next);
     if (raw_every_.due(f.t_us) && runner_.run<streams::RawPack>(f.seq, next, raw_.claim(), f)) {
       raw_.publish();
       raw_every_.took(f.t_us);
@@ -90,6 +91,28 @@ bool Worker::step() {
   }
   __atomic_store_n(&busy_, 0u, __ATOMIC_SEQ_CST);
   return any;
+}
+
+// The points of a working picture and the tracks through it. A stage left out (its budget, the time to the next picture)
+// leaves the ones after it what there is: with no points the tracks there are are still followed.
+void Worker::track(const Working& w, uint32_t seq, uint64_t next) {
+  take_body();  // (what came of the body while the stages before ran)
+  if (!runner_.run<streams::Points>(seq, next, &points_, w, followed_, samples_, sent_, exposed_, points_work_)) {
+    points_.seq = seq;
+    points_.say = TracksSay::OK;
+    points_.n = 0;
+    points_.blur = 0xFFFF;
+  } else {
+    notes_.put(KILO_WALK_RECORD_POINTS, kilo_rec_points_t{seq, (uint8_t)points_.say, points_.n, points_.level, points_.blur});
+  }
+  const SelfMotionResult* m = motion_.back(0);
+  kilo_rec_tracks_t* to = tracks_.claim();
+  if (!runner_.run<streams::Follow>(seq, next, to != nullptr ? &followed_ : nullptr, w, points_, m != nullptr ? *m : no_motion_, samples_, sent_, follow_work_))
+    return;
+  record_of(followed_, to);
+  tracks_.publish();
+  if (runner_.run<streams::TracksCheck>(seq, next, &tracks_off_, followed_, m != nullptr ? *m : no_motion_) && tracks_off_.any)
+    notes_.put(KILO_WALK_RECORD_TRACKS_RESIDUAL, tracks_off_.residual);
 }
 
 void Worker::ask_exposure(uint32_t seq, uint64_t next_us) {
@@ -155,6 +178,10 @@ void Worker::record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq
       }
     }
     motion_.pop();
+  }
+  while (const kilo_rec_tracks_t* t = tracks_.front()) {
+    if (rec.admit(numbers_, KILO_WALK_RECORD_TRACKS, t->seq, unsaved_seq, card_pct)) rec.tracks(*t);
+    tracks_.pop();
   }
   if (!send(rec, reduced_, &reduced_at_, KILO_WALK_RECORD_REDUCED, KILO_CAMERA_FORMAT_GREY8, unsaved_seq, card_pct))
     send(rec, raw_, &raw_at_, KILO_WALK_RECORD_RAW, KILO_CAMERA_FORMAT_GBRG10P, unsaved_seq, card_pct);

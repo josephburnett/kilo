@@ -34,6 +34,9 @@
                               the camera's frames, each stage's time against its budget, what was not kept, whether
                               the loop is slower for it; or the pictures as PNG, outside the repository
                               (kilo.logs.pictures)
+    python -m kilo.logs corners FILE.krec ... [--set NAME=VALUE ...] [--json]   the corners the stage `points` finds in
+                              his own whole frames: how many, and how many of them again in the next frame while
+                              he is still (kilo.logs.corners)
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]   the recording's readings
                               through the control loop's stages as this source has them, or with other numbers of
                               the model, against what he recorded; and what they cost him (kilo.logs.stages)
@@ -186,6 +189,11 @@ def build_parser() -> argparse.ArgumentParser:
     sg.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another number of the model, by "
                                                                                     "its table (loops.posture.side_deg)")
     sg.add_argument("--json", action="store_true")
+    co = sub.add_parser("corners", help="the corners of his own whole frames, by the stage points (kilo.logs.corners)")
+    co.add_argument("file", nargs="+", metavar="FILE.krec")
+    co.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another number of the model, by its table "
+                                                                                    "(model.points.corner_min)")
+    co.add_argument("--json", action="store_true")
     so = sub.add_parser("sources", help="what his sources say of each other, boot by boot: how late, how noisy and how far "
                                         "off each is, and where two disagree (kilo.logs.sources)")
     so.add_argument("files", nargs="*", help="recordings, or folders of boots (default: data/)")
@@ -374,6 +382,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import stages
 
         return stages.main(args)
+    if args.cmd == "corners":
+        from kilo.logs import corners
+
+        return corners.main(args)
     if args.cmd == "sources":
         from kilo.logs import sources
 

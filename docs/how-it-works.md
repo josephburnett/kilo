@@ -1039,15 +1039,43 @@ once a picture.
 - `half` makes the working picture, 320x240 grey. Points need this much;
   80x60 does not hold them.
 - `points` finds corners in the working picture: places where the
-  brightness turns sharply in two directions, a fixed number at most,
-  spread evenly over the picture. A picture blurred by his own turning (the
-  gyro's rate and the exposure say so) gives none, and that is recorded.
-- `follow` matches each track to the new picture: it looks where the
-  gyro, the head and the last estimate say the point should be, compares the
-  patch around it, and keeps the match or drops the track. New corners
-  become new tracks. Its output, `TRACKS`, is the one thing the back half
-  reads: for each track its number, where it is in the picture, how old it
-  is and how good the match was (`vision/tracks.h`).
+  brightness turns sharply in two directions. The measure is the weaker of
+  the two directions of the brightness gradients over a small patch, which
+  is what placing a patch to a fraction of a pixel goes by. The picture is
+  cut into squares and the best corner of a square counts, so they are
+  spread evenly and one bright thing does not take them all. Only squares
+  that hold no track are asked, a fixed number of them a picture, each in
+  its turn: the stage costs the same whatever the picture holds. A picture
+  too dark, or smeared by his own turning (how far the gyro and the head's
+  keys say it turned while the sensor gathered light), gives none, and
+  says why.
+- `follow` keeps for each track its look: a small patch from the picture
+  it began in. In every new picture it looks where the gyro and the head's
+  keys say the point should now be, and on from there by what the track
+  itself did beyond the turn in the picture before, as a near thing he
+  walks past goes on as it went. When the gyro does not say, the picture's
+  own motion (`MOTION`) stands in. The look, turned by how far the gyro
+  says the picture has rolled since it was taken, is held against the
+  picture there by the measure the blocks of `self_motion` have, and
+  placed to a fraction of a pixel by the same code. A match under the
+  model's bound is no match; a track not seen for a few pictures is
+  dropped. The look is taken again only when the match has fallen, so a
+  track cannot creep onto something else a little a picture. Corners with
+  no track near begin new tracks. A track that is not where the camera's
+  turn alone has it is marked, not dropped: it is near and he is passing
+  it, or it moves by itself, or it is wrong, and the back half tells
+  which. Its output, `TRACKS`, is the one thing the back half reads: for
+  each track its number, where it is in the picture, how old it is, how
+  good the match was and the mark (`vision/tracks.h`). The front half
+  does not read the back half's estimate.
+- `tracks_check` holds the tracks against the first stage: what they did
+  together, by the consensus the blocks have, less `MOTION`, and how far
+  they lie from where the gyro, the head and the lens have them. What is
+  left is `TRACKS_RESIDUAL`; `python -m kilo.logs sources` judges it.
+- For finding a place again much later there is a point's description
+  (`vision/follow.h` `describe`): 256 bits, each whether one spot near
+  the point is brighter than another, the spots turned upright by his
+  roll. The back half says when one is kept.
 - `lines` (later): long straight edges, for where the floor ends and for
   the outline of a thing. Checked against his roll: a level line tilts as
   he tilts.
@@ -1122,7 +1150,10 @@ numbers and do.
 
 **Proof before use.** Each stage is first held against made scenes, where a
 drawn room is seen from a known path and the right answer is known exactly,
-then against recordings. Nothing sight believes moves him until its
+then against recordings. `python -m kilo.logs corners` says what `points`
+finds in his own whole frames, and how much of it again in the next frame
+while he is still; `kilo.logs stages` runs `points` and `follow` over the
+whole pictures a recording has. Nothing sight believes moves him until its
 residuals over recordings say it can be trusted, and what it then may ask
 for goes through the same check as any other request.
 

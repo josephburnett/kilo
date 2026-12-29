@@ -981,6 +981,9 @@ OWN_MOVE = 81                  # rec_own_move: the mind is about to move him: th
 CARD = 82                      # rec_card: something that should be on the SD card is not, or not yet, and why
 WAY_TIPS = 83                  # rec_way_tips: ways from one posture to another the model says tip him, set aside
 TOO_FAST = 84                  # rec_too_fast: a move of a play turns him faster than the board's balance follows
+POINTS = 87                    # rec_points: what a working picture gave of corners, or why none
+TRACKS = 88                    # rec_tracks: the points he follows, in one working picture
+HALF = 86                      # rec_picture, then a part of the working picture of a frame: grey, half the frame's width
 BOARD_ASK = 85                 # rec_board_ask: what the mind asks of the board after each of its starts (its streams, its calibration, its params) and did not get
 BOARD_CLOCK = 100              # rec_board_clock: the board's clock by the mind's, and how late its readings were read
 TILT_EXPECTED = 101            # rec_tilt_expected: the attitude the gyro says, from the board's own a moment before
@@ -989,6 +992,7 @@ JOINTS_EXPECTED = 103          # rec_joints_expected: the joints by the keys sen
 JOINTS_RESIDUAL = 104          # rec_joints_residual: that JOINTS less them
 SIGHT_EXPECTED = 105           # rec_sight_expected: how a picture should have moved by the gyro and the head
 SIGHT_RESIDUAL = 106           # rec_sight_residual: how it did (MOTION) less that
+TRACKS_RESIDUAL = 107          # rec_tracks_residual: what the tracks did together less the picture's own motion, and less the camera's turn
 WALK_ASK = 120                 # rec_walk_ask: what is asked of the walk from this tick on, as the solver takes it
 SWAY = 121                     # rec_sway: how the model has him sway, turn and go at a tick of the walk, beside its PLAN
 LEAN = 122                     # rec_lean: how far off the plan's feet he leans at a reading of the walk
@@ -3138,7 +3142,20 @@ fields = [
   { name = "flags", type = "u8", flags = "sight_flags" },
 ]
 
+[structs.rec_points]           # 9 B: POINTS, every working picture
+record = "POINTS"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the frame of the picture (FRAME)" },
+  { name = "say", type = "u8", enum = "tracks_say", note = "OK, or why it gave none" },
+  { name = "n", type = "u8", note = "corners found, in the squares asked" },
+  { name = "level", type = "u8", note = "the picture's mean brightness, of 255" },
+  { name = "blur", type = "u16", unit = "px/16", note = "how far his turning smeared it while the sensor gathered light; 65535: the gyro or the sensor did not say" },
+]
+
 [structs.rec_tracks]           # 1308 B: TRACKS, a track's values under one index (kernel/mind/vision/tracks.h Tracks), the oldest track first
+record = "TRACKS"
+texts = []
 fields = [
   { name = "seq", type = "u32", note = "the frame of the picture (FRAME)" },
   { name = "say", type = "u8", enum = "tracks_say", note = "why there are none, or fewer" },
@@ -3154,6 +3171,7 @@ fields = [
 ]
 
 [structs.rec_tracks_residual]  # 20 B: TRACKS_RESIDUAL: what the tracks did together less the picture's own motion (MOTION), and less the camera's turn
+record = "TRACKS_RESIDUAL"
 texts = []
 fields = [
   { name = "seq", type = "u32", note = "the later picture (TRACKS, MOTION)" },

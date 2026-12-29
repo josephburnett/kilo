@@ -23,11 +23,17 @@
 // does; so they need no picture. checked() says which ran. When the pictures came: FRAME.
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
+// The whole pictures (HALF, the working picture itself; RAW, a whole frame, through half first) go through points, follow
+// and tracks_check as sight's worker runs them, each on the tracks the one before left: tracked(). Between two that are
+// not one after the other the camera's turn is not asked for (the gyro's samples are not kept that long), so the tracks
+// are looked for where they were.
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <memory>
+#include <vector>
 #include "cross/checks.h"
 #include "cross/settle.h"
 #include "engine/walk_records.h"
@@ -49,7 +55,7 @@ class Replay {
 
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
-    moved_ = false;
+    moved_ = tracked_ = false;
     felt_ = false;
     checked_ = {};
     check(kind, t_us, data, n);
@@ -124,6 +130,10 @@ class Replay {
 
   // How the picture moved, when the last record fed made one whole that has one before it; else null.
   const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
+  // The tracks, when the last record fed made a working picture or a raw one whole; else null. pointed(), tracks_off(): its.
+  const vision::Followed* tracked() const { return tracked_ ? front_->followed.get() : nullptr; }
+  const vision::Points& pointed() const { return front_->points; }
+  const vision::TracksOff& tracks_off() const { return front_->off; }
 
   // What the watch's stages made of the reading of the last record fed, an EXPECTED; null: it was none, or its path
   // or its reading is not in the recording. As their records.
@@ -375,6 +385,16 @@ class Replay {
       picture(data, n);
       return false;
     }
+    if (kind == KILO_WALK_RECORD_HALF || kind == KILO_WALK_RECORD_RAW) {
+      whole_picture(kind, data, n);
+      return false;
+    }
+    if (kind == KILO_WALK_RECORD_EXPOSURE && n >= sizeof(kilo_rec_exposure_t)) {
+      kilo_rec_exposure_t e;
+      memcpy(&e, data, sizeof e);
+      exposed_.lines_q4 = e.lines, exposed_.gain_q4 = e.gain, exposed_.line_ns = e.line_ns;
+      return false;
+    }
     watched_ = false;
     if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
     if (kind == KILO_WALK_RECORD_OWN_MOVE && n >= sizeof(kilo_rec_own_move_t)) {
@@ -488,6 +508,43 @@ class Replay {
     moved_ = true;
   }
 
+  // A part of a working picture or of a raw one; whole: through the front half of sight.
+  void whole_picture(uint8_t kind, const uint8_t* data, uint32_t n) {
+    kilo_rec_picture_t h;
+    if (n < sizeof h) return;
+    memcpy(&h, data, sizeof h);
+    n -= sizeof h;
+    if (front_ == nullptr) front_ = std::make_unique<Front>();
+    Front& s = *front_;
+    const bool raw = kind == KILO_WALK_RECORD_RAW;
+    uint8_t* to = raw ? s.packed.data : s.working.px;
+    if (h.offset == 0) s.got = 0, s.kind = kind;
+    if (h.flags != 0 || kind != s.kind || h.bytes > (raw ? sizeof s.packed.data : sizeof s.working.px) || h.offset != s.got || n > h.bytes - s.got)
+      return;  // its bytes are not here, or a part is missing
+    memcpy(to + s.got, data + sizeof h, n);
+    s.got += n;
+    if (s.got != h.bytes) return;
+    s.got = 0;
+    const uint64_t t_us = frames_[h.seq % kFrames].seq == h.seq ? frames_[h.seq % kFrames].t_us : 0;
+    if (raw) {
+      if ((uint32_t)h.width * h.height / 4u * 5u != h.bytes || h.width > camera::kWidth || h.height > camera::kHeight) return;
+      s.px.resize((size_t)h.width * h.height);
+      camera::unpack(s.packed.data, h.bytes, s.px.data());
+      camera::Frame f;
+      f.pixels = s.px.data(), f.stride = h.width, f.width = h.width, f.height = h.height, f.seq = h.seq, f.t_us = t_us;
+      streams::Half::run(body_, f, &s.working);
+    } else {
+      if ((uint32_t)h.width * h.height != h.bytes) return;
+      s.working.seq = h.seq, s.working.t_us = t_us, s.working.width = h.width, s.working.height = h.height;
+    }
+    const vision::SelfMotionResult none = {};
+    const vision::SelfMotionResult& m = motion_.motion.seq == h.seq ? motion_ : none;
+    streams::Points::run(body_, s.working, *s.followed, samples_, sent_, exposed_, s.points_work, &s.points);
+    streams::Follow::run(body_, s.working, s.points, m, samples_, sent_, s.follow_work, s.followed.get());
+    streams::TracksCheck::run(body_, *s.followed, m, &s.off);
+    tracked_ = true;
+  }
+
   state::Body body_;
   state::Owner owner_;
   kilo_now_want_t want_ = {};
@@ -538,7 +595,22 @@ class Replay {
   Watched saw_ = {};
   vision::Reduced pictures_[2] = {};
   uint32_t newest_ = 0, got_ = 0, whole_ = 0;
-  bool moved_ = false;
+  bool moved_ = false, tracked_ = false;
+  // The front half of sight: large, and only a recording with whole pictures needs it.
+  struct Front {
+    vision::Packed packed = {};
+    std::vector<uint16_t> px;
+    vision::Working working = {};
+    uint32_t got = 0;
+    uint8_t kind = 0;
+    vision::Points points = {};
+    std::unique_ptr<vision::Followed> followed = std::make_unique<vision::Followed>();
+    vision::TracksOff off;
+    vision::PointsWork points_work;
+    vision::FollowWork follow_work;
+  };
+  std::unique_ptr<Front> front_;
+  camera::Exposure exposed_;
   vision::SelfMotionWork work_;
   vision::SelfMotionResult motion_ = {};
   Checked checked_;

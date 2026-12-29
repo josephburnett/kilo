@@ -11,6 +11,8 @@
 //   SIGHT_*    what the motion before should have been by the gyro and the head (cross/checks.h sight_check), and what is
 //              left: the loop hands over what it hears and says to the body (heard(), said()); a picture late, so that all
 //              of it has come
+//   POINTS     what each working picture gave of corners, or why none; TRACKS the points he follows in it (follow.h), what
+//              the back half of sight reads; TRACKS_RESIDUAL what they did together less MOTION and less the camera's turn
 //   RAW        one whole frame in [loops.sight] raw_every_s, as the sensor sent it
 //   EXPOSURE   how the sensor exposes, when that changed: asked once a frame after everything else, and not when the
 //              next frame is too near ([loops.sight] exposure_us)
@@ -27,6 +29,7 @@
 #include "record/recorder.h"
 #include "stream/ledger.h"
 #include "stream/stage.h"
+#include "vision/follow.h"
 #include "vision/self_motion.h"
 
 namespace kilo {
@@ -65,6 +68,7 @@ class Worker {
             uint32_t card_pct);
 
   void ask_exposure(uint32_t seq, uint64_t next_us);
+  void track(const Working& w, uint32_t seq, uint64_t next_us);
 
   // One thing from the body link, for sight's core.
   struct FromBody {
@@ -85,6 +89,14 @@ class Worker {
   stream::Channel<Reduced, 4> reduced_;  // a loop held up for three frames loses none
   stream::Channel<SelfMotionResult, 4> motion_;
   stream::Channel<Packed, 1> raw_;
+  Working working_;                      // the worker's own
+  stream::Channel<kilo_rec_tracks_t, 4> tracks_;  // TRACKS as it is recorded: a loop held up for three frames loses none
+  Points points_;
+  Followed followed_;                    // the tracks, and what follow keeps of them from one picture to the next
+  TracksOff tracks_off_;
+  PointsWork points_work_;
+  FollowWork follow_work_;
+  const SelfMotionResult no_motion_ = {};
   stream::Channel<FromBody, 256> body_;  // 1.5 s of all there is; what finds no room: lost_
   cross::Samples samples_;               // the worker's own, of what came through it
   state::Sent sent_;

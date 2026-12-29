@@ -1,4 +1,5 @@
 #include "vision/points.h"
+#include "cross/checks.h"
 #include "state/kilo.h"
 #include "state/view.h"
 #include "util/dmath.h"
@@ -9,11 +10,12 @@ namespace kilo {
 namespace vision {
 namespace {
 
-constexpr int kHalf = 3;  // the patch the score is of reaches this far from its middle: 7 x 7
-constexpr int kSide = 2 * kHalf + 1;
+// The patch a score is of sizes the memory, so it is the compiled model's.
+constexpr int kSide = int(Numbers<float>().model.points.patch_px), kHalf = kSide / 2;
+static_assert(kSide % 2 == 1, "a patch has a middle pixel");
 constexpr int kCellMost = PointsWork::kCellMost, kWide = PointsWork::kWide, kAsked = PointsWork::kAsked;
 static_assert(kPointEdge >= kHalf + 3, "the score of a place and of the places around it stays in the picture");
-static_assert(kWide == kCellMost + 2 + 2 * kHalf && kAsked == kCellMost + 2, "a cell, a place around it, and their patches");
+static_assert(kWide >= kCellMost + 2 + 2 * kHalf && kAsked == kCellMost + 2, "a cell, a place around it, and their patches");
 
 struct Settings {
   int corner_min_16, cell_px, cells_most, dark_level, blur_16;
@@ -81,7 +83,7 @@ inline int top(int32_t before, int32_t at, int32_t after) {
 }  // namespace
 
 void points(const state::Body& body, const Working& picture, const Followed& before, const cross::Samples& raw,
-            const camera::Exposure& exposure, PointsWork& work, Points* out) {
+            const state::Sent& sent, const camera::Exposure& exposure, PointsWork& work, Points* out) {
   const Settings set(body.numbers.model.points);
   const int w = picture.width, h = picture.height, stride = w;
   out->seq = picture.seq;
@@ -97,26 +99,15 @@ void points(const state::Body& body, const Working& picture, const Followed& bef
   for (int y = 2; y < h; y += 4)
     for (int x = 2; x < w; x += 4) sum += picture.px[y * stride + x];
   out->level = uint8_t(sum / uint32_t((w / 4) * (h / 4)));
-  // Smeared: the fastest he turned while the sensor gathered light for this picture, times that long, by the lens.
-  const double gathered_us = double(exposure.lines_q4) / 16 * exposure.line_ns / 1000;
-  if (exposure.lines_q4 != 0 && raw.size() > 0) {
-    const auto& camera = body.numbers.sources.camera;
-    const double to = double(picture.t_us) - camera.lag_ms * 1000, from = to - gathered_us - body.numbers.sources.gyro.sample_ms * 1000;
-    double fastest = -1;
-    for (int i = raw.size() - 1; i >= 0 && double(raw[i].at_us) >= from; --i) {
-      if (double(raw[i].at_us) > to) continue;
-      const double* r = raw[i].rate;
-      fastest = d_max(fastest, d_sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]));
-    }
-    // (none in that time: the last one heard, if it is no older than two may lie apart)
-    if (fastest < 0 && to - double(raw.last().at_us) < body.numbers.loops.cross.gap_ms * 1000) {
-      const double* r = raw.last().rate;
-      fastest = d_sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
-    }
-    if (fastest >= 0) {
-      const double px = fastest * gathered_us / 1e6 * state::px_per_deg(body, w);
-      out->blur = uint16_t(d_min(px * kPlace + 0.5, 0xFFFE));
-    }
+  // Smeared: how far the picture turned while the sensor gathered light for it (the gyro and the head, as follow has the
+  // turn from one picture to the next), by the lens; a roll, as far as it takes the picture's corner.
+  const double gathered_us = double(exposure.lines_q4) / 16 * exposure.line_ns / 1000, hold_us = body.numbers.model.follow.hold_ms * 1000.0;
+  double way[3];
+  if (exposure.lines_q4 != 0 &&
+      cross::picture_turned(body, raw, sent, double(picture.t_us) - gathered_us / 2, double(picture.t_us) + gathered_us / 2, hold_us, way)) {
+    const double corner = d_sqrt(double(w) * w + double(h) * h) / 2 * (3.14159265358979323846 / 180);
+    const double px = d_sqrt(way[0] * way[0] + way[1] * way[1]) * state::px_per_deg(body, w) + d_fabs(way[2]) * corner;
+    out->blur = uint16_t(d_min(px * kPlace + 0.5, 0xFFFE));
   }
   if (out->level < set.dark_level) {
     out->say = TracksSay::DARK;

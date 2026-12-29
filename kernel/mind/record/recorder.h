@@ -146,6 +146,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
     flight_.append(kind, clock_.now_us(), &h, sizeof h, data, n);
   }
   void blocks(const kilo_rec_blocks_t& b) { flight_.append(KILO_WALK_RECORD_BLOCKS, clock_.now_us(), &b, sizeof b); }
+  void tracks(const kilo_rec_tracks_t& t) { flight_.append(KILO_WALK_RECORD_TRACKS, clock_.now_us(), &t, sizeof t); }
   // Items of the kind not recorded since boot (always 0 for a kind that never gives way).
   uint32_t shed(uint8_t kind) const { return streams::giver(kind) < streams::kGivers ? shed_[streams::giver(kind)].count : 0; }
 

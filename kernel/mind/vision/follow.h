@@ -21,12 +21,15 @@
 //   4. Accept. The match there is at least `match_pct`; else the track is not seen in this picture. One not seen
 //      for more than `lost_pictures` in a row is dropped; until then it is carried on by the turn and looked for
 //      again, with the number it had.
+// A picture his turning smeared by more than `blur_px` shows no track (the gyro's rate over the time the sensor gathered
+// light, as points has it); one smeared less, but too far for points to take new corners from, still does.
 // A track's look is the one it began with, so it cannot creep onto something else a little a picture. It is taken
 // again, at the place just found, only when the match has fallen under `refresh_pct` and is still accepted: the
 // thing has come nearer or is seen from another side. Each taking adds one refinement's error to the place, no
 // more.
 // Two tracks that have come within `merge_px` of each other are one: the younger goes. A corner of points with
-// no track within `apart_px` begins a new one.
+// no track within `apart_px` begins a new one, while there are fewer than `tracks_most`: the stage's time goes with
+// how many it follows, and that number is its bound.
 //
 // What a track did beyond the camera's turn says what it is: nothing (far, and still), a near thing he is passing,
 // or a thing that moves by itself. One further off the turn's place than `own_px` is marked (Tracks::moved), not
@@ -47,8 +50,10 @@
 namespace kilo {
 namespace vision {
 
-constexpr int kLook = 15;   // a look is this many pixels a side: the patch compared and its rim, turned any way
-constexpr int kPatch = 9;   // the patch compared
+// A look is so many pixels a side (the patch compared and its rim, turned any way), and so is the patch: they size the
+// memory, so they are the compiled model's.
+constexpr int kLook = int(Numbers<float>().model.follow.look_px), kPatch = int(Numbers<float>().model.follow.patch_px);
+static_assert(kLook % 2 == 1 && kPatch % 2 == 1, "a look and a patch have a middle pixel");
 static_assert(kPointEdge >= kLook / 2 + 2, "a point's look lies in the picture");
 
 // A track as follow keeps it.
@@ -93,7 +98,8 @@ struct FollowWork {
 void follow(const state::Body& body, const Working& picture, const Points& points, const SelfMotionResult& motion,
             const cross::Samples& imu_raw, const state::Sent& sent, FollowWork& work, Followed* io);
 
-// The tracks' shared motion less the picture's own (MOTION of the same two pictures).
+// The tracks' shared motion less the picture's own (MOTION, when it is of the same picture and can be used), and how
+// far they lie from where the camera's turn has them.
 struct TracksOff {
   bool any = false;
   kilo_rec_tracks_residual_t residual = {};

@@ -83,6 +83,10 @@ play_expect = { code = "kernel/mind/watch/stages.cpp", doc = "where the model ha
 play_residual = { code = "kernel/mind/watch/stages.cpp", doc = "the reading less that, the gyro's rate less the model's, and how much it has grown while the board's correction acts", fn = "watch::residual", id = 3, budget_us = 200, loop = true }
 play_judge = { code = "kernel/mind/watch/stages.cpp", doc = "go on, hold or stop", fn = "watch::judge", id = 4, budget_us = 200, loop = true }
 reduce = { code = "kernel/mind/vision/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "vision::reduce", id = 0, budget_us = 12000 }
+points = { code = "kernel/mind/vision/points.cpp", doc = "the corners of a working picture, in the squares that hold no track; or why it gives none", fn = "vision::points", work = "vision::PointsWork", id = 32, budget_us = 10000 }
+follow = { code = "kernel/mind/vision/follow.cpp", doc = "each track where the camera's turn and its own look have it in the new picture; new tracks at corners with none near", fn = "vision::follow", work = "vision::FollowWork", id = 33, budget_us = 22000 }
+tracks_check = { code = "kernel/mind/vision/follow.cpp", doc = "what the tracks did together against the picture's own motion, and against the camera's turn", fn = "vision::tracks_check", id = 34, budget_us = 300 }
+half = { code = "kernel/mind/vision/stages.cpp", doc = "the working picture: two raw pixels a side to one grey one", fn = "vision::half", id = 31, budget_us = 6000 }
 raw_pack = { code = "kernel/mind/vision/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "vision::pack_raw", id = 1, budget_us = 20000, lossless = true }
 arbiter = { code = "kernel/mind/state/owner.cpp", doc = "who has the body: whether what is asked may have him, who is given him, and that he is let go", fn = "state::arbiter", id = 8, budget_us = 100, loop = true }
 self_motion = { code = "kernel/mind/vision/self_motion.cpp", doc = "how the picture moved since the one before it, and what each block of it did", fn = "vision::self_motion", work = "vision::SelfMotionWork", id = 7, budget_us = 15000 }
@@ -246,9 +250,13 @@ WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, slot = "kilo_now_
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"] }
 FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 CAMERA_COUNTERS = { kind = "timing", from = "camera", rec = "CAMERA_COUNTERS", hz = 0, laptop = ["logs/pictures.py"] }
-EXPOSURE = { kind = "reading", from = "camera", rec = "EXPOSURE", hz = 0, laptop = ["logs/events.py", "logs/pictures.py"] }
+EXPOSURE = { kind = "reading", from = "camera", rec = "EXPOSURE", hz = 0, slot = "camera::Exposure", mind = ["mind/vision/points.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
 REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "vision::Reduced", repository = "DIGEST", gives_way = 2, mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
+HALF = { kind = "belief", from = "half", of = ["FRAME"], rec = "HALF", hz = 15, bytes = 77080, slot = "vision::Working", card = "NONE", network = "NONE", repository = "NONE", mind = ["mind/vision/points.cpp", "mind/vision/follow.cpp"] }
 RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "vision::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
+POINTS = { kind = "belief", from = "points", of = ["HALF", "TRACKS", "IMU_RAW", "POSE", "SET_HEAD", "SET_POSTURE", "EXPOSURE"], rec = "POINTS", hz = 15, slot = "vision::Points", mind = ["mind/vision/follow.cpp"], laptop = ["logs/pictures.py", "logs/stages.py"] }
+TRACKS = { kind = "belief", from = "follow", of = ["HALF", "POINTS", "MOTION", "IMU_RAW", "POSE", "SET_HEAD", "SET_POSTURE"], rec = "TRACKS", hz = 15, slot = "vision::Followed", gives_way = 2, mind = ["mind/vision/points.cpp", "mind/vision/follow.cpp"], laptop = ["logs/pictures.py", "logs/stages.py"] }
+TRACKS_RESIDUAL = { kind = "residual", from = "tracks_check", of = ["TRACKS", "MOTION"], rec = "TRACKS_RESIDUAL", hz = 15, slot = "vision::TracksOff", laptop = ["logs/sources.py", "logs/stages.py"] }
 MOTION = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "MOTION", hz = 15, slot = "vision::SelfMotionResult", laptop = ["logs/pictures.py", "logs/stages.py"] }
 SIGHT_EXPECTED = { kind = "prediction", from = "sight_check", of = ["MOTION", "IMU_RAW", "POSE", "SET_HEAD", "SET_POSTURE"], rec = "SIGHT_EXPECTED", hz = 15, slot = "cross::Sight", laptop = ["logs/stages.py"] }
 SIGHT_RESIDUAL = { kind = "residual", from = "sight_check", of = ["MOTION", "IMU_RAW", "POSE", "SET_HEAD", "SET_POSTURE"], rec = "SIGHT_RESIDUAL", hz = 15, slot = "cross::Sight", laptop = ["logs/sources.py", "logs/stages.py"] }

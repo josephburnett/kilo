@@ -99,6 +99,9 @@ TESTS += test_self_motion
 # tests that use those (made_run.h, made_scene.h).
 MADE_TESTS := test_made
 TESTS += test_made
+# The front half of sight (vision/points.h, follow.h) on made runs, each track held to the truth.
+MADE_TESTS += test_points test_follow
+TESTS += test_points test_follow
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.
@@ -135,6 +138,7 @@ HOST_OBJS := $(HOST_SRCS:%.cpp=$(B)/obj/host/%.o)
 
 # As kernel/Makefile builds it (the results are the same at any level: whole numbers).
 $(B)/obj/mind/vision/%.o: CXXFLAGS += -O3
+$(B)/frz/mind/vision/%.o: CXXFLAGS += -O3
 $(B)/obj/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
@@ -326,9 +330,9 @@ $(B)/bench_walks: tests/bench_walks.cpp $(CORE_OBJS)
 # The picture's own motion, a pair of pictures.
 $(B)/bench_self_motion: tests/bench_self_motion.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
-# Points and follow, a picture.
-$(B)/bench_points: tests/bench_points.cpp $(CORE_OBJS)
-	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
+# Points and follow, over a made walk (made_scene.h: on the frozen model's objects, as the tests of sight).
+$(B)/bench_points: tests/bench_points.cpp $(MADE_OBJS) $(FAST_OBJS) $(FROZEN_H)
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -MMD -MP $< $(MADE_OBJS) $(FAST_OBJS) -o $@
 # The checks of his sources against each other.
 $(B)/bench_cross: tests/bench_cross.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@

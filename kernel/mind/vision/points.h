@@ -1,9 +1,9 @@
 // points: the corners of one working picture (320 x 240 grey): places where the brightness turns sharply in two
 // directions, so that a small patch around one can be found again to a fraction of a pixel whichever way the picture
-// went. follow (follow.h) begins its tracks at them. The picture, the tracks there are, the gyro's samples and how the
-// sensor exposes are the only inputs; nothing is kept from one picture to the next.
+// went. follow (follow.h) begins its tracks at them. The picture, the tracks there are, the gyro's samples, the keys sent
+// and how the sensor exposes are the only inputs; nothing is kept from one picture to the next.
 //
-// The method: the gradient matrix. Over the patch about a place (7 x 7) the brightness gradients' products are summed;
+// The method: the gradient matrix. Over the patch about a place (`patch_px` a side) the brightness gradients' products are summed;
 // the smaller of the matrix's two own values is the mean squared gradient in the patch's weakest direction (match.h
 // Texture::weakest, the measure self_motion's blocks have as their texture). A flat place has none, an edge has it
 // in one direction only, a corner in both. It is also the matrix the alignment by gradients (match.h align) solves
@@ -26,7 +26,8 @@
 // the whole matrix's time. The matrix costs the same for every square.
 //
 // A picture gives none, and says why: too dark to hold any (its mean level under `dark_level`), or smeared by his own
-// turning: the gyro's rate over the time the sensor gathered light, by the lens, is more than `blur_px`.
+// turning: how far the gyro and the head's keys say the picture turned in the time the sensor gathered light for it
+// (cross/checks.h picture_turned), by the lens, is more than `blur_px`.
 //
 // Places are in 1/16 of a pixel from the picture's top left corner (a pixel's middle is half a pixel in). Whole
 // numbers only past the settings; the same picture gives the same points on the Pi and on the laptop.
@@ -35,7 +36,9 @@
 #include <stdint.h>
 
 #include "camera/camera.h"
+#include "proto/kilo_model.h"
 #include "cross/samples.h"
+#include "state/pose.h"
 #include "vision/tracks.h"
 #include "vision/working.h"
 
@@ -45,13 +48,10 @@ struct Body;
 }
 namespace vision {
 
-using ::vision::Track;
-using ::vision::Tracks;
-using ::vision::TracksSay;
-
 constexpr int kPlace = 16;  // a place is in 1/16 of a pixel
-// A point keeps this far from the picture's edge: the look follow takes of it (follow.h kLook) lies in the picture.
-constexpr int kPointEdge = 9;
+// A point keeps this far from the picture's edge: the look follow takes of it (follow.h kLook), between the pixels, lies in
+// the picture.
+constexpr int kPointEdge = int(Numbers<float>().model.follow.look_px) / 2 + 2;
 
 struct Point {
   uint16_t x, y;   // 1/16 px
@@ -73,7 +73,7 @@ struct Followed;
 struct PointsWork {
   static constexpr int kCells = 24 * 18;  // the finest grid: 320 x 240 in squares of 13.3 px
   static constexpr int kCellMost = 32;    // ... and the coarsest's square
-  static constexpr int kAsked = kCellMost + 2, kWide = kAsked + 6;
+  static constexpr int kAsked = kCellMost + 2, kWide = kAsked + int(Numbers<float>().model.points.patch_px) - 1;
   bool taken[kCells];
   int32_t product[3][kWide * kWide];  // a square's pixels and those around: the gradients' products
   int32_t sum[3][kAsked * kAsked];    // ... summed over the patch about each of its places
@@ -81,7 +81,7 @@ struct PointsWork {
 
 // before: the tracks of the picture before (follow's output as it stands).
 void points(const state::Body& body, const Working& picture, const Followed& before, const cross::Samples& imu_raw,
-            const camera::Exposure& exposure, PointsWork& work, Points* out);
+            const state::Sent& sent, const camera::Exposure& exposure, PointsWork& work, Points* out);
 
 }  // namespace vision
 }  // namespace kilo

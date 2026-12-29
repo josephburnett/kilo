@@ -66,6 +66,27 @@ def motion(s: flight.Stream) -> dict[str, Any]:
             "doubts": dict(Counter(P.MotionDoubt(m.doubt).name for m in ms if m.quality == 0).most_common())}
 
 
+def tracks(s: flight.Stream) -> dict[str, Any] | None:
+    """The points he followed (POINTS, TRACKS): how many a picture, how many pictures gave none and why, and how long a
+    track was seen. None: none recorded."""
+    ts = [r.rec for r in s.of(P.WalkRecord.TRACKS)]
+    if not ts:
+        return None
+    first: dict[int, int] = {}
+    last: dict[int, int] = {}
+    for k, t in enumerate(ts):
+        for i in t.id[:t.n]:
+            first.setdefault(i, k)
+            last[i] = k
+    lives = sorted(last[i] - first[i] + 1 for i in first)
+    ps = [r.rec for r in s.of(P.WalkRecord.POINTS)]
+    return {"pictures": len(ts), "tracks_mean": round(mean(t.n for t in ts), 1), "begun": sum(t.begun for t in ts),
+            "dropped": sum(t.dropped for t in ts), "says": dict(Counter(P.TracksSay(t.say).name for t in ts).most_common()),
+            "seen_pictures_middle": lives[len(lives) // 2] if lives else None, "marked": sum(bin(b).count("1") for t in ts for b in t.moved),
+            "points_mean": round(mean(p.n for p in ps), 1) if ps else None,
+            "smeared_px_most": round(max((p.blur for p in ps if p.blur != 0xFFFF), default=0) / 16, 1) if ps else None}
+
+
 def exposure(s: flight.Stream) -> dict[str, Any] | None:
     """The sensor's own exposure: its least and most over the recording. None: no EXPOSURE in it (report() says why not):
     how it exposed is not known, and nothing is made up for it."""
@@ -103,7 +124,7 @@ def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, 
     if fr and exposed is None:  # its format is from before EXPOSURE; he should have recorded it; or no change in this stretch
         none = "BEFORE" if not s.rec.says["senses"] else "MISSING" if s.rec.must_sense else "NO_CHANGE"
     return {"frames": len(fr), "missed": missed, "between_ms": round(mean(gaps) / 1000, 2) if gaps else None,
-            "stages": stages(s), "motion": motion(s), "exposure": exposed, "exposure_none": none, "receiver": receiver(s),
+            "stages": stages(s), "motion": motion(s), "tracks": tracks(s), "exposure": exposed, "exposure_none": none, "receiver": receiver(s),
             "pictures": pics,
             "shed": {k: {"count": n, "why": why.get(k, [])} for k, n in shed.items()},
             "loop_with": loop(s, True), "loop_without": loop(against) if against is not None else loop(s, False)}
@@ -121,6 +142,11 @@ def report_text(r: dict[str, Any], against: str = "") -> str:
     if (m := r["motion"])["pairs"]:
         out.append(f"motion      {m['pairs']} pictures against the one before: {m['used']} to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in m["doubts"].items()) or "none"))
+    if (t := r["tracks"]) is not None:
+        out.append(f"tracks      {t['pictures']} pictures, {t['tracks_mean']} tracks each ({t['points_mean']} new corners found); {t['begun']} begun, "
+                   f"{t['dropped']} dropped, a track seen in {t['seen_pictures_middle']} pictures (the middle one); {t['marked']} marked as moving "
+                   f"otherwise than the turn; said: " + ", ".join(f"{k} {v}" for k, v in t["says"].items())
+                   + f"; smeared {t['smeared_px_most']} px at most")
     if (c := r["receiver"]) is not None:
         out.append(f"receiver    {c['frames']} whole frames since the boot, {c['dropped']} dropped, {c['short_frames']} short, "
                    f"{c['rx_errors']} errors; the longest interrupt {c['isr_max_us']} us")

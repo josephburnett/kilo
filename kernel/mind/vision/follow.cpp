@@ -14,22 +14,22 @@ namespace {
 constexpr int kHalfLook = kLook / 2, kHalfPatch = kPatch / 2;
 constexpr int kRim = kPatch + 2;  // the patch with the pixel around it that its gradients need
 constexpr int kN = kPatch * kPatch;
-constexpr int kRoomPx = 2;        // the refinement may go this far from where the search left it
 static_assert(kPatch <= kAlignCols, "align takes the patch");
-static_assert(kPointEdge >= kHalfPatch + kRoomPx + 2, "a point can be looked for where it is");
+static_assert(kPointEdge >= kHalfPatch + 3, "a point can be looked for where it is");
 static_assert(kLook >= kRim + 4, "the look holds the patch turned any way");
 static_assert(kSubPx % kPlace == 0, "a place of a track is whole 1/256 px");
 static_assert(Tracks::kMost <= kMostShared && Tracks::kMost % 8 == 0, "the tracks' shared motion takes them all");
 
 struct Settings {
-  int search, search_new, step, least_cost, refresh_cost, lost, apart, merge, own, rounds;
+  int room, search, search_new, step, least_cost, refresh_cost, lost, apart, merge, own, rounds, blur_16, most;
   double hold_us;
   template <class F>
   explicit Settings(const F& f)
-      : search(int(f.search_px)), search_new(int(f.search_new_px)), step(max_i(1, int(f.search_step_px))),
+      : room(min_i(int(f.room_px), kPointEdge - kHalfPatch - 2)), search(int(f.search_px)), search_new(int(f.search_new_px)), step(max_i(1, int(f.search_step_px))),
         least_cost(kCostFull - int(f.match_pct) * kCostFull / 100), refresh_cost(kCostFull - int(f.refresh_pct) * kCostFull / 100),
         lost(int(f.lost_pictures)), apart(int(f.apart_px * kSubPx)), merge(int(f.merge_px * kSubPx)), own(int(f.own_px * kSubPx)),
-        rounds(int(f.align_rounds)), hold_us(double(f.hold_ms) * 1000) {}
+        rounds(int(f.align_rounds)), blur_16(int(16 * f.blur_px)),
+        most(min_i(int(f.tracks_most), int(Tracks::kMost))), hold_us(double(f.hold_ms) * 1000) {}
 };
 
 // The picture between its pixels at (x, y), 1/256 px from pixel (0, 0)'s middle; the caller keeps it inside.
@@ -95,7 +95,7 @@ bool find(const Settings& set, const Working& p, const View& view, const Kept& k
           Found* out) {
   // Every pixel read stays inside: the patch, the refinement's room, one to interpolate; and for the search as far as
   // it may then reach.
-  const int margin = kHalfPatch + kRoomPx + 2;
+  const int margin = kHalfPatch + set.room + 2;
   const int cx = px >> 8, cy = py >> 8;  // the pixel it lies in
   if (cx < margin || cy < margin || cx >= p.width - margin || cy >= p.height - margin) return false;
   reach = min_i(reach, min_i(min_i(cx, cy), min_i(p.width - 1 - cx, p.height - 1 - cy)) - margin) / set.step * set.step;
@@ -116,7 +116,7 @@ bool find(const Settings& set, const Working& p, const View& view, const Kept& k
   // Where it is predicted, first: the patch's first pixel lies kHalfPatch before the place. A match there that needs no
   // new look is it.
   int dx = px - kSubPx / 2 - kHalfPatch * kSubPx, dy = py - kSubPx / 2 - kHalfPatch * kSubPx, cost = kCostFull;
-  const bool there = align(a, kRim, p.px, p.width, kPatch, kPatch, t, gx, gy, patch, set.rounds, kRoomPx * kSubPx, &dx, &dy, &cost);
+  const bool there = align(a, kRim, p.px, p.width, kPatch, kPatch, t, gx, gy, patch, set.rounds, set.room * kSubPx, &dx, &dy, &cost);
   if (there && cost <= set.refresh_cost) return found(dx, dy, cost);
   // Else the best of the places around, and from there.
   int best = kCostFull + 1, bx = 0, by = 0;
@@ -139,7 +139,7 @@ bool find(const Settings& set, const Working& p, const View& view, const Kept& k
     }
   if (best > kCostFull) return false;
   int sx = (cx + bx - kHalfPatch) * kSubPx, sy = (cy + by - kHalfPatch) * kSubPx, searched;
-  if (align(a, kRim, p.px, p.width, kPatch, kPatch, t, gx, gy, patch, set.rounds, kRoomPx * kSubPx, &sx, &sy, &searched) &&
+  if (align(a, kRim, p.px, p.width, kPatch, kPatch, t, gx, gy, patch, set.rounds, set.room * kSubPx, &sx, &sy, &searched) &&
       (!there || searched < cost))
     dx = sx, dy = sy, cost = searched;
   else if (!there)
@@ -167,7 +167,9 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   const Settings set(body.numbers.model.follow);
   Tracks& out = f.tracks;
   out.frame = picture.seq;
-  out.say = points.say;
+  // (a picture smeared too far for new points may still show the tracks there are)
+  const bool smeared = points.blur != 0xFFFF && points.blur > set.blur_16;
+  out.say = points.say != TracksSay::BLURRED ? points.say : smeared ? TracksSay::BLURRED : TracksSay::OK;
   out.n = out.begun = out.dropped = 0;
   mem_zero(out.moved, sizeof out.moved);
   f.shared_any = false;
@@ -211,11 +213,11 @@ void follow(const state::Body& body, const Working& picture, const Points& point
 
   // Each track: where the turn has it, where it is.
   int64_t off_x = 0, off_y = 0;
-  int unmarked = 0, seen_before = 0;
+  int unmarked = 0;
+  bool was[Tracks::kMost];
   for (int i = 0; i < f.n; ++i) {
     Kept& k = f.kept[i];
-    if (k.seen) ++seen_before;
-    const bool was_seen = k.seen;
+    const bool was_seen = was[i] = k.seen;
     k.seen = k.moved = k.both = false;
     k.was_x = k.x, k.was_y = k.y;
     int32_t rx, ry;
@@ -229,7 +231,7 @@ void follow(const state::Body& body, const Working& picture, const Points& point
     const bool told = f.turn_known || f.by_motion;
     const int reach = told && (k.age == 0 || !was_seen) ? set.search_new : set.search;
     Found at;
-    if (points.say != TracksSay::OK || !find(set, picture, view, k, f.roll, px, py, reach, &at)) {
+    if (out.say != TracksSay::OK || !find(set, picture, view, k, f.roll, px, py, reach, &at)) {
       // not seen: carried on by the turn; gone once that takes it out of the picture or it was not seen too often
       k.x = rx, k.y = ry;
       const int cx = rx >> 8, cy = ry >> 8;
@@ -262,14 +264,15 @@ void follow(const state::Body& body, const Working& picture, const Points& point
       goes.lost = 255;
     }
   // Those gone leave; the rest keep their order.
-  int n = 0, seen = 0;
+  int n = 0, dropped = 0;
   for (int i = 0; i < f.n; ++i) {
+    dropped += was[i] && !f.kept[i].seen;
     if (f.kept[i].lost == 255) continue;
     if (n != i) f.kept[n] = f.kept[i];
-    seen += f.kept[n++].seen;
+    ++n;
   }
   f.n = uint8_t(n);
-  out.dropped = uint8_t(seen_before - seen);
+  out.dropped = uint8_t(dropped);
 
   // What the tracks seen in both pictures did together, as MOTION has it: the reduced picture's pixels, from its middle.
   int both = 0;
@@ -284,12 +287,17 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   f.shared_any = both >= 2 && shared_motion(body, work.blocks, both, kMidW, &f.shared);
 
   // New ones: the corners with no track near, the strongest first.
-  for (int i = 0; i < points.n && f.n < Tracks::kMost; ++i) {
+  for (int i = 0; i < points.n && f.n < set.most && points.say == TracksSay::OK; ++i) {
     const int32_t x = points.of[i].x * (kSubPx / kPlace), y = points.of[i].y * (kSubPx / kPlace);
     if (!can_begin(picture, view, x, y)) continue;
     bool near = false;
     for (int j = 0; j < f.n && !near; ++j) near = apart2(f.kept[j], x, y) < int64_t(set.apart) * set.apart;
     if (near) continue;
+    // (the numbers come round after 65536 tracks: one a live track has is passed over)
+    for (bool taken = true; taken; f.next_id += taken) {
+      taken = false;
+      for (int j = 0; j < f.n && !taken; ++j) taken = f.kept[j].id == f.next_id;
+    }
     Kept& k = f.kept[f.n++];
     k = {};
     k.id = f.next_id++;
@@ -310,9 +318,8 @@ void follow(const state::Body& body, const Working& picture, const Points& point
 }
 
 void tracks_check(const state::Body&, const Followed& f, const SelfMotionResult& m, TracksOff* out) {
-  out->any = false;
-  if (f.tracks.frame != m.motion.seq) return;
-  out->any = true;
+  out->any = f.t_us != 0;
+  if (!out->any) return;
   kilo_rec_tracks_residual_t& r = out->residual;
   r = {};
   r.seq = f.tracks.frame;
@@ -326,7 +333,7 @@ void tracks_check(const state::Body&, const Followed& f, const SelfMotionResult&
   if (!f.shared_any) return;
   r.agreeing = f.shared.agreeing;
   r.spread = f.shared.spread;
-  if (m.motion.quality == 0) return;
+  if (m.motion.seq != f.tracks.frame || m.motion.quality == 0) return;
   r.flags |= KILO_TRACKS_FLAGS_MOTION;
   r.x = int16_t(f.shared.shift_x - m.motion.shift_x);
   r.y = int16_t(f.shared.shift_y - m.motion.shift_y);

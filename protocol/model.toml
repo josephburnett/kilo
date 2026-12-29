@@ -1278,6 +1278,7 @@ disagree_tilt_deg = 5.0        # deg: the attitude is another than the gyro says
 disagree_gravity_deg = 2.0     # deg: ...than the accelerometer says ...
 disagree_joint_deg = 1.0       # deg: ...a joint than its keys say, where the board added nothing ...
 disagree_roll_deg = 2.0        # deg: ...a picture's turn than the gyro and the head say
+disagree_tracks_px = 0.5       # px of the reduced picture: ...what the tracks did together than the picture's own motion (on made rooms 0.1 at worst)
 disagree_late_ms = 20.0        # ms: a reading read this much later than it was taken: a tick
 clock_min_s = 100              # s: the board's second is held against the mind's over this much at least
 lag_tol_ms = 5.0               # ms: the model's delay is another than the recordings' from this on (and from their spread on)
@@ -1919,15 +1920,19 @@ align_rounds = 6
 # [model.camera_motion]'s: chosen on made scenes with known truth (kernel/host/tests/test_points.cpp), to be judged again
 # on his own pictures.
 [model.points]
+patch_px = 7
 corner_min = 40.0
 cell_px = 20
 cells_most = 48
 dark_level = 12
-blur_px = 1.5
+blur_px = 2.0
 
 # The points he follows from picture to picture (kernel/mind/vision/follow.h), in pixels of the working picture. Chosen on
 # made scenes (kernel/host/tests/test_follow.cpp), to be judged again on his own pictures.
 [model.follow]
+look_px = 15
+patch_px = 9
+room_px = 2
 search_px = 4
 search_new_px = 8
 search_step_px = 2
@@ -1939,6 +1944,8 @@ merge_px = 3.0
 own_px = 2.0
 hold_ms = 40
 align_rounds = 6
+blur_px = 5.0
+tracks_most = 160
 
 # The distance guard's quick stop (kernel/mind/guard/guard.h): how far he goes after the halt,
 # slack + v^2 / 2 decel. The decelerations are the planner's own stop (the support feet's travel from
@@ -2118,11 +2125,15 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "camera.rows_ms" = ["from the light of the picture's first row to its last row's", "ms", "GIVEN: 480 rows of 31.749 us, the line's time the sensor says (EXPOSURE line_ns, b44 to b54)"]
 "camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "MEASURED: on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
 "camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "MEASURED: as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
+"points.patch_px" = ["the patch a corner's score is of, a side (odd)", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "points.corner_min" = ["a corner's patch has at least this mean squared gradient in its weakest direction", "(grey levels/px)^2", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "points.cell_px" = ["the grid's squares, a side: one point each", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "points.cells_most" = ["so many of the squares that hold no track are asked for a point a picture, each in its turn", "", "CHOSEN: by the stage's time on the host, times what self_motion takes on Kilo over the host; to measure it: TIMING of the stage in the first sight session (item 471)"]
 "points.dark_level" = ["a picture whose mean brightness is under this holds no points", "grey levels", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
-"points.blur_px" = ["a picture his turning smeared further than this holds none", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"points.blur_px" = ["no new point is taken from a picture his turning smeared further than this", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.look_px" = ["a track's look, a side (odd): the patch compared and room to turn it", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.patch_px" = ["the patch of the look that is held against the picture, a side (odd)", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.room_px" = ["the placing to a fraction of a pixel may go this far from where it began", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "follow.search_px" = ["a track is looked for this far from where it is predicted", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "follow.search_new_px" = ["... one begun in the picture before, or when the gyro did not say how he turned", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "follow.search_step_px" = ["the places looked at are this far apart; the refinement does the rest", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
@@ -2133,6 +2144,8 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "follow.merge_px" = ["two tracks within this of each other are one", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "follow.own_px" = ["a track further than this from where the camera's turn has it is marked as moving otherwise", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "follow.hold_ms" = ["the gyro's last rates stand for what is not heard of it yet, at most this long", "ms", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.blur_px" = ["a picture his turning smeared further than this shows no track", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.tracks_most" = ["he follows at most this many at once (vision/tracks.h has room for 160)", "", "CHOSEN: by the stage's time on the host, times what self_motion takes on Kilo over the host; to measure it: TIMING of the stage in the first sight session (item 471)"]
 "follow.align_rounds" = ["a look is moved onto its match in at most this many steps", "", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "CHOSEN: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
 "camera_motion.rows" = ["...and down", "", "CHOSEN: as cols; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]

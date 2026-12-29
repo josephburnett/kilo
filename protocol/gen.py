@@ -378,7 +378,7 @@ def validate_host(spec: dict) -> None:
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "codes", "hz", "walk_hz", "card", "network", "repository", "gives_way", "live",
                "mind", "laptop", "slot", "every", "bytes"}
 STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
-MOST_STAGES = 32
+MOST_STAGES = 256  # rec_timing.stage is a byte
 SINKS = ("card", "network", "repository")
 
 
@@ -473,7 +473,7 @@ def validate_streams(spec: dict) -> None:
         if len(set(ids)) != len(ids):
             raise SpecError(f"streams: {what} {sorted({i for i in ids if ids.count(i) > 1})} are taken twice")
     if not all(0 <= s["id"] < MOST_STAGES for s in stages.values() if "id" in s):
-        raise SpecError(f"streams: a stage id is under {MOST_STAGES} (each has its place in memory)")
+        raise SpecError(f"streams: a stage id is under {MOST_STAGES} (a byte in TIMING and TIMES)")
     if set(spec["slots"]) - set(msgs):
         raise SpecError(f"streams: [slots] is of body link messages, one of {sorted(spec['slots'])} is not")
     for n, st in makers.items():
@@ -615,7 +615,7 @@ def slot_of(spec: dict, stream: str, whole: bool = False) -> tuple[str, str] | N
 
 def record_struct(spec: dict, kind: str) -> str | None:
     """The struct a record of this kind starts with (None: text, or a body link frame)."""
-    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark", "REDUCED": "rec_picture", "RAW": "rec_picture"}
+    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark", **dict.fromkeys(("REDUCED", "HALF", "RAW"), "rec_picture")}
     return fixed.get(kind) or next((n for n, s in spec["structs"].items() if s.get("record") == kind), None)
 
 
@@ -1103,9 +1103,9 @@ MODEL_TABLES = {
     "camera_motion": {"cols": 0, "rows": 0, "search_pct": 0, "search_deg": 0, "search_turns": 0, "contrast_min": 0,
                       "texture_min": 0, "match_pct": 0, "agree_width_pct": 0, "blocks": 2, "fit_pct": 2, "margin_pct": 2,
                       "agree_pct": 2, "lead_pct": 2, "rival_px": 0, "refine_px": 0, "group_min": 0, "proposals": 0, "align_rounds": 0},
-    "points": {"corner_min": 0, "cell_px": 0, "cells_most": 0, "dark_level": 0, "blur_px": 0},
-    "follow": {"search_px": 0, "search_new_px": 0, "search_step_px": 0, "match_pct": 0, "refresh_pct": 0, "lost_pictures": 0,
-               "apart_px": 0, "merge_px": 0, "own_px": 0, "hold_ms": 0, "align_rounds": 0},
+    "points": {"patch_px": 0, "corner_min": 0, "cell_px": 0, "cells_most": 0, "dark_level": 0, "blur_px": 0},
+    "follow": {"look_px": 0, "patch_px": 0, "room_px": 0, "search_px": 0, "search_new_px": 0, "search_step_px": 0, "match_pct": 0, "refresh_pct": 0, "lost_pictures": 0,
+               "apart_px": 0, "merge_px": 0, "own_px": 0, "hold_ms": 0, "align_rounds": 0, "blur_px": 0, "tracks_most": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,

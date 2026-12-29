@@ -27,7 +27,7 @@ namespace stream {
 struct Note {
   uint8_t kind;  // enum walk_record
   uint8_t len;
-  uint8_t data[sizeof(kilo_rec_exposure_t)];  // the longest there is
+  uint8_t data[sizeof(kilo_rec_tracks_residual_t)];  // the longest there is
 };
 
 class Notes {

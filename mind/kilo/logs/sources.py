@@ -81,7 +81,8 @@ def zeros(rows: list[dict[str, Any]]) -> tuple[list[float], float, float] | None
 def limits() -> dict[str, float]:
     """From how much on a residual is a disagreement (here, and the board's against its own code: kilo.logs.board)."""
     return {"tilt_deg": P.LOOP_CROSS_DISAGREE_TILT_DEG, "gravity_deg": P.LOOP_CROSS_DISAGREE_GRAVITY_DEG,
-            "joint_deg": P.LOOP_CROSS_DISAGREE_JOINT_DEG, "roll_deg": P.LOOP_CROSS_DISAGREE_ROLL_DEG, "late_ms": P.LOOP_CROSS_DISAGREE_LATE_MS}
+            "joint_deg": P.LOOP_CROSS_DISAGREE_JOINT_DEG, "roll_deg": P.LOOP_CROSS_DISAGREE_ROLL_DEG, "tracks_px": P.LOOP_CROSS_DISAGREE_TRACKS_PX,
+            "late_ms": P.LOOP_CROSS_DISAGREE_LATE_MS}
 
 
 def residuals(rec: recording.Recording) -> dict[str, Any]:
@@ -99,9 +100,22 @@ def residuals(rec: recording.Recording) -> dict[str, Any]:
         if abs(v) > limit:
             apart.append({"t_s": round(t, 2), "what": name, "off": round(v, 2), "unit": unit, **more})
 
+    def tracks_off(r: Any, t: float) -> None:
+        """The tracks against the picture's own motion (px of the reduced picture) and against the camera's turn (px of the
+        working one)."""
+        if r.flags & P.TracksFlags.MOTION:
+            add("tracks x", t, r.x / 256, lim["tracks_px"], "px")
+            add("tracks y", t, r.y / 256, lim["tracks_px"], "px")
+            add("tracks roll", t, r.roll / 256, lim["roll_deg"])
+        if r.flags & P.TracksFlags.TURN:
+            add("tracks off the turn x", t, r.turn_x / 256, math.inf, "px")
+            add("tracks off the turn y", t, r.turn_y / 256, math.inf, "px")
+
     for kind, t_us, p, _, made in stages.replay(stages.records(rec)):
         if kind == R.RX and p[0] == P.Telemetry.ID and len(p) == 2 + P.Telemetry.MAX_LEN:
             said = P.Telemetry.unpack(p[2:])
+        if kind == R.TRACKS_RESIDUAL and not (made and R.TRACKS_RESIDUAL in made):
+            tracks_off(P.RecTracksResidual.unpack(p), t_us / 1e6)
         if not made:
             continue
         t = t_us / 1e6
@@ -131,6 +145,8 @@ def residuals(rec: recording.Recording) -> dict[str, Any]:
                 if off != -32768:  # (its balance and its limits: what the board itself says it added)
                     add("joints" if own else "joints with the board's correction", t, off / 16, lim["joint_deg"] if own else math.inf,
                         joint=JOINT[k])
+        if R.TRACKS_RESIDUAL in made:  # (made again where the recording has the pictures; else as he recorded it, below)
+            tracks_off(P.RecTracksResidual.unpack(made[R.TRACKS_RESIDUAL]), t)
         if R.SIGHT_RESIDUAL in made:
             s = P.RecSightResidual.unpack(made[R.SIGHT_RESIDUAL])
             add("picture roll", t, s.roll / 256, lim["roll_deg"])

@@ -234,6 +234,8 @@ void test_the_streams() {
          frames.size(), small.size(), raw.size());
   CHECK(ran[KILO_STAGE_REDUCE] == frames.size() && ran[KILO_STAGE_RAW_PACK] == raw.size() &&
         ran[KILO_STAGE_SELF_MOTION] == frames.size() - 1);
+  CHECK(ran[KILO_STAGE_HALF] == frames.size() && ran[KILO_STAGE_POINTS] == frames.size() && ran[KILO_STAGE_FOLLOW] == frames.size() &&
+        ran[KILO_STAGE_TRACKS_CHECK] == frames.size());
   // each picture is its own frame's: made again here from the pattern
   std::vector<uint16_t> px((size_t)camera::kWidth * camera::kHeight);
   static vision::Reduced want_small;
@@ -338,6 +340,80 @@ void test_the_picture_moves() {
   CHECKF(reduced >= 45 && motions == reduced - 1 && (blocks == 3 || blocks == 4) && alike == blocks && others > motions / 2,
          "%u pictures, %u motions, %u blocks (%u alike), %u others", (unsigned)reduced, (unsigned)motions, (unsigned)blocks,
          (unsigned)alike, (unsigned)others);
+}
+
+// A wall of patches that moves across the picture, a known way a frame: every working picture's corners are counted
+// (POINTS), the tracks through it are recorded (TRACKS) and go the way the wall goes, and what they did together is the
+// picture's own motion (TRACKS_RESIDUAL); the recording's whole frames through the stages again give tracks too.
+void test_the_tracks() {
+  constexpr double kStep = 3;  // px of the working picture a frame
+  VisionRig r(32u << 20, [](uint32_t x, uint32_t y, uint32_t seq) {
+    static std::vector<uint16_t> cell(320 * 240);  // of 2 x 2 pixels: a pixel of the working picture
+    static uint32_t made_for = 0;
+    if (made_for != seq) {
+      made_for = seq;
+      const double dx = kStep * seq, dy = -kStep / 2 * seq;
+      for (uint32_t j = 0; j < 240; j++)
+        for (uint32_t i = 0; i < 320; i++) {
+          double sum = 0;  // the wall's mean over the pixel: four places of it
+          for (int k = 0; k < 4; k++) {
+            const double u = i + 0.25 + 0.5 * (k % 2) - dx, v = j + 0.25 + 0.5 * (k / 2) - dy, a = 0.87 * u + 0.5 * v, b = -0.5 * u + 0.87 * v;
+            sum += 500 + 300 * (2 * made::lattice((int)std::floor(a / 26), (int)std::floor(b / 26), 3) - 1) +
+                   120 * (2 * made::lattice((int)std::floor(a / 6.5), (int)std::floor(b / 6.5), 4) - 1);
+          }
+          cell[j * 320 + i] = (uint16_t)(sum / 4);
+        }
+    }
+    return cell[y / 2 * 320 + x / 2];
+  });
+  r.start();
+  r.run_ms(3300);
+  const std::vector<Rec> rs = ram_records(r.mind.recorder().flight());
+  uint32_t frames = 0, points = 0, tracks = 0, residuals = 0, with_motion = 0, went = 0, held = 0, last = 0, marked = 0;
+  std::map<uint16_t, std::pair<uint16_t, uint16_t>> at;  // each track in the picture before
+  static Replay again;
+  uint32_t tracked = 0, tracked_n = 0;
+  for (const Rec& x : rs) {
+    again.feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    if (const vision::Followed* f = again.tracked()) tracked++, tracked_n += f->tracks.n;
+    frames += x.kind == KILO_WALK_RECORD_FRAME;
+    if (x.kind == KILO_WALK_RECORD_POINTS) {
+      const kilo_rec_points_t p = as<kilo_rec_points_t>(x.payload);
+      points++;
+      CHECKF(p.say == KILO_TRACKS_SAY_OK && p.level > 80 && p.level < 170 && p.blur == 0xFFFF, "%u: say %u, level %u, blur %u", (unsigned)p.seq, p.say, p.level, p.blur);
+    } else if (x.kind == KILO_WALK_RECORD_TRACKS) {
+      const kilo_rec_tracks_t t = as<kilo_rec_tracks_t>(x.payload);
+      tracks++;
+      CHECK(t.say == KILO_TRACKS_SAY_OK && (last == 0 || t.seq == last + 1));
+      last = t.seq;
+      if (tracks > 6) CHECKF(t.n >= 60, "%u: %u tracks", (unsigned)t.seq, t.n);
+      std::map<uint16_t, std::pair<uint16_t, uint16_t>> now;
+      for (unsigned i = 0; i < t.n; i++) {
+        now[t.id[i]] = {t.x[i], t.y[i]};
+        const auto was = at.find(t.id[i]);
+        if (was == at.end()) continue;
+        held++;
+        went += std::abs(t.x[i] - was->second.first - kStep * 16) <= 6 && std::abs(t.y[i] - was->second.second + kStep * 8) <= 6;
+      }
+      at = now;
+    } else if (x.kind == KILO_WALK_RECORD_TRACKS_RESIDUAL) {
+      const kilo_rec_tracks_residual_t o = as<kilo_rec_tracks_residual_t>(x.payload);
+      residuals++;
+      // (he stands and the gyro says so: a wall that moves by itself is marked, every track of it)
+      if (o.flags & KILO_TRACKS_FLAGS_TURN && o.tracks > 40) marked += o.moved * 10 >= o.tracks * 9;
+      if (!(o.flags & KILO_TRACKS_FLAGS_MOTION)) continue;
+      with_motion++;
+      CHECKF(std::abs(o.x) <= 80 && std::abs(o.y) <= 80 && std::abs(o.roll) <= 100 && o.agreeing >= 40, "%u: %d %d px/256, %d deg/256, %u of %u agree",
+             (unsigned)o.seq, o.x, o.y, o.roll, o.agreeing, o.tracks);
+    }
+  }
+  CHECKF(frames >= 45 && points == frames && tracks == frames && residuals == frames, "%u frames: %u POINTS, %u TRACKS, %u TRACKS_RESIDUAL", (unsigned)frames,
+         (unsigned)points, (unsigned)tracks, (unsigned)residuals);
+  CHECKF(with_motion >= frames - 12 && held > 2000 && went * 100 >= held * 95 && marked >= frames / 2,
+         "%u held to MOTION; %u of %u track steps went with the wall; marked as moving by itself in %u pictures", (unsigned)with_motion, (unsigned)went,
+         (unsigned)held, (unsigned)marked);
+  // (one whole frame in five seconds: the first)
+  CHECKF(tracked == 1 && tracked_n >= 30, "the recording's whole frames through the stages again: %u, %u tracks", (unsigned)tracked, (unsigned)tracked_n);
 }
 
 // A flash has the UART for seconds and the body is silent; the worker goes on, and the loop goes on taking what
@@ -536,6 +612,7 @@ int main() {
   test_the_streams();
   test_no_pictures_in_maintenance();
   test_the_picture_moves();
+  test_the_tracks();
   test_while_the_board_is_flashed();
   test_no_camera();
   test_what_sight_did_not_get();
