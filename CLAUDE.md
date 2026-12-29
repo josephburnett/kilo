@@ -32,7 +32,7 @@ The second half of the strategy: use the data you have.
 - Small choices inside something he already approved (the exact look of a signal, a wording, a default) are yours: pick the simple, consistent one, do it, and mention it in a line. Ask him only about what changes how Kilo behaves at large, and never about what a recording can tell you.
 - Keep the Todoist project tidy: sections for decisions, for the next floor run, for measurements and for later; no made-up priorities; he answers in a task's comments, so read them; tick off what is answered.
 - Summarise a run with the run card (`python -m kilo.logs card`), read whole, never from cut-down output. "None" needs a count over the whole boot.
-- No typed limit is a fact. A limit that refuses a move is learned from what the recordings show he held or failed, and moved by recorded probes.
+- No typed limit is a fact. What he can hold is learned from what the recordings show he held or failed, and it never refuses a move: it says how the move is expected to end, and each play tests that. A move is refused only for a battery too low for it, a failed motion sensor, a pose his servos cannot reach, or no way to it from where he is. Every trick may play, from its key or in the random mode: he learns from what happens.
 
 ## The goal
 
