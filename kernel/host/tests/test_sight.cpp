@@ -33,7 +33,7 @@ std::vector<Rec> records_of(const std::vector<uint8_t>& blocks) {
   return out;
 }
 
-bool of_the_map(uint8_t kind) { return kind >= KILO_WALK_RECORD_WHERE && kind <= KILO_WALK_RECORD_MAP_FILE; }
+bool of_the_map(uint8_t kind) { return kind >= KILO_WALK_RECORD_WHERE && kind <= KILO_WALK_RECORD_ACT_CHOICE; }
 
 // What a run's WHERE records come to against where he was.
 struct Came {

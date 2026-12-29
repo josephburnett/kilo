@@ -28,10 +28,11 @@ struct Pen {
   uint64_t* unsaid;
 
   // What its evidence makes a cell now; its row is to be said when that is not what was last said.
-  void settle(int i, int j) {
+  void settle(int i, int j) { settle(i, j, g.at[i][j].walkable()); }
+  // walked: he might walk on it before what was just put in.
+  void settle(int i, int j, bool walked) {
     Cell& c = g.at[i][j];
     const Floor was = c.is();
-    const bool walked = c.walkable();
     const Floor is = c.odds >= n.blocked_at ? ((c.bits & Cell::kNoFloor) ? Floor::DROP : Floor::BLOCKED)
                      : c.odds <= -n.free_at ? Floor::FREE
                                             : Floor::UNKNOWN;
@@ -49,9 +50,10 @@ struct Pen {
   }
   void free(int i, int j, bool floor) {
     Cell& c = g.at[i][j];
+    const bool walked = c.walkable();
     step(i, j, -n.free_step);
     if (floor && c.odds <= -n.free_at) c.bits |= Cell::kFloor;
-    settle(i, j);
+    settle(i, j, walked);
   }
   void block(int i, int j, int by, bool no_floor) {
     Cell& c = g.at[i][j];
@@ -98,7 +100,7 @@ void begin(Grid* g, double cell_mm, double x, double y) {
 
 void say_at(const Grid& g, uint32_t frame, uint8_t event, Gridded::Told* t) {
   t->at = true;
-  t->a = {frame, s32(g.x0), s32(g.y0), u16(g.cell_mm * 10), event};
+  t->a = {frame, s32(g.x0), s32(g.y0), u16(g.cell_mm * 10), (uint8_t)kSide, event};
 }
 
 void all_unsaid(Gridded* g) {
@@ -144,10 +146,6 @@ void beam(const state::Body& body, const Estimate& e, Pen& pen, Gridded::Told* t
   const Beam b = beam_of(body, e, e.last_view);
   if (!b.any) return;
   const double mm = e.scale, most = num.loops.range.max_mm, reading = e.heard.range_echo ? (double)e.heard.range_mm : 0;
-  const bool is_floor = reading > 0 && b.floor_mm > 0 && reading >= b.floor_mm && reading <= b.far_mm;
-  const bool no_floor = b.floor_in_reach && !is_floor && (reading == 0 || reading > b.far_mm);
-  const bool thing = reading > 0 && !is_floor && !no_floor;
-
   // The check: the first blocked cell along the axis, as the grid had it.
   const Grid& g = pen.g;
   double expected = 0;
@@ -157,6 +155,12 @@ void beam(const state::Body& body, const Estimate& e, Pen& pen, Gridded::Told* t
     if (!cell_at(g, b.ox + b.gx * t, b.oy + b.gy * t, &i, &j)) break;
     if (g.at[i][j].is() == Floor::BLOCKED) expected = t * mm / b.flat;
   }
+  // An echo from where the floor would answer is the floor's, unless the grid has something standing just there: then it
+  // is that thing again.
+  const bool known_thing = expected > 0 && d_fabs(reading - expected) <= g.cell_mm * mm;
+  const bool is_floor = reading > 0 && b.floor_mm > 0 && reading >= b.floor_mm && reading <= b.far_mm && !known_thing;
+  const bool no_floor = b.floor_in_reach && !is_floor && !known_thing && (reading == 0 || reading > b.far_mm);
+  const bool thing = reading > 0 && !is_floor && !no_floor;
   told->range = true;
   told->r = {e.frame, u16(reading), u16(expected), (int16_t)(reading > 0 && expected > 0 ? s16(reading - expected) : 0), u16(b.floor_mm),
              (uint8_t)((reading > 0 ? KILO_RANGE_GRID_FLAGS_ECHO : 0) | (is_floor ? KILO_RANGE_GRID_FLAGS_FLOOR : 0) |
@@ -220,24 +224,27 @@ void stood(const ModelNumbers& num, const Estimate& e, Pen& pen) {
 void decay(const ModelNumbers::Loops::Grid& n, double time_s, Pen& pen, double* done) {
   const double due = time_s * kSide / n.decay_s;
   if (due < *done) *done = due;  // (the estimate began anew)
-  int rows = (int)(due - *done);
-  if (rows > kSide) *done = due - kSide, rows = kSide;
+  const double behind = due - *done;
+  // a whole pass or more behind (a while without a picture): every cell as many steps at once; else a row or so a picture
+  const bool whole = behind >= kSide;
+  const int by = !whole ? 1 : behind / kSide >= n.sure_most ? n.sure_most : (int)(behind / kSide), rows = whole ? kSide : (int)behind;
   for (int r = 0; r < rows; r++) {
     const int i = (int)((uint64_t)(*done + r) % kSide);
     for (int j = 0; j < kSide; j++) {
       Cell& c = pen.g.at[i][j];
       if (c.odds == 0) continue;
-      c.odds = (int8_t)(c.odds > 0 ? c.odds - 1 : c.odds + 1);
+      c.odds = (int8_t)(c.odds > by ? c.odds - by : c.odds < -by ? c.odds + by : 0);
       pen.settle(i, j);
     }
   }
-  *done += rows;
+  *done = whole && by == n.sure_most ? due : *done + (double)by * rows;
 }
 
 // The cells that are no longer what was last said, row by row, as many as a picture may say.
 void say(const ModelNumbers& num, uint32_t frame, Gridded* out) {
   Gridded::Told& t = out->told;
-  const int most = num.loops.grid.told_most < 11 * Gridded::Told::kCellsMost ? num.loops.grid.told_most : 11 * Gridded::Told::kCellsMost;
+  constexpr int kARecord = sizeof(kilo_rec_grid_cells_t::cells) / 3;  // cells a record holds
+  const int most = num.loops.grid.told_most < kARecord * Gridded::Told::kCellsMost ? num.loops.grid.told_most : kARecord * Gridded::Told::kCellsMost;
   int said = 0;
   for (int i = 0; i < kSide && said < most; i++) {
     if (!(out->unsaid[i / 64] >> (i % 64) & 1)) continue;
@@ -249,8 +256,8 @@ void say(const ModelNumbers& num, uint32_t frame, Gridded* out) {
         whole = false;
         break;
       }
-      kilo_rec_grid_cells_t& r = t.c[said / 11];
-      if (said % 11 == 0) r = {}, r.frame = frame, t.cells = (uint8_t)(said / 11 + 1);
+      kilo_rec_grid_cells_t& r = t.c[said / kARecord];
+      if (said % kARecord == 0) r = {}, r.frame = frame, t.cells = (uint8_t)(said / kARecord + 1);
       r.cells[r.n * 3] = (uint8_t)i, r.cells[r.n * 3 + 1] = (uint8_t)j, r.cells[r.n * 3 + 2] = said_of(num, c);
       r.n++, said++;
       c.bits = (uint8_t)((c.bits & ~Cell::kSaid) | said_bits(c));
@@ -275,7 +282,7 @@ Beam beam_of(const state::Body& body, const Estimate& e, const View& v) {
   b.high = v.beam_at[2];
   const double down = -v.beam[2], cone = num.model.sensor.ultrasonic_cone_deg, most = num.loops.range.max_mm;
   b.down_deg = (double)planner::m_atan2((real)down, (real)b.flat) / kRad;
-  b.floor_mm = b.high > 0 ? perception::Range::floor_from(num.loops.range, num.model.sensor, b.down_deg, b.high) : 0;
+  b.floor_mm = b.high > 0 ? perception::Range::floor_rim_from(num.loops.range, num.model.sensor, b.down_deg, b.high) : 0;
   if (b.floor_mm > 0) {
     b.axis_mm = b.high / down;
     b.rim_mm = b.high / sine(d_min(b.down_deg + cone, 90.0) * kRad);
@@ -295,8 +302,8 @@ void feet_of(const ModelNumbers& num, const Estimate& e, double* x, double* y) {
 }
 
 uint8_t said_of(const ModelNumbers& n, const Cell& c) {
-  const int sure = c.sure() * 31 / (n.loops.grid.sure_most > 0 ? n.loops.grid.sure_most : 1);
-  return (uint8_t)((c.bits & (Cell::kIs | Cell::kFloor)) | (sure > 31 ? 31 : sure) << 3);
+  const int sure = c.sure() * 0x1F / (n.loops.grid.sure_most > 0 ? n.loops.grid.sure_most : 1);
+  return (uint8_t)((c.bits & (Cell::kIs | Cell::kFloor)) | (sure > 0x1F ? 0x1F : sure) << 3);
 }
 
 void grid_clear(uint32_t frame, Gridded* g) {
@@ -328,6 +335,17 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
   decay(n, e.time_s, pen, &out->decayed);
   // (lost, where he is is carried on by his steps alone: nothing he then hears is put anywhere)
   if (!e.lost && e.last_level) {
+    // moved further than his steps carry him: the floor he knew is of another place
+    const double dt = e.time_s - out->was_s, far = root((e.x - out->was_x) * (e.x - out->was_x) + (e.y - out->was_y) * (e.y - out->was_y)) * e.scale;
+    if (out->was && dt >= 0 && far > 2 * d_fabs((double)e.told.w.speed) * dt + n.jump_mm)
+      for (int i = 0; i < kSide; i++)
+        for (int j = 0; j < kSide; j++)
+          if (out->own.at[i][j].bits & Cell::kFloor) {
+            const bool walked = out->own.at[i][j].walkable();
+            out->own.at[i][j].bits &= (uint8_t)~Cell::kFloor;
+            pen.settle(i, j, walked);
+          }
+    out->was = true, out->was_x = e.x, out->was_y = e.y, out->was_s = e.time_s;
     follow(n, e.x, e.y, e.frame, out);
     if (e.heard.range_fresh) beam(body, e, pen, &out->told);
     landmarks(num, e, pen, &out->landmark_at);

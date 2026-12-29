@@ -354,7 +354,7 @@ ir 0x02      # B6: stand
 wait 2
 ir 0x68      # A4: trot forward
 wait 5
-ir 0xE2      # C7: freeze (the quick stop)
+ir 0x02      # B6: stand (the quick stop first)
 wait 2
 end
 END
@@ -381,7 +381,7 @@ ir 0x02      # B6: stand
 wait 3
 ir 0x68      # A4: trot forward
 wait 3
-ir 0xE2      # C7: freeze (the quick stop)
+ir 0x02      # B6: stand (the quick stop first)
 wait 2
 att 0 0 60 0 0   # shaken
 wait 0.3
@@ -1018,7 +1018,7 @@ EOF
 
 # ---- the remote, the behaviour, perception, the intents: runs with no laptop in them ---------------------------
 
-# stand, trot, faster, slower, turn, stand, freeze, rest, calibration posture, behaviour
+# stand, trot, faster, slower, turn, stand, the exploring mode, rest, calibration posture, behaviour
 section_remote_keys() {
     script <<'END'
 wait 1
@@ -1037,11 +1037,9 @@ ir 0x02      # B6: stand (the quick stop, then the posture)
 wait 4
 ir 0x68      # A4: trot forward again, at 1x
 wait 2
-ir 0xE2      # C7: freeze (the quick stop, the body in STANCE)
-wait 1
-ir 0x62      # B7: refused while frozen
-wait 0.3
-ir 0xA2      # A7: rest
+ir 0xE2      # C7: the exploring mode (the walk's quick stop first)
+wait 1.5
+ir 0xA2      # A7: ends it, rest
 wait 1.5
 ir 0x90      # C5: the calibration posture
 wait 1.5
@@ -1059,7 +1057,7 @@ keys = r.keys()
 print("  ", keys)
 check(keys == [("B6", "DONE", "NONE"), ("A4", "DONE", "NONE"), ("B7", "DONE", "NONE"), ("B5", "DONE", "NONE"),
                ("A6", "DONE", "NONE"), ("C1", "NO_ACTION", "NONE"), ("B6", "DONE", "NONE"), ("A4", "DONE", "NONE"),
-               ("C7", "DONE", "NONE"), ("B7", "REFUSED", "FROZEN"), ("A7", "DONE", "NONE"), ("C5", "DONE", "NONE"),
+               ("C7", "DONE", "NONE"), ("A7", "DONE", "NONE"), ("C5", "DONE", "NONE"),
                ("A5", "DONE", "NONE"), ("B6", "DONE", "NONE")], "what became of each key")
 # A4 the trot, B7 faster, B5 as before, A6 to the left, then A4 again
 goals = r.all("WALK_GOAL")
@@ -1069,10 +1067,11 @@ check(len(goals) == 5 and v[1] > v[0] > 0 and v[2:] == [v[0]] * 3, f"the speeds 
 check(steer[3] > 0 and steer[:3] + steer[4:] == [0] * 4, f"the steering asked: {steer}")
 check([(e["ok"], e["streamed"]) for e in r.all("WALK_END")] == [(1, 1)] * 2 and
       [s["quick"] for s in r.all("WALK_STOP")] == [1, 1], "B6 and C7 each ended a walk by the quick stop")
-check(len(r.all("SIGNAL", name="refused")) == 1, "the refused signal: once, for the key refused")
-# in turn: B6 stood him up; A7 thawed and rested him; C5's posture; A5's runner chose, until B6 stopped it
+check(len(r.all("SIGNAL", name="refused")) == 0, "no key was refused: no refused signal")
+# in turn: B6 stood him up; C7 put him into the exploring mode, A7 took him out and rested him; C5's posture; A5's runner chose, until B6 stopped it
 r.in_order(("INTENT", dict(event=P.IntentEvent.REACHED, goal=S.STANDING)),
-           ("ACTIVITY", dict(holder=P.Activity.FROZEN)),
+           ("ACT", dict(event=P.ActEvent.MODE_ON)),
+           ("ACT", dict(event=P.ActEvent.MODE_OFF)),
            ("REQUEST", dict(asker=P.RequestAsker.KEY, what=W.POSTURE, accepted=1, posture=P.Posture.REST)),
            ("PLAY_END", dict(trick="be_resting", reason=P.PlayEnd.DONE)),
            ("REQUEST", dict(asker=P.RequestAsker.KEY, what=W.POSTURE, accepted=1, posture=P.Posture.CALIB)),

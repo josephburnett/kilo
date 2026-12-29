@@ -76,6 +76,14 @@ struct Hit {
 };
 enum class Seen { YES, HIDDEN, OUTSIDE };  // behind something, or his face; past the picture's edge, or behind him
 
+// The first face of a room a ray meets, from a point along a way (of any length).
+Hit cast(const Room& room, const P3& from, const P3& way);
+// What the distance sensor hears in a room from where he is, his head as it is: the nearest thing in its cone that throws
+// the sound back, mm; 0: nothing. A face it meets at a flatter angle than the floor's when it first hears that ([model.sensor]
+// ultrasonic_floor_tilt_deg) throws it away. (Scene::echo_mm is this along a run; a room he moves through by himself,
+// tests/explore_rig.h, asks here.)
+double echo_mm(const Room& room, const kilo::state::Body& body, const Where& where, const Head& head);
+
 class Scene {
  public:
   Scene(const Room& room, const Run& run, const Seeing& seeing = Seeing());
@@ -97,15 +105,13 @@ class Scene {
   Hit hit(uint32_t seq, double u, double v) const;                 // (as if his face were not there)
   Seen sees(uint32_t seq, const P3& at, double* u, double* v) const;
 
-  // What the distance sensor hears at a moment: the nearest thing in its cone that throws the sound back, mm; 0: nothing. A
-  // face it meets at a flatter angle than the floor's when it first hears that ([model.sensor] ultrasonic_floor_tilt_deg)
-  // throws it away.
+  // What the distance sensor hears at a moment (echo_mm() above, where the run has him then).
   double echo_mm(int64_t t_us) const;
   // ... into the run's TELEMETRYs, a new one every fourth tick, as the board has it.
   void echoes(Run* run) const;
 
  private:
-  Hit ray(const P3& from, const P3& way) const;
+  Hit ray(const P3& from, const P3& way) const { return cast(room_, from, way); }
   void paint(uint32_t seq);
   const Room room_;
   const Run& run_;

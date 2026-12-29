@@ -161,17 +161,17 @@ void RemoteControl::reset_motion() {
 void RemoteControl::perform(const Key& key, uint16_t arg) { take(key, arg, request::Asker::Key); }
 
 bool RemoteControl::take(const Key& key, uint16_t arg, request::Asker by) {
-  if (owner_.maintenance()) {
-    // nobody moves him but A7: on his way down it stops him where he is; stopped or lying, it lays him down
-    if (!rest_key(key)) {
-      failures_++;
-      outcome(&key, arg, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_MAINTENANCE, "maintenance: nothing may move him");
-      return false;
-    }
-    if (by == request::Asker::Key && (owner_.mover() != KILO_ACTIVITY_IDLE || phase_ != Phase::Idle)) {
-      stop_here(key, arg);
-      return true;
-    }
+  if (owner_.maintenance() && !rest_key(key)) {  // nobody moves him but A7
+    failures_++;
+    outcome(&key, arg, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_MAINTENANCE, "maintenance: nothing may move him");
+    return false;
+  }
+  // Held by a mode in which A7 is the one key (maintenance, a laptop: Mind::ir_key) and on his way down, A7 stops him
+  // where he is; stopped or lying, it lays him down.
+  const bool going_down = owner_.posing_to(KILO_POSTURE_REST) || (phase_ != Phase::Idle && key_ != nullptr && rest_key(*key_));
+  if ((owner_.maintenance() || owner_.laptop()) && by == request::Asker::Key && rest_key(key) && going_down) {
+    stop_here(key, arg);
+    return true;
   }
   if (phase_ == Phase::MeasureStand) {  // any key, C5 too, ends the wait to measure
     replaced(key);
@@ -261,8 +261,8 @@ void RemoteControl::walk_text(char* what, uint32_t n, const char* where, const c
   format(what, n, "walk %s (%s) %s mm/s%s%s%s", engine::direction_name(dir()), pattern_->name, v, st, where, note);
 }
 
-// A7 in maintenance while he is still on his way down: at once, whatever moves him stopped where he is, his servos on. The
-// wish is cleared. A7 again, or the laptop's maintenance again, lays him down.
+// A7 while maintenance or a laptop holds him and he is on his way down: at once, whatever moves him stopped where he is,
+// his servos on. The wish is cleared. A7 again, or the laptop's maintenance or lie-down again, lays him down.
 void RemoteControl::stop_here(const Key& key, uint16_t arg) {
   if (want_ != nullptr) want_->end(KILO_WANT_STEP_CLEARED, KILO_KEY_REASON_STOPPED, "A7 stopped him on his way down");
   if (phase_ != Phase::Idle) {  // the action on its way: cancelled (its posture or walk never goes out)
@@ -277,10 +277,11 @@ void RemoteControl::stop_here(const Key& key, uint16_t arg) {
   arg_ = arg;
   note_ = "";
   describe(arg, text_, sizeof text_);
-  char what[112] = "stopped (";
-  uint32_t n = 9;
+  char what[112];
+  const uint32_t from = format(what, sizeof what, "stopped (");
+  uint32_t n = from;
   auto part = [&](const char* s) {
-    n += format(what + n, sizeof what - n, "%s%s", n > 9 ? ", " : "", s);
+    n += format(what + n, sizeof what - n, "%s%s", n > from ? ", " : "", s);
   };
   if (owner_.posing()) {  // a posture move or the get-up: its move stopped, the intent dropped
     req_.cancel_intent("A7 stopped him");

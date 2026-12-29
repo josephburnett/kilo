@@ -11,9 +11,9 @@
 //   the beam      a new reading of the distance sensor, along where the beam went at this picture (the view's):
 //                 - an echo from something that stands: the cells up to it, clear_deg to each side of the axis, go
 //                   towards free, those where it ended (block_deg to each side) towards blocked;
-//                 - an echo from the floor (the tilt looks at the floor and the reading is no nearer than the floor's,
-//                   by the range's own rule, perception/range.h floor_from, and no further than the cone's far rim
-//                   meets it): where it came from is floor, floor_patch_mm about it; and when that is no further than
+//                 - an echo from the floor (the tilt looks at the floor and the reading is no nearer than where the
+//                   cone's near rim meets the floor, perception/range.h floor_rim_from, and no further than its far
+//                   rim does; and the grid has nothing standing just there): where it came from is floor, floor_patch_mm about it; and when that is no further than
 //                   floor_fill_mm from where he stands, so is the ground between: under his head no beam reaches;
 //                 - no floor where the beam looks at it within the sensor's reach (no echo, or one from beyond): the
 //                   cell where the axis should have met the floor goes towards "the floor ends" (DROP);
@@ -29,6 +29,10 @@
 //
 // The check against a source: before a reading is put in, what the grid had along the beam (the first blocked cell)
 // is held against it: RANGE_GRID_RESIDUAL.
+//
+// Floor is only as good as where he holds himself to be. When that is moved between two pictures by more than his steps
+// carry him and jump_mm (he found himself somewhere else, the map's size was told anew), every cell's floor is taken back:
+// free it stays, and floor it is again when it is heard, seen or stood on from where he now is.
 //
 // It moves with him: nearer than edge_cells to its edge it is moved by whole cells so that he is at its middle, and
 // what leaves is forgotten (GRID_AT). It is recorded as the cells that are no longer what was last said (GRID_CELLS, at
@@ -56,6 +60,8 @@ struct Gridded {
   bool adrift = false;   // as the last picture had him
   double decayed = 0;    // rows gone a step back towards unknown so far
   uint16_t landmark_at = 0;
+  bool was = false;      // where the last picture had him (the map's mm), and when
+  double was_x = 0, was_y = 0, was_s = 0;
   uint64_t unsaid[Grid::kSide / 64] = {};  // a bit a row (along x): cells in it are not as last recorded
   // ---- what the last picture made, as its records ----
   struct Told {
@@ -93,7 +99,7 @@ struct Beam {
   double flat = 1;             // how much of a way along it is a way over the floor
   double high = 0;             // how high it leaves
   double down_deg = 0;         // how far down it looks
-  double floor_mm = 0;         // from where on a reading is the floor's (perception/range.h floor_from); 0: no floor in it
+  double floor_mm = 0;         // from where on a reading is the floor's (perception/range.h floor_rim_from); 0: no floor in it
   double axis_mm = 0, rim_mm = 0, far_mm = 0;  // where its axis, its near rim and (with the grid's allowance) its far rim meet the floor
   bool floor_in_reach = false; // its axis meets the floor within the sensor's reach
   double ground(double along) const { return along * flat / mm; }

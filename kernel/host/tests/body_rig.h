@@ -28,7 +28,8 @@ struct FakeBody {
   uint8_t mode = KILO_MODE_IDLE;
   uint16_t flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
   int16_t pitch = 0, roll = 0;
-  int16_t rate_roll = 0;  // a16 deg/s (the others 0)
+  int16_t rate_roll = 0;  // a16 deg/s
+  int16_t rate_yaw = 0;   // a16 deg/s, + left: he turns about up (the pitch's rate 0)
   bool imu_raw = true;       // the motion sensor's sample after each TELEMETRY: gravity where the attitude has it ...
   double accel_off_roll = 0;  // ... but for this much, deg
   bool imu_fault = false;    // the sensor has failed: the attitude and the rates stand still, no sample, the flag
@@ -158,6 +159,7 @@ struct FakeBody {
     t.pitch = (int16_t)(pitch + mp);
     t.roll = (int16_t)(roll + mr);
     t.rate_roll = rate_roll;
+    t.rate_yaw = rate_yaw;
     if (settling_ > 0) t.flags |= KILO_TELEMETRY_FLAGS_SETTLING;
     if (imu_fault) t.flags |= KILO_TELEMETRY_FLAGS_IMU_FAULT, t.pitch = frozen[0], t.roll = frozen[1], t.rate_roll = frozen[2];
     frozen[0] = t.pitch, frozen[1] = t.roll, frozen[2] = t.rate_roll;
@@ -174,6 +176,7 @@ struct FakeBody {
     m.samples[0].accel_y = (int16_t)std::lround(counts[1]);
     m.samples[0].accel_z = (int16_t)std::lround(counts[2]);
     m.samples[0].gyro_x = (int16_t)std::lround(t.rate_roll / 16.0 * kSpec.sources.gyro.counts_per_dps);
+    m.samples[0].gyro_z = (int16_t)std::lround(t.rate_yaw / 16.0 * kSpec.sources.gyro.counts_per_dps);
     serial.feed_frame(KILO_MSG_IMU_RAW, seq++, &m, KILO_IMU_RAW_LEN_FOR(1));
   }
   void event(uint8_t code, int16_t arg) {

@@ -212,7 +212,7 @@ void test_choice_and_state_records() {
       int first = 0;
       for (int b = 0; b < 16 && first == 0; b++)
         if (a.flags & (1u << b)) first = b + 1;
-      CHECK(a.holder == first || a.holder == KILO_ACTIVITY_FROZEN);
+      CHECK(a.holder == first);
     }
   }
   CHECKF(choices >= 1 && idle, "%zu CHOICE", choices);

@@ -53,6 +53,10 @@ class Range {
   double floor_from(double tilt_down_deg) const { return floor_from(n_, sensor_, tilt_down_deg, sensor_.ultrasonic_height_mm); }
   // ... with the sensor height_mm above the floor (the grid's: his head as he holds it now).
   static double floor_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double tilt_down_deg, double height_mm);
+  // The same by the beam's cone ([model.sensor] ultrasonic_cone_deg): the floor comes into the beam where the cone's near rim
+  // meets it, nearer than the axis does. The grid of the floor (map/grid.h) goes by this one; the range above, and so the
+  // guard, by the axis. Which of the two his sensor does is not measured (docs/known-gaps-worklist.md, item 516).
+  static double floor_rim_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double tilt_down_deg, double height_mm);
   // One TELEMETRY: from where on a reading of the sensor is the floor (0: no floor in view; < 0: every reading), and
   // the room a forward walk needs now. t in seconds.
   void feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm);

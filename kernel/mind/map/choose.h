@@ -31,7 +31,9 @@
 namespace kilo {
 namespace map {
 
-constexpr int kPans = 7, kTilts = 3;  // [loops.explore] look_pan_deg, look_tilt_deg
+// The looks to choose among: [loops.explore] look_pan_deg, look_tilt_deg.
+constexpr int kPans = sizeof kSpec.loops.explore.look_pan_deg / sizeof kSpec.loops.explore.look_pan_deg[0];
+constexpr int kTilts = sizeof kSpec.loops.explore.look_tilt_deg / sizeof kSpec.loops.explore.look_tilt_deg[0];
 
 struct Chosen {
   state::Choice now;

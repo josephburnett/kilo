@@ -102,10 +102,10 @@
 //   behaviour/explore.h): sight in use, and he looks, turns and walks to know more of what is around him. C7 again
 //   while he explores asks for a look around now. Every other key, a trick key and A5 too, ends the mode and does
 //   its own action.
-// - In maintenance only A7 acts: on his way down it stops him where he is with his servos on (stop_here(): the wish
-//   cleared, the walk's quick stop, a trick, a posture move or the get-up stopped); stopped or lying, it lays him
-//   down. While a laptop holds him A7 is the one key that acts: what moves him is stopped and he is laid down
-//   (state/owner.h: a person's REST goes).
+// - In maintenance, and while a laptop holds him, A7 is the one key that acts: what moves him is stopped and he is
+//   laid down (state/owner.h: a key's REST goes). Pressed while he is on his way down there, it stops him where he
+//   is with his servos on (stop_here(): the wish cleared, the walk's quick stop, a trick, a posture move or the
+//   get-up stopped); A7 again lays him down.
 // - A5: start the behaviour runner (after stopping a walk and a trick as a
 //   posture key does). While it runs (however it was started: the distance
 //   guard starts it too), A5 again asks the hook for one of the random mode's

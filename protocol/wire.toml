@@ -2718,7 +2718,7 @@ fields = [
   { name = "crc", type = "u32", note = "the CRC-32 its header gives: which map it is" },
 ]
 
-[structs.rec_grid_at]          # 15 B: GRID_AT
+[structs.rec_grid_at]          # 16 B: GRID_AT
 record = "GRID_AT"
 texts = []
 fields = [
@@ -2726,6 +2726,7 @@ fields = [
   { name = "x0", type = "i32", unit = "mm", note = "the corner of cell 0, 0, the least in x and y, in the map's own mm (his steps: WHERE's less the map's size)" },
   { name = "y0", type = "i32", unit = "mm" },
   { name = "cell", type = "u16", unit = "0.1 mm", note = "a cell's side" },
+  { name = "side", type = "u8", note = "cells along each of its sides" },
   { name = "event", type = "u8", enum = "grid_event" },
 ]
 

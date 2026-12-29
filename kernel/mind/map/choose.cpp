@@ -144,7 +144,7 @@ struct Scorer {
     for (const double by : n.turn_deg)
       for (int side = 0; side < 2; side++) {
         const double a = side == 0 ? by : -by;
-        if (a == -180) continue;
+        if (side == 1 && d_fabs(d_fabs(wrapped(by * kRad)) - kPi) < kRad) continue;  // (half a turn is one turn, either way)
         state::Choice c;
         c.turn = (float)a;
         const double cost = d_fabs(a) / n.turn_dps + n.settle_s;
@@ -161,7 +161,7 @@ struct Scorer {
   // Where he may stand: floor all about for his feet's width, and nothing blocked or no floor's end within that and the margin.
   void standable() {
     const double mm = e.scale * g.cell_mm;
-    const int feet = (int)(body.numbers.params.leg_w_mm / mm + 0.5), room = (int)((body.numbers.params.leg_w_mm + n.margin_mm) / mm + 0.99);
+    const int feet = d_iround(body.numbers.params.leg_w_mm / mm), room = (int)planner::ceil_i((real)((body.numbers.params.leg_w_mm + n.margin_mm) / mm));
     for (int a = 0; a < kWin; a++)
       for (int b = 0; b < kWin; b++) {
         int i, j;
@@ -315,7 +315,9 @@ void act_choose(const state::Body& body, const Estimate& e, const Gridded& grid,
     if (s.best[a].score >= n.least_score && (best == nullptr || s.best[a].score > best->score)) best = &s.best[a];
   state::Choice c = best != nullptr ? best->c : state::Choice();
   const state::Choice& was = out->now;
-  const bool same = c.act == was.act && c.pan == was.pan && c.tilt == was.tilt && d_fabs(c.turn - was.turn) < 5 && d_fabs(c.x - was.x) < 1 && d_fabs(c.y - was.y) < 1;
+  // (a walk's turn is to its place as he stands now: the same place is the same walk)
+  const bool walk = c.act == KILO_ACT_WALK || c.act == KILO_ACT_PASS;
+  const bool same = c.act == was.act && c.pan == was.pan && c.tilt == was.tilt && c.x == was.x && c.y == was.y && (walk || c.turn == was.turn);
   uint16_t placed = 0;
   for (int i = 0; i < kLandmarks; i++) placed = (uint16_t)(placed + e.landmark[i].placed());
   c.serial = same ? was.serial : (uint16_t)(was.serial == 0xFFFF ? 1 : was.serial + 1);
@@ -329,7 +331,7 @@ void act_choose(const state::Body& body, const Estimate& e, const Gridded& grid,
   r.flags = (uint8_t)((e.lost ? KILO_ACT_FLAGS_LOST : 0) | (g.cell_mm > 0 ? 0 : KILO_ACT_FLAGS_NO_GRID));
   r.pan = (int8_t)d_round(c.pan), r.tilt = (int8_t)d_round(c.tilt), r.turn = s16(c.turn * 10), r.x = s16(c.x), r.y = s16(c.y);
   r.gain = u16(c.gain * 10), r.cost = u16(c.cost_s * 100);
-  r.known = g.known, r.walkable = g.walkable, r.placed = placed, r.weak = (uint8_t)(s.weak_n > 255 ? 255 : s.weak_n);
+  r.known = g.known, r.walkable = g.walkable, r.placed = placed, r.weak = (uint8_t)(s.weak_n > 0xFF ? 0xFF : s.weak_n);
   for (int a = KILO_ACT_LOOK; a <= KILO_ACT_FIND; a++) r.score[a - KILO_ACT_LOOK] = u16(s.best[a].score * 100);
 }
 

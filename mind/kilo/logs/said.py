@@ -191,7 +191,7 @@ NO_BOARD = {P.Lies.NOT_HEARD: "no board is heard, so whether he lies is not know
 
 def not_lying(why: str) -> str:
     """Why he does not lie though it was asked (enum key_reason of LYING and MAINTENANCE_STATUS)."""
-    return {"FROZEN": "C7 stopped him on the way down", "OTHER": "nothing is laying him down",
+    return {"STOPPED": "A7 stopped him on the way down", "OTHER": "nothing is laying him down",
             "FALLEN": "he has fallen and lies on a side, his back or his end",
             "NO_BODY": "his board fell silent while he was up, and he may still be: look at him, and if he lies, again with --as-he-is"}.get(why, f"lying down was refused ({low(why)})")
 

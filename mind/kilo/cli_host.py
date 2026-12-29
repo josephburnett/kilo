@@ -1065,6 +1065,8 @@ def cmd_map(args: argparse.Namespace, hl: HostLink) -> int:
              P.MapFileEvent.DAMAGED: "the card's map was damaged: set aside"}.get(m.began, "the card had no map")
     where = "not begun yet" if not m.flags & F.BEGUN else "he has not found himself in it since the start" if m.flags & F.ADRIFT else "he is lost in it" if m.flags & F.LOST else "he knows where he is in it"
     print(f"map: {m.keys} keyframes, {m.landmarks} landmarks; {where}; {began}")
+    print(f"grid: {m.known} cells of the floor known ({m.known * (m.cell / 1000) ** 2:.2f} m2), {m.walkable} of them floor he may walk on "
+          f"({m.walkable * (m.cell / 1000) ** 2:.2f} m2); a cell is {m.cell} mm")
     print(f"card: saved {m.saves} times in this boot" + (f", {m.saved_bytes} B the last time" if m.saved_bytes else "") + (f"; {m.failed} times the card did not take it" if m.failed else ""))
     if args.mode == "clear":
         print("forgotten: he begins a new map where he stands, and the card's file is removed")

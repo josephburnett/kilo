@@ -1,4 +1,4 @@
-// mapped: the estimator of where he is and the map (kernel/mind/map/) run over a recording, by the worker that runs it on
+// mapped: the estimator of where he is and the map, the grid of the floor and what he would best do next (kernel/mind/map/) run over a recording, by the worker that runs it on
 // Kilo (map/worker.h), from the recording's TRACKS and the body's streams alone. Replay (replay.h) tells the worker
 // what the recording heard of the body and said to it (Replay::tells(worker())); feed() takes every record after it.
 //
@@ -57,7 +57,7 @@ class Mapped final : stream::Recorded {
     } else if (kind == KILO_WALK_RECORD_TIMING && n >= sizeof(kilo_rec_timing_t)) {
       kilo_rec_timing_t t;
       memcpy(&t, data, sizeof t);
-      if (t.stage == KILO_STAGE_WHERE_NOW || t.stage == KILO_STAGE_MAP_ADJUST) {
+      if (t.stage == KILO_STAGE_WHERE_NOW || t.stage == KILO_STAGE_MAP_ADJUST || t.stage == KILO_STAGE_GRID_NOW || t.stage == KILO_STAGE_ACT_CHOOSE) {
         recorded_ = true, unrecorded_ = false;
         said_[{(uint32_t)t.seq, (uint8_t)t.stage}] = t.result;
         if (t.stage == KILO_STAGE_WHERE_NOW && t.result != KILO_STAGE_RESULT_RAN && t.result != KILO_STAGE_RESULT_OVERRAN) picture(t.seq);
@@ -95,7 +95,10 @@ class Mapped final : stream::Recorded {
 
   uint8_t result(uint8_t stage, uint32_t seq) override {
     const auto at = said_.find({seq, stage});
-    return at == said_.end() ? (uint8_t)KILO_STAGE_RESULT_RAN : at->second;
+    if (at != said_.end()) return at->second;
+    // (a recording of the estimator from before it kept a grid says nothing of these two: he did not run them)
+    const bool later = stage == KILO_STAGE_GRID_NOW || stage == KILO_STAGE_ACT_CHOOSE;
+    return later && recorded_ ? (uint8_t)KILO_STAGE_RESULT_SKIPPED_LATE : (uint8_t)KILO_STAGE_RESULT_RAN;
   }
   void step() {
     while (worker_->step()) {}

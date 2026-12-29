@@ -1,5 +1,6 @@
 #include "behaviour/explore.h"
 #include "planner/fmath.h"
+#include "util/angle.h"
 #include "util/dmath.h"
 #include "util/str.h"
 
@@ -9,13 +10,7 @@ namespace behaviour {
 namespace {
 
 using planner::real;
-constexpr double kRad = 3.14159265358979323846 / 180;
-
-double off(double deg) {  // an angle into -180 .. 180
-  while (deg > 180) deg -= 360;
-  while (deg < -180) deg += 360;
-  return deg;
-}
+double off(double deg) { return wrap_deg<double>(deg); }  // an angle's shorter way
 uint16_t u16(double v) { return (uint16_t)d_round(d_clamp(v, 0, 65535)); }
 
 bool walks(uint8_t act) { return act == KILO_ACT_WALK || act == KILO_ACT_PASS; }
@@ -83,8 +78,10 @@ void Explore::begin(Context& ctx, const state::Around& a) {
     return;
   }
   // his legs are asked for: the head ahead (the distance sensor is on it: the guard sees what he walks into), and standing
+  const double away = d_max(d_fabs(ctx.data.has_head ? ctx.data.head_pan : 0), d_fabs(ctx.data.has_head ? ctx.data.head_tilt : 0));
   if (ctx.body->look(0, 0)) ctx.data.has_head = true, ctx.data.head_pan = ctx.data.head_tilt = 0;
   phase_ = Phase::Stand, phase_at_ = ctx.now, until_ = ctx.now + n_.stand_wait_s;
+  ahead_at_ = ctx.now + away / (head_dps_ > 0 ? head_dps_ : 1) + n_.look_dwell_s;  // (the head is there, and the range is of what is ahead)
   if (ctx.body->standing()) return;
   Scratch& d = ctx.data;
   if (!ctx.body->posture("stand", -1)) {
@@ -102,7 +99,7 @@ void Explore::step(Context& ctx, const state::Around& a) {
       if (now >= until_) end(ctx, KILO_ACT_EVENT_DONE);
       return;
     case Phase::Stand: {
-      if (!ctx.body->standing()) {
+      if (!ctx.body->standing() || now < ahead_at_) {
         if (now >= until_) end(ctx, KILO_ACT_EVENT_TIMEOUT);
         return;
       }
@@ -137,11 +134,11 @@ void Explore::step(Context& ctx, const state::Around& a) {
         end(ctx, KILO_ACT_EVENT_STOPPED);
         return;
       }
-      const double c = (double)planner::m_cos((real)(h.heading * kRad)), s = (double)planner::m_sin((real)(h.heading * kRad));
+      const double c = (double)planner::m_cos(planner::radians((real)h.heading)), s = (double)planner::m_sin(planner::radians((real)h.heading));
       bool floor = h.any && !h.lost;
       for (int k = 1; k <= 2 && floor; k++) {
         int i, j;
-        const double d = n_.ahead_mm * k / 2;
+        const double d = n_.ahead_mm * k / 2;  // (half way there, and there)
         floor = a.grid.cell_of(h.x + c * d, h.y + s * d, &i, &j) && a.grid.at[i][j].walkable();
       }
       const double dx = act_.x - h.x, dy = act_.y - h.y, left = dx * c + dy * s;
@@ -169,6 +166,7 @@ void Explore::step(Context& ctx, const state::Around& a) {
       const bool next = h.any && h.frame > done_frame_;
       if (!next && now < phase_at_ + n_.said_wait_s) return;
       said(ctx, ended_, reason_, next ? &a : nullptr);
+      if (ended_ != KILO_ACT_EVENT_DONE) failed_ = act_.serial;
       phase_ = Phase::Idle;
       done_frame_ = h.any ? h.frame : done_frame_;
       const bool moved = act_.turn != 0 || walks(act_.act);
@@ -194,11 +192,11 @@ Status Explore::do_tick(Context& ctx) {
     return Status::Running;
   }
   ctx.data.acting = false;
-  if (pause_at_ == 0) pause_at_ = ctx.now + n_.pause_every_s * ctx.rng->uniform(0.5, 1.5);
+  if (pause_at_ == 0) pause_at_ = ctx.now + n_.pause_every_s * ctx.rng->uniform(n_.pause_spread[0], n_.pause_spread[1]);
   if (ctx.now < free_at_ || !ctx.body->free()) return Status::Running;  // (he settles, pauses, or something else of his plays)
   if (ctx.now >= pause_at_) {
     free_at_ = ctx.now + n_.pause_s;
-    pause_at_ = free_at_ + n_.pause_every_s * ctx.rng->uniform(0.5, 1.5);
+    pause_at_ = free_at_ + n_.pause_every_s * ctx.rng->uniform(n_.pause_spread[0], n_.pause_spread[1]);
     return Status::Running;
   }
   if (ctx.data.look_about) {  // C7 again: every pan in turn, level, whatever it is expected to give
@@ -214,7 +212,9 @@ Status Explore::do_tick(Context& ctx) {
     ctx.data.acting = true;
     return Status::Running;
   }
-  const bool fresh = a != nullptr && a->here.any && a->choice.serial != 0 && a->choice.act != KILO_ACT_NONE && a->choice.frame > done_frame_;
+  // (a choice that did not go as meant is not taken again as it stands: what he then sees makes another of it)
+  const bool fresh = a != nullptr && a->here.any && a->choice.serial != 0 && a->choice.act != KILO_ACT_NONE && a->choice.frame > done_frame_ &&
+                     a->choice.serial != failed_;
   if (!fresh) {
     if (waiting_since_ < 0) waiting_since_ = ctx.now;
     return ctx.now - waiting_since_ >= n_.choice_wait_s ? Status::Failure : Status::Running;

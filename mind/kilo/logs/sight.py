@@ -13,6 +13,11 @@ many pictures he was lost and how often he found himself again, the keyframes an
 the card, and what each residual left: his landmarks in the picture (SEEN_RESIDUAL), his steps and the gyro against
 sight between keyframes (STEP_RESIDUAL, HEADING_RESIDUAL), the distance sensor against the map (RANGE_MAP_RESIDUAL). For a
 made recording where he said he was is held against where the run had him (kernel/host/core/tracks.h).
+
+The grid of the floor is the estimator's too (kernel/mind/map/grid.h): its cells as the records say them (GRID_AT, GRID_CELLS),
+drawn as a small map, and what the distance sensor's readings left against it (RANGE_GRID_RESIDUAL). And what he chose to do to
+know more (ACT_CHOICE, kernel/mind/map/choose.h), with what each act of the exploring mode then gave against what was
+expected (ACT, kernel/mind/behaviour/explore.h).
 """
 
 from __future__ import annotations
@@ -73,11 +78,94 @@ def where(s: flight.Stream) -> dict[str, Any] | None:
     }
 
 
+def grid(s: flight.Stream) -> dict[str, Any] | None:
+    """The grid of the floor at the end, as its records say it: each cell what GRID_CELLS last said of it, moved as GRID_AT
+    says. None: no grid in the recording."""
+    ats = s.records("GRID_AT")
+    if not ats:
+        return None
+    E, F = P.GridEvent, P.Floor
+    cells: dict[tuple[int, int], int] = {}
+    x0 = y0 = cell = 0.0
+    events: Counter[str] = Counter()
+    for r in sorted(ats + s.records("GRID_CELLS"), key=lambda r: (r["t_us"], "n" in r)):
+        if "event" in r:
+            events[E(r["event"]).name] += 1
+            if r["event"] == E.MOVED and cell:
+                di, dj = round((r["x0"] - x0) / cell), round((r["y0"] - y0) / cell)
+                cells = {(i - di, j - dj): v for (i, j), v in cells.items() if 0 <= i - di < r["side"] and 0 <= j - dj < r["side"]}
+            else:
+                cells = {}
+            x0, y0, cell = r["x0"], r["y0"], r["cell"]
+        else:
+            for k in range(r["n"]):
+                i, j, v = r["cells"][3 * k: 3 * k + 3]
+                cells[(i, j)] = v
+    is_ = Counter(F(v & 3).name for v in cells.values())
+    floor = sum(1 for v in cells.values() if v & 3 == F.FREE and v & 4)
+    rs = s.records("RANGE_GRID_RESIDUAL")
+    G = P.RangeGridFlags
+    both = [r for r in rs if r["flags"] & G.ECHO and r["flags"] & G.EXPECTED and not r["flags"] & G.FLOOR]
+    ws = s.records("WHERE")
+    return {"cell_mm": cell, "x0": x0, "y0": y0, "events": dict(events), "said": len(s.records("GRID_CELLS")),
+            "free": is_["FREE"], "blocked": is_["BLOCKED"], "floor_ends": is_["DROP"], "walkable": floor,
+            "cells": {f"{i},{j}": v for (i, j), v in sorted(cells.items()) if v & 3},
+            "he": [ws[-1]["x"], ws[-1]["y"], ws[-1]["heading"]] if ws else None,
+            "range": {"readings": len(rs), "echoes": sum(bool(r["flags"] & G.ECHO) for r in rs), "floor": sum(bool(r["flags"] & G.FLOOR) for r in rs),
+                      "no_floor": sum(bool(r["flags"] & G.NO_FLOOR) for r in rs), "expected": len(both),
+                      "new": sum(1 for r in rs if r["flags"] & G.ECHO and not r["flags"] & (G.EXPECTED | G.FLOOR)),
+                      "gone": sum(1 for r in rs if r["flags"] & G.EXPECTED and (not r["flags"] & G.ECHO or r["off"] > 2 * cell)),
+                      "off_mm": round(mean(abs(r["off"]) for r in both)) if both else None} if rs else None}
+
+
+def drawn(g: dict[str, Any]) -> list[str]:
+    """The grid as text, x up the page and y to the left as he sees it from where the map began: `#` blocked, `=` floor he may
+    walk on, `.` free (nothing stands there; whether there is floor nobody has said), `v` the floor did not answer, blank
+    unknown; `K` where he says he is (to within the map's size)."""
+    cells = {tuple(int(n) for n in k.split(",")): v for k, v in g["cells"].items()}
+    if not cells:
+        return []
+    he = None
+    if g["he"] is not None and g["cell_mm"]:
+        he = (int((g["he"][0] - g["x0"]) // g["cell_mm"]), int((g["he"][1] - g["y0"]) // g["cell_mm"]))
+    every = list(cells) + ([he] if he else [])
+    i0, i1 = min(i for i, _ in every), max(i for i, _ in every)
+    j0, j1 = min(j for _, j in every), max(j for _, j in every)
+    mark = {P.Floor.BLOCKED: "#", P.Floor.DROP: "v"}
+    rows = []
+    for i in range(i1, i0 - 1, -1):
+        rows.append("".join("K" if (i, j) == he else " " if (v := cells.get((i, j), 0)) & 3 == 0 else mark.get(v & 3, "=" if v & 4 else ".")
+                            for j in range(j1, j0 - 1, -1)).rstrip())
+    return rows
+
+
+def acts(s: flight.Stream) -> dict[str, Any] | None:
+    """What he chose to do to know more, and what each act of the exploring mode gave. None: neither in the recording."""
+    chosen, did = s.records("ACT_CHOICE"), s.records("ACT")
+    if not chosen and not did:
+        return None
+    A, E = P.Act, P.ActEvent
+    done = [a for a in did if a["event"] == E.DONE and a["act"] != A.NONE]
+    kinds = ("LOOK", "TURN", "WALK", "PASS", "FIND")
+    return {"choices": dict(Counter(A(c["act"]).name for c in chosen)),
+            "last": [{"frame": c["frame"], "act": A(c["act"]).name, "pan": c["pan"], "tilt": c["tilt"], "turn": c["turn"], "x": c["x"], "y": c["y"],
+                      "gain": c["gain"], "cost_s": c["cost"], "known": c["known"], "walkable": c["walkable"], "placed": c["placed"], "weak": c["weak"],
+                      "lost": bool(c["flags"] & P.ActFlags.LOST), "scores": dict(zip(kinds, c["score"]))} for c in chosen[-8:]],
+            "modes": [E(a["event"]).name for a in did if a["event"] in (E.MODE_ON, E.MODE_OFF)],
+            "began": dict(Counter(A(a["act"]).name for a in did if a["event"] == E.BEGAN)),
+            "ended": dict(Counter(E(a["event"]).name for a in did if a["event"] not in (E.MODE_ON, E.MODE_OFF, E.BEGAN))),
+            "refused_by": dict(Counter(P.KeyReason(a["reason"]).name for a in did if a["event"] == E.REFUSED)),
+            "gave": {k: {"acts": len(of), "expected": round(mean(a["expected"] for a in of), 1), "off": round(mean(a["off"] for a in of), 1),
+                         "took_s": round(mean(a["took"] for a in of), 1)}
+                     for k in kinds if (of := [a for a in done if A(a["act"]).name == k])}}
+
+
 def report(path: Path) -> dict[str, Any]:
     s = flight.load(path)
     p = pictures.report(s)
     return {"file": path.name, "frames": p["frames"], "missed": p["missed"], "pictures": p["pictures"], "shed": p["shed"],
             "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s), "where": where(s),
+            "grid": grid(s), "acts": acts(s),
             "in_use": [{"by": [f.name for f in P.SightUse if r["by"] & f], "why": P.SightSessionEvent(r["why"]).name} for r in s.records("SIGHT_USE")],
             "sessions": [{"event": P.SightSessionEvent(r["event"]).name, "for_s": r["for_s"], "pictures": r["pictures"]}
                          for r in s.records("SIGHT_SESSION")]}
@@ -138,6 +226,30 @@ def text(r: dict[str, Any]) -> str:
         if (x := w["truth"]) is not None:
             out.append(f"  truth      the made run '{x['made']}': where he said he was, {x['held']} pictures: {_n(x['place_mm'])} mm rms, {_n(x['place_most_mm'])} at most; "
                        f"{_n(x['heading_deg'], 2)} deg rms, {_n(x['heading_most_deg'], 2)} at most; no further off than he said in {100 * x['place_covered']:.0f} % and {100 * x['heading_covered']:.0f} %")
+    if (g := r["grid"]) is not None:
+        out.append(f"  grid       {g['free']} cells free ({g['walkable']} of them floor he may walk on), {g['blocked']} blocked, {g['floor_ends']} where the floor did not "
+                   f"answer; a cell is {g['cell_mm']:.0f} mm; said in {g['said']} records; " + ", ".join(f"{k.lower().replace('_', ' ')} {v}" for k, v in g["events"].items()))
+        out += ["             " + row for row in drawn(g)]
+        if (x := g["range"]) is not None:
+            out.append(f"  residual   distance sensor against the grid: {x['readings']} readings, {x['echoes']} echoes, {x['floor']} of the floor, {x['no_floor']} with no floor "
+                       f"where the beam looked at it; {x['expected']} where the grid had something" + (f", {x['off_mm']} mm off it" if x["off_mm"] is not None else "")
+                       + f"; {x['new']} of something the grid did not have, {x['gone']} of nothing where it had something")
+    if (a := r["acts"]) is not None:
+        for m in a["modes"]:
+            out.append(f"  exploring  {'began' if m == 'MODE_ON' else 'ended'}")
+        out.append("  chosen     " + (", ".join(f"{v} {k.lower()}" for k, v in a["choices"].items()) or "nothing"))
+        for c in a["last"]:
+            what = {"LOOK": f"pan {c['pan']} tilt {c['tilt']}", "FIND": f"pan {c['pan']} tilt {c['tilt']}" if not c["turn"] else f"turn {c['turn']:.0f} deg",
+                    "TURN": f"turn {c['turn']:.0f} deg", "NONE": ""}.get(c["act"], f"to {c['x']}, {c['y']} mm")
+            out.append(f"  choice     picture {c['frame']}: {c['act'].lower()} {what}: {c['gain']:.1f} cells' worth in {c['cost_s']:.1f} s" + (" (lost)" if c["lost"] else "")
+                       + "; a second of each: " + ", ".join(f"{k.lower()} {v:.2f}" for k, v in c["scores"].items() if v)
+                       + f"; {c['known']} cells known, {c['walkable']} floor, {c['placed']} landmarks, {c['weak']} without a distance")
+        if a["began"]:
+            out.append("  acts       begun: " + ", ".join(f"{v} {k.lower()}" for k, v in a["began"].items()) + "; ended: "
+                       + (", ".join(f"{v} {k.lower()}" for k, v in a["ended"].items()) or "none")
+                       + ("; refused by " + ", ".join(f"{k.lower().replace('_', ' ')} {v}" for k, v in a["refused_by"].items()) if a["refused_by"] else ""))
+        for k, x in a["gave"].items():
+            out.append(f"  residual   {k.lower()}: {x['acts']} ended as meant in {x['took_s']} s each; expected {x['expected']} cells' worth, {x['off']:+.1f} off that")
     for n, x in r["stages"].items():
         skipped = ", ".join(f"{k.removeprefix('SKIPPED_').lower()} {v}" for k, v in x["skipped"].items())
         took = f"mean {x['mean_us']} us, worst {x['worst_us']} of {x['budget_us']}" if not (t and t["made"]) else "not timed: its clock stands still"

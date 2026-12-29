@@ -9,8 +9,6 @@
 namespace kilo {
 namespace map {
 
-namespace {
-// How high his body's origin is: by the legs' keys at that tick while a stream has them, else as he stands.
 double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll) {
   state::Moment m;
   engine::posture_moment(KILO_POSTURE_STAND, &m);
@@ -20,7 +18,6 @@ double height_at(const state::Body& body, const state::Sent& sent, const state::
       if (angle[j] != cross::kNoKey) m.joint[j] = (int16_t)d_iround(angle[j]);
   return state::height_of(body, m, pitch, roll);
 }
-}  // namespace
 
 void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
                const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out) {

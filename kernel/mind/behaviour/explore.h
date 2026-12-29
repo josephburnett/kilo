@@ -12,7 +12,8 @@
 //               walk_mm_s, stopped stop_short_mm before the place. While he walks the ground ahead_mm before his front
 //               feet must be floor he may walk on (state::Cell walkable) and he must know where he is, or the walk is
 //               stopped (UNSAFE). A walk into something is the guard's to stop, as any walk.
-// An act that is refused, or whose walk another ended, is over: the next choice is taken. He does not take a choice made
+// An act that is refused, or whose walk another ended, is over: the next choice is taken, and not that one again as it
+// stands. He does not take a choice made
 // of a picture older than the end of his last act.
 //
 // Every pause_every_s or so he pauses for pause_s: the alive layer's small moves and tricks come then
@@ -54,11 +55,12 @@ class Explore : public Node {
   state::Choice act_;            // the one under way
   bool ours_ = false;            // the walk under way is the one this act began
   bool turned_ = false;          // a walk's turn is done
-  double began_ = 0, until_ = 0, phase_at_ = 0;
+  double began_ = 0, until_ = 0, phase_at_ = 0, ahead_at_ = 0;
   double from_heading_ = 0, turn_ = 0;   // Turn: where he began, and how far to go
   uint16_t known_before_ = 0, placed_before_ = 0;
   uint8_t ended_ = KILO_ACT_EVENT_DONE, reason_ = KILO_KEY_REASON_NONE;
   uint32_t done_frame_ = 0;      // the picture his last act ended at: a choice is of a later one
+  uint16_t failed_ = 0;          // the choice whose act did not end as meant (0: none): not taken again
   double free_at_ = 0;           // nothing is begun before
   double pause_at_ = 0;          // the next pause
   double waiting_since_ = -1;    // no choice since

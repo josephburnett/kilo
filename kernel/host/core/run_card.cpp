@@ -613,10 +613,13 @@ class Maker {
       kr_not_limp x{};
       x.begin_us = at(s.from_us), x.end_us = at(s.to_us);
       const char* reason = kilo_key_reason_name(KILO_KEY_REASON_NONE);
+      // A7 stopped him on his way down: the wish cleared. (In a recording made when C7 froze him: that key.)
       for (const auto& k : keys_)
-        if (s.has(k.t_us) && k.v.outcome == KILO_KEY_OUTCOME_DONE && r_.text(*k.item, 0) == "C7") x.stopped = 1;
-      for (const auto& w : r_.of<kilo_now_want_t>(KILO_WALK_RECORD_WANT))
+        if (s.has(k.t_us) && k.v.outcome == KILO_KEY_OUTCOME_DONE && r_.text(*k.item, 0) == "C7" && r_.text(*k.item, 1) == "freeze") x.stopped = 1;
+      for (const auto& w : r_.of<kilo_now_want_t>(KILO_WALK_RECORD_WANT)) {
         if (s.has(w.t_us) && w.v.step == KILO_WANT_STEP_REFUSED) reason = kilo_key_reason_name(w.v.reason);
+        if (s.has(w.t_us) && w.v.step == KILO_WANT_STEP_CLEARED && w.v.reason == KILO_KEY_REASON_STOPPED) x.stopped = 1;
+      }
       say(x.reason, reason);
       c_.not_limp.push_back(x);
     }

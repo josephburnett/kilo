@@ -108,6 +108,10 @@ TESTS += test_map
 # over that recording again; the map across a restart.
 MADE_TESTS += test_sight
 TESTS += test_sight
+# The exploring mode: the whole mind in made rooms he moves through by himself (tests/explore_rig.h), the grid and the choices
+# against truth.
+MADE_TESTS += test_explore
+TESTS += test_explore
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.

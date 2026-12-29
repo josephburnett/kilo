@@ -57,7 +57,7 @@ struct FakeHw final : power::Hardware {
   }
 };
 
-constexpr uint8_t kA7 = 0xA2, kB6 = 0x02, kA4 = 0x68, kC1 = 0x52, kC7 = 0xE2;
+constexpr uint8_t kA7 = 0xA2, kB6 = 0x02, kA4 = 0x68, kC1 = 0x52;
 
 MindConfig sleep_cfg() {
   MindConfig c = MindRig::remote_cfg();
@@ -149,7 +149,7 @@ void test_cancel_and_restart() {
     r.run_ms(16000);
     CHECK(r.state() == State::Asleep);
   }
-  {  // a held key's repeat and C7 count as activity too, but do not cancel
+  {  // a held key's repeat counts as activity too, but does not cancel
     Rig r(sleep_cfg());
     r.start();
     r.key(kA7);
@@ -159,10 +159,7 @@ void test_cancel_and_restart() {
     r.run_ms(40);
     r.run_ms(25000);
     CHECK(r.state() == State::Drowsy);
-    r.key(kC7);  // freeze while resting: holds the posture
-    r.run_ms(29000);
-    CHECK(r.state() == State::Drowsy);
-    r.run_ms(2000);
+    r.run_ms(31000);
     CHECK(r.state() == State::Asleep);
   }
   {  // a walk counts as busy: A7 stops it the planned way, the 30 s run from when nothing moves
