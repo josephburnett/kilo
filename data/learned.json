@@ -4918,7 +4918,7 @@
  "55": {
   "body": 2,
   "BOOT_HOLDS": [
-   {"format":30,"seconds":132,"records":{"LOG":729,"LOOP":132,"BOOT":1,"PI_POWER":1,"POSTURE":3,"ACTIVITY":2,"CAMERA":2,"FRAME":1085,"TIMING":3355,"PRIOR":1,"TIMES":1706,"MOTION":1052,"START":984,"GUARD":60,"SIGNAL":1,"SOUND":1,"FLASH":1,"REDUCED":1053,"RAW":672,"BLOCKS":62,"STILL":41,"RANGE":61,"EXPOSURE":69,"CAMERA_COUNTERS":3,"TURN":1,"POSTURE_ERROR":3,"PERCEPT":3,"BOARD_CLOCK":123,"TILT_EXPECTED":324,"TILT_RESIDUAL":325,"SIGHT_EXPECTED":1046,"SIGHT_RESIDUAL":1024,"PACK_EXPECTED":132,"PACK_RESIDUAL":132,"PACK_STATE":36,"TOUCH_EXPECTED":6,"TOUCH_RESIDUAL":126,"BOARD_DOWN":1,"SETTLED":2},"messages":{"ACK":1,"BATTERY_RAW":1310,"BOARD_TIMES":1310,"CAL_VALUES":1,"EVENT":2,"HELLO":1,"IMU_RAW":6546,"JOINTS":132,"PARAM_VALUE":19,"STATS":130,"TELEMETRY":3274,"IMU_RAW_a_second":49.4},"still":{"NOSE_UP":3065}}
+   {"format":30,"seconds":311,"records":{"LOG":1666,"LOOP":311,"BOOT":1,"PI_POWER":1,"REQUEST":1,"POSTURE":4,"ACTIVITY":7,"CAMERA":2,"FRAME":1085,"TIMING":3355,"PRIOR":1,"TIMES":3912,"MOTION":1052,"START":1344,"GUARD":61,"SIGNAL":1,"SOUND":1,"RESTART":1,"FLASH":2,"REDUCED":1053,"RAW":672,"BLOCKS":62,"STILL":72,"RANGE":79,"EXPOSURE":69,"CAMERA_COUNTERS":6,"TURN":7,"POSTURE_ERROR":3,"PERCEPT":3,"BOARD_CLOCK":282,"TILT_EXPECTED":746,"TILT_RESIDUAL":747,"SIGHT_EXPECTED":1046,"SIGHT_RESIDUAL":1024,"PACK_EXPECTED":302,"PACK_RESIDUAL":302,"PACK_STATE":52,"TOUCH_EXPECTED":10,"TOUCH_RESIDUAL":289,"BOARD_DOWN":1,"SETTLED":4},"messages":{"ACK":1,"BATTERY_RAW":3011,"BOARD_TIMES":3010,"CAL_VALUES":1,"EVENT":5,"HELLO":3,"IMU_RAW":14889,"JOINTS":298,"PARAM_VALUE":19,"STATS":303,"TELEMETRY":7525,"IMU_RAW_a_second":47.8},"still":{"NOSE_UP":7209}}
   ],
   "GAIN_TRIES": [
    {"number":"loops.battery.follow_s","of":"readings of the pack","unit":"mV","shortest":false,"at":[15.0,30.0,42.0,60.0,84.0,120.0,240.0],"square":[491382.0,1166193.0,1659743.0,2262485.0,2850941.0,3438551.0,4347573.0],"n":[1636.0,1636.0,1636.0,1636.0,1636.0,1636.0,1636.0]},
@@ -4932,23 +4932,172 @@
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":63,"past":0,"usual":112.59,"most":116.0},
    {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":63,"past":6,"usual":21.63,"most":21.69},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":1636,"past":0,"usual":46.34,"most":46.39},
-   {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":648,"past":0,"usual":1.01,"most":1.22},
-   {"number":"loops.cross.disagree_gravity_deg","what":"readings of an axis while he was still","n":614,"past":0,"usual":0.23,"most":0.25},
-   {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":123,"past":2,"usual":2135.65,"most":2140.53}
+   {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1492,"past":0,"usual":1.37,"most":2.07},
+   {"number":"loops.cross.disagree_gravity_deg","what":"readings of an axis while he was still","n":1424,"past":0,"usual":0.22,"most":0.25},
+   {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":282,"past":2,"usual":2129.29,"most":2140.53}
   ],
   "PACK_CHARGES": [
    {"span_s":66.9,"t_s":[20.1,30.1,40.1,50.1,60.1],"mv":[8408,8365,8358,8353,8352],"spent_s":{"limp":[18.8,28.8,38.8,48.8,58.8]},"servo_steps_s":[],"spells":[{"state":"limp","start_s":2.3,"span_s":64.7,"first_mv":8383,"last_mv":8350,"mv_per_min":46.2}]}
   ],
   "PACK_LOW": [
-   {"boot":55,"low":{"t_us":30797207,"uptime_s":30.03,"true_mv":8317,"filtered_mv":8349,"playing":"at rest"},"signs":[],"ending":null,"flag_read":true,"held_low_mv":null,"scale_min_pm":1000,"scale_min_s":3.3,"stretches":[],"rested_span_mv":56}
+   {"boot":55,"low":{"t_us":30797207,"uptime_s":30.03,"true_mv":8317,"filtered_mv":8349,"playing":"at rest"},"signs":[],"ending":{"t_us":312246761,"uptime_s":311.48,"filtered_mv":null,"true_mv":null,"mid_move":false,"playing":"at rest","last_move":"none","update":true},"flag_read":true,"held_low_mv":null,"scale_min_pm":1000,"scale_min_s":3.3,"stretches":[],"rested_span_mv":56}
   ],
   "PACK_SAGS": [
    {"xx":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,3.000821e-09,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"xy":[0.0,2.508285e-05,0.0,0.0,0.0,0.0,0.0],"seconds":[0.0,65.72383,0.0,0.0,0.0,0.0,0.0],"yy":36526.31,"n":1636.0}
   ],
   "WAIT_TAKES": [
-   {"number":"loops.link.hello_answer_ms","what":"answers to a HELLO_REQ","n":1,"past":0,"usual":4.5,"most":4.5},
-   {"number":"params.wd_stop_ms","what":"times from one frame the mind sent to the next","n":764,"past":0,"usual":203.7,"most":203.7},
+   {"number":"loops.link.hello_answer_ms","what":"answers to a HELLO_REQ","n":2,"past":0,"usual":22.5,"most":22.5},
+   {"number":"params.wd_stop_ms","what":"times from one frame the mind sent to the next","n":1737,"past":1,"usual":203.7,"most":835.3},
    {"number":"loops.feed.stream_rate_ms","what":"answers to a SET_STREAM","n":1,"past":1,"usual":2175.8,"most":2175.8}
+  ]
+ },
+ "56": {
+  "body": 2,
+  "BOOT_HOLDS": [
+   {"format":37,"seconds":34,"records":{"LOG":235,"LOOP":34,"BOOT":1,"PI_POWER":1,"POSTURE":7,"ACTIVITY":3,"CAMERA":2,"FRAME":467,"TIMING":4400,"PRIOR":1,"TIMES":462,"MOTION":434,"START":301,"GUARD":12,"SIGNAL":1,"SOUND":1,"FLASH":1,"REDUCED":435,"BLOCKS":26,"STILL":58,"RANGE":11,"EXPOSURE":19,"CAMERA_COUNTERS":1,"TURN":2,"POSTURE_ERROR":17,"POINTS":435,"BOARD_CLOCK":31,"TILT_EXPECTED":79,"TILT_RESIDUAL":80,"SIGHT_EXPECTED":424,"SIGHT_RESIDUAL":422,"TRACKS_RESIDUAL":435,"PACK_EXPECTED":34,"PACK_RESIDUAL":34,"PACK_STATE":5,"TOUCH_EXPECTED":5,"TOUCH_RESIDUAL":31,"BOARD_DOWN":1,"SEEN_RESIDUAL":428,"STEP_RESIDUAL":3,"HEADING_RESIDUAL":3,"RANGE_MAP_RESIDUAL":193,"MAP_ADJUSTED":3,"MAP_FILE":2,"RANGE_GRID_RESIDUAL":204,"SETTLED":2,"SILENCE":1,"KEPT_APART":245},"messages":{"ACK":1,"BATTERY_RAW":328,"BOARD_TIMES":329,"CAL_VALUES":1,"EVENT":3,"HELLO":1,"IMU_RAW":1639,"JOINTS":33,"PARAM_VALUE":19,"STATS":32,"TELEMETRY":820,"IMU_RAW_a_second":47.7},"still":{"NOSE_UP":686}}
+  ],
+  "GAIN_TRIES": [
+   {"number":"loops.battery.follow_s","of":"readings of the pack","unit":"mV","shortest":false,"at":[15.0,30.0,42.0,60.0,84.0,120.0,240.0],"square":[125377.7,229349.2,286999.6,345491.7,394308.9,437370.7,496020.2],"n":[683.0,683.0,683.0,683.0,683.0,683.0,683.0]},
+   {"number":"sources.gyro.attitude_settle_ms","of":"readings of an axis against gravity in a start's first minute","unit":"deg","shortest":true,"at":[1250.0,2500.0,3500.0,5000.0,7000.0,10000.0,20000.0],"square":[3.213913,3.213913,3.213913,3.213913,3.213913,3.213913,3.213913],"n":[132.0,132.0,132.0,132.0,132.0,132.0,132.0]}
+  ],
+  "LOOP_LEAVES": [
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":26,"past":0,"usual":11.56,"most":11.56},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":26,"past":0,"usual":6.56,"most":6.56},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":26,"past":3,"usual":6.3,"most":6.31},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":26,"past":0,"usual":6.3,"most":6.31},
+   {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":26,"past":0,"usual":54.28,"most":55.0},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":26,"past":3,"usual":6.68,"most":6.69},
+   {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":683,"past":0,"usual":29.42,"most":29.44},
+   {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":158,"past":0,"usual":0.16,"most":0.16},
+   {"number":"loops.cross.disagree_gravity_deg","what":"readings of an axis while he was still","n":132,"past":0,"usual":0.52,"most":0.52},
+   {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":31,"past":2,"usual":2156.09,"most":2157.29}
+  ],
+  "PACK_LOW": [
+   {"boot":56,"low":{"t_us":5472622,"uptime_s":4.68,"true_mv":8277,"filtered_mv":8312,"playing":"at rest"},"signs":[],"ending":{"t_us":35234229,"uptime_s":34.45,"filtered_mv":8304,"true_mv":8307,"mid_move":false,"playing":"at rest","last_move":"none","update":false},"flag_read":true,"held_low_mv":null,"scale_min_pm":1000,"scale_min_s":3.3,"stretches":[],"rested_span_mv":null}
+  ],
+  "PACK_SAGS": [
+   {"xx":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2.000661e-09,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"xy":[0.0,1.661899e-05,0.0,0.0,0.0,0.0,0.0],"seconds":[0.0,28.60079,0.0,0.0,0.0,0.0,0.0],"yy":15148.53,"n":683.0}
+  ],
+  "WAIT_TAKES": [
+   {"number":"loops.link.hello_answer_ms","what":"answers to a HELLO_REQ","n":1,"past":0,"usual":4.3,"most":4.3},
+   {"number":"params.wd_stop_ms","what":"times from one frame the mind sent to the next","n":204,"past":0,"usual":201.1,"most":201.1},
+   {"number":"loops.feed.stream_rate_ms","what":"answers to a SET_STREAM","n":1,"past":1,"usual":2197.1,"most":2197.1}
+  ]
+ },
+ "57": {
+  "body": 2,
+  "BODY_TRIES": [
+   {"number":"model.correction.com_dx_mm","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[-5.0,-4.0,-3.5,-3.0,-2.5,-2.0,-1.0],"square":[1582.208,1571.691,1566.486,1561.344,1556.078,1550.978,1541.004],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.correction.com_dy_mm","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[-2.0,-1.0,-0.5,0.0,0.5,1.0,2.0],"square":[1438.349,1498.965,1529.811,1561.344,1593.153,1625.394,1691.199],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.correction.com_dz_mm","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[-4.6,-0.6,1.4,3.4,5.4,7.4,11.4],"square":[1562.288,1561.733,1561.612,1561.344,1561.064,1560.757,1560.222],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.correction.imu_pitch_deg","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[1.9,2.1,2.2,2.3,2.4,2.5,2.7],"square":[2171.737,1825.18,1682.922,1561.344,1460.445,1380.227,1281.83],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.correction.imu_roll_deg","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[0.1,0.3,0.4,0.5,0.6,0.7,0.9],"square":[853.3765,1166.0,1353.332,1561.344,1790.035,2039.407,2600.191],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.servo_lag_ms","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[30.0,40.0,45.0,50.0,55.0,60.0,70.0],"square":[1559.815,1555.429,1557.243,1561.344,1568.524,1577.633,1602.618],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.servo_tau_ms","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[50.0,60.0,65.0,70.0,75.0,80.0,90.0],"square":[1558.002,1554.748,1556.906,1561.344,1567.976,1576.729,1599.938],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.correction.sag_deg_per_kg_cm","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[2.0,3.0,3.5,4.0,4.5,5.0,6.0],"square":[1571.227,1566.313,1563.857,1561.344,1558.829,1556.07,1550.899],"n":[2068,2068,2068,2068,2068,2068,2068]},
+   {"number":"model.correction.leg_dz_mm","of":"readings of an axis in his walks and plays, on the dynamics","unit":"deg","shortest":false,"at":[-0.46,-0.06,0.14,0.34,0.54,0.74,1.14],"square":[1537.303,1549.731,1554.834,1561.344,1568.24,1576.204,1489.167],"n":[2068,2068,2068,2068,2068,2068,2068]}
+  ],
+  "BOOT_HOLDS": [
+   {"format":37,"seconds":224,"records":{"LOG":1356,"RUN":12,"PLAY_BEGIN":21,"PLAY_END":21,"PLAY_STOP":7,"KEY":8,"CHOICE":1,"LOOP":223,"BOOT":1,"PI_POWER":1,"REQUEST":126,"POSTURE":122,"ACTIVITY":124,"WANT":9,"CAMERA":2,"FRAME":2756,"TIMING":29959,"PRIOR":45,"TIMES":3382,"MOTION":2723,"EXPECTED":1367,"RESIDUAL":1367,"JUDGED":1228,"VERDICT":21,"PATH":28,"WAY":61,"APPROACH":102,"START":4375,"PLAY_START":21,"PLAY_FRAME":6,"GUARD":144,"SIGNAL":2,"SOUND":2,"INTENT":14,"INTENT_STEP":12,"FLASH":1,"REDUCED":2725,"RAW":1248,"BLOCKS":161,"STILL":223,"RANGE":719,"EXPOSURE":120,"CAMERA_COUNTERS":4,"TURN":166,"POSTURE_ERROR":62,"PERCEPT":20,"OWN_MOVE":100,"HALF":1230,"POINTS":2724,"BOARD_CLOCK":209,"TILT_EXPECTED":549,"TILT_RESIDUAL":549,"JOINTS_EXPECTED":137,"JOINTS_RESIDUAL":137,"SIGHT_EXPECTED":2714,"SIGHT_RESIDUAL":2297,"TRACKS_RESIDUAL":2723,"SIGHT_USE":2,"GYRO_OFFSET":19,"PACK_EXPECTED":245,"PACK_RESIDUAL":245,"PACK_STATE":44,"PACK_STRETCH":2,"TOUCH_EXPECTED":94,"TOUCH_RESIDUAL":213,"BOARD_DOWN":1,"FORESEE":21,"FORESEEN":21,"CHECK":21,"STOP_WAYS":21,"MAKE":21,"MADE":21,"SEEN_RESIDUAL":2061,"STEP_RESIDUAL":186,"HEADING_RESIDUAL":186,"RANGE_MAP_RESIDUAL":957,"MAP_ADJUSTED":112,"MAP_FILE":6,"ACT":45,"SETTLED":3,"SILENCE":1,"KEPT_APART":1810},"messages":{"ACK":1,"BATTERY_RAW":2222,"BOARD_TIMES":2220,"CAL_VALUES":1,"EVENT":44,"HELLO":1,"IMU_RAW":11057,"JOINTS":222,"PARAM_VALUE":19,"STATS":220,"TELEMETRY":5554,"IMU_RAW_a_second":49.4},"still":{"LEVEL":5016,"NOSE_UP":59}}
+  ],
+  "GAIN_TRIES": [
+   {"number":"loops.battery.follow_s","of":"readings of the pack","unit":"mV","shortest":false,"at":[15.0,30.0,42.0,60.0,84.0,120.0,240.0],"square":[1563230.0,2226814.0,2748370.0,3507759.0,4436035.0,5606404.0,8048620.0],"n":[5224.0,5224.0,5224.0,5224.0,5224.0,5224.0,5224.0]},
+   {"number":"loops.heading.offset_step","of":"still readings of the gyro","unit":"deg/s","shortest":false,"at":[0.005,0.01,0.014,0.02,0.028,0.04,0.08],"square":[451.8609,436.3016,431.5513,418.9758,417.5759,418.1716,426.272],"n":[1997.0,1997.0,1997.0,1996.0,1996.0,1996.0,1996.0]},
+   {"number":"loops.percepts.posture_move_s","of":"seconds his own doing did not move him (the root of the share past a tap's bound)","unit":"","shortest":true,"at":[0.125,0.25,0.35,0.5,0.7,1.0,2.0],"square":[3.0,3.0,3.0,3.0,3.0,3.0,3.0],"n":[117.0,117.0,117.0,117.0,117.0,117.0,117.0]},
+   {"number":"loops.percepts.look_move_s","of":"seconds his own doing did not move him (the root of the share past a tap's bound)","unit":"","shortest":true,"at":[0.075,0.15,0.21,0.3,0.42,0.6,1.2],"square":[3.0,3.0,3.0,3.0,3.0,3.0,3.0],"n":[117.0,117.0,117.0,117.0,117.0,117.0,117.0]},
+   {"number":"loops.percepts.trick_move_s","of":"seconds his own doing did not move him (the root of the share past a tap's bound)","unit":"","shortest":true,"at":[0.5,1.0,1.4,2.0,2.8,4.0,8.0],"square":[3.0,3.0,3.0,3.0,3.0,3.0,3.0],"n":[117.0,117.0,117.0,117.0,117.0,117.0,117.0]},
+   {"number":"loops.percepts.settle_s","of":"seconds his own doing did not move him (the root of the share past a tap's bound)","unit":"","shortest":true,"at":[0.25,0.5,0.7,1.0,1.4,2.0,4.0],"square":[5.0,4.0,3.0,3.0,3.0,2.0,0.0],"n":[162.0,154.0,146.0,117.0,96.0,87.0,75.0]},
+   {"number":"sources.gyro.attitude_settle_ms","of":"readings of an axis against gravity in a start's first minute","unit":"deg","shortest":true,"at":[1250.0,2500.0,3500.0,5000.0,7000.0,10000.0,20000.0],"square":[3.159546,3.159546,3.159546,3.159546,3.159546,3.159546,3.159546],"n":[194.0,194.0,194.0,194.0,194.0,194.0,194.0]}
+  ],
+  "LOOP_LEAVES": [
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":105,"past":0,"usual":15.41,"most":15.75},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":105,"past":2,"usual":17.69,"most":18.06},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":105,"past":3,"usual":10.37,"most":10.56},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":105,"past":1,"usual":10.37,"most":10.56},
+   {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":105,"past":0,"usual":137.84,"most":142.0},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":105,"past":15,"usual":28.38,"most":28.38},
+   {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":5224,"past":3,"usual":98.99,"most":107.28},
+   {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":3684,"past":0,"usual":2.0,"most":2.0},
+   {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1098,"past":0,"usual":3.15,"most":3.22},
+   {"number":"loops.cross.disagree_gravity_deg","what":"readings of an axis while he was still","n":914,"past":0,"usual":0.42,"most":0.5},
+   {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":209,"past":2,"usual":2154.02,"most":2162.34},
+   {"number":"loops.watch.losing_band_deg","what":"readings of an axis in a play","n":2734,"past":0,"usual":2.44,"most":2.69}
+  ],
+  "PACK_CHARGES": [
+   {"span_s":210.5,"t_s":[20.2,30.2,40.2,50.2,60.2,70.2,80.2,90.2,100.2,110.2,120.2,130.2,140.2,150.3,160.3,170.3,180.3,190.3,200.3,210.3],"mv":[8329,8277,8254,8255,8256,8256,8256,8256,8261,8261,8243,8243,8241,8255,8255,8255,8258,8262,8262,8264],"spent_s":{"asleep":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.3,10.3,20.3,30.4,40.4],"limp":[3.8,3.8,3.8,3.8,3.8,3.8,3.8,3.8,3.8,3.8,3.8,3.8,3.8,11.2,21.2,30.9,30.9,30.9,30.9,30.9],"lying":[1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.6,1.6,1.6,1.6,2.0,4.6,4.6,4.6,4.6,4.6,4.6,4.6],"sitting":[0.0,0.0,1.5,1.5,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.4],"standing":[12.8,19.5,22.4,30.3,34.7,40.1,47.1,52.2,56.1,62.8,68.1,72.4,76.3,76.3,76.3,76.3,76.3,76.3,76.3,76.3],"move":[0.6,4.0,9.6,11.7,16.5,21.0,24.1,28.9,35.0,38.3,43.0,48.6,54.4,54.4,54.4,54.4,54.4,54.4,54.4,54.4]},"servo_steps_s":[5.2,142.9],"spells":[{"state":"asleep","start_s":170.0,"span_s":40.5,"first_mv":8262,"last_mv":8264,"mv_per_min":-6.0}]}
+  ],
+  "PACK_LOW": [
+   {"boot":57,"low":{"t_us":140327825,"uptime_s":139.56,"true_mv":7651,"filtered_mv":8164,"playing":"be_resting frame 0 (frame 0), 0.35 s in"},"signs":[],"ending":null,"flag_read":true,"held_low_mv":7651,"scale_min_pm":1000,"scale_min_s":4.3,"stretches":[{"t_us":170723098,"asleep":0,"seconds":170,"first_mv":8271,"last_mv":8251,"slope_told":1,"slope":-16},{"t_us":211257771,"asleep":1,"seconds":41,"first_mv":8253,"last_mv":8260,"slope_told":0,"slope":0}],"rested_span_mv":88}
+  ],
+  "PACK_SAGS": [
+   {"xx":[94.64593,-86.47917,-3.852916,-0.2650322,-0.799864,0.0,-3.248946,-86.47917,271.3135,-20.68353,-1.697795,-100.479,0.0,-61.97402,-3.852916,-20.68353,50.08449,0.01115196,-21.57035,0.0,-3.988843,-0.2650322,-1.697795,0.01115196,15.89556,-16.56392,0.0,2.620031,-0.799864,-100.479,-21.57035,-16.56392,400.9259,0.0,-261.5128,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-3.248946,-61.97402,-3.988843,2.620031,-261.5128,0.0,328.1046],"xy":[912.6139,11879.99,-2594.276,-485.9143,-5491.15,0.0,-4221.263],"seconds":[40.52675,30.99536,4.645818,2.402647,76.27072,0.0,54.40741],"yy":1971718.0,"n":5224.0}
+  ],
+  "PLAY_DRAWS": [
+   {"move":"be_standing","boot":57,"t_us":7443223,"end_us":8145097,"reason":"DONE","rested_mv":8332,"low_mv":8188,"low_at_s":-0.12,"cut_by_next":false,"design":2,"reached":0,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":269,"mean_mv":8217,"low_mv":8188,"load_mv":8063},{"name":"after","from_s":0.68,"to_s":4.68,"draw_mv":57,"mean_mv":8247,"low_mv":8196,"load_mv":8275}]},
+   {"move":"be_sitting","boot":57,"t_us":35667030,"end_us":36345599,"reason":"DONE","rested_mv":8254,"low_mv":8167,"low_at_s":-0.2,"cut_by_next":true,"design":2,"reached":0,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.6,"draw_mv":139,"mean_mv":8185,"low_mv":8167,"load_mv":8115},{"name":"after","from_s":0.66,"to_s":2.1,"draw_mv":-16,"mean_mv":8204,"low_mv":8176,"load_mv":8270}]},
+   {"move":"be_standing","boot":57,"t_us":37785005,"end_us":38465962,"reason":"DONE","rested_mv":8254,"low_mv":8196,"low_at_s":1.48,"cut_by_next":true,"design":2,"reached":0,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.6,"draw_mv":-8,"mean_mv":8234,"low_mv":8222,"load_mv":8262},{"name":"after","from_s":0.66,"to_s":3.23,"draw_mv":34,"mean_mv":8219,"low_mv":8196,"load_mv":8220}]},
+   {"move":"be_sitting","boot":57,"t_us":51147882,"end_us":51826687,"reason":"DONE","rested_mv":8255,"low_mv":8206,"low_at_s":-0.2,"cut_by_next":true,"design":2,"reached":0,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.6,"draw_mv":123,"mean_mv":8239,"low_mv":8206,"load_mv":8132},{"name":"after","from_s":0.66,"to_s":1.52,"draw_mv":-17,"mean_mv":8226,"low_mv":8211,"load_mv":8272}]},
+   {"move":"be_standing","boot":57,"t_us":52684554,"end_us":53346707,"reason":"DONE","rested_mv":8256,"low_mv":8214,"low_at_s":-0.12,"cut_by_next":true,"design":2,"reached":0,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.6,"draw_mv":85,"mean_mv":8228,"low_mv":8214,"load_mv":8171},{"name":"after","from_s":0.64,"to_s":3.62,"draw_mv":17,"mean_mv":8235,"low_mv":8218,"load_mv":8239}]},
+   {"move":"be_resting","boot":57,"t_us":139951611,"end_us":140670596,"reason":"DONE","rested_mv":8241,"low_mv":8116,"low_at_s":-0.04,"cut_by_next":false,"design":2,"reached":0,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":259,"mean_mv":8157,"low_mv":8123,"load_mv":7982},{"name":"after","from_s":0.69,"to_s":4.69,"draw_mv":8,"mean_mv":8187,"low_mv":8116,"load_mv":8233}]}
+  ],
+  "PLAY_SHOWS": [
+   {"t_us":7461237,"move":"be_standing","design":2,"from":"REST","outcome":"held","legs":"held","past_s":{},"off_deg":0.8},
+   {"t_us":24875009,"move":"alive_stand","design":0,"from":"STAND","outcome":"stopped","legs":"-","off_deg":0.6},
+   {"t_us":28897793,"move":"alive_stand","design":0,"from":"STAND","outcome":"stopped","legs":"-","off_deg":1.8},
+   {"t_us":35687464,"move":"be_sitting","design":2,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":2.2},
+   {"t_us":37804824,"move":"be_standing","design":2,"from":"SIT","outcome":"held","legs":"held","past_s":{},"off_deg":2.7},
+   {"t_us":41072501,"move":"alive_stand","design":0,"from":"STAND","outcome":"stopped","legs":"-","off_deg":1.0},
+   {"t_us":50020366,"move":"alive_stand","design":0,"from":"STAND","outcome":"stopped","legs":"-","off_deg":0.4},
+   {"t_us":51168445,"move":"be_sitting","design":2,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":2.3},
+   {"t_us":52704717,"move":"be_standing","design":2,"from":"SIT","outcome":"held","legs":"held","past_s":{},"off_deg":2.4},
+   {"t_us":56381210,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.2},
+   {"t_us":62828268,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.1},
+   {"t_us":72865589,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.1},
+   {"t_us":81372926,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.1},
+   {"t_us":88544875,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.1},
+   {"t_us":93875444,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.2},
+   {"t_us":103715763,"move":"alive_stand","design":0,"from":"STAND","outcome":"stopped","legs":"-","off_deg":0.8},
+   {"t_us":113725042,"move":"alive_stand","design":0,"from":"STAND","outcome":"stopped","legs":"-","off_deg":1.1},
+   {"t_us":121835891,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.1},
+   {"t_us":129591363,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.1},
+   {"t_us":138492001,"move":"alive_stand","design":0,"from":"STAND","outcome":"stopped","legs":"-","off_deg":0.8},
+   {"t_us":139978708,"move":"be_resting","design":2,"from":"STAND","outcome":"held","legs":"held","past_s":{},"off_deg":1.1}
+  ],
+  "POSE_HOLDS": [
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":44985588,"s":4.8,"n":121,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.951,"roll":-0.858,"as_asked":true,"off_nose_up":-0.639,"off_roll":-1.358,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":69906277,"s":2.72,"n":69,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.875,"roll":-0.624,"as_asked":true,"off_nose_up":-0.562,"off_roll":-1.124,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":78506577,"s":2.64,"n":67,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.936,"roll":-0.624,"as_asked":true,"off_nose_up":-0.623,"off_roll":-1.124,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":86306742,"s":2.0,"n":51,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.876,"roll":-0.591,"as_asked":true,"off_nose_up":-0.564,"off_roll":-1.091,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":101748484,"s":1.76,"n":45,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.938,"roll":-0.625,"as_asked":true,"off_nose_up":-0.625,"off_roll":-1.125,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":109588255,"s":3.92,"n":99,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.883,"roll":-0.562,"as_asked":true,"off_nose_up":-0.57,"off_roll":-1.062,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":120948610,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.913,"roll":-0.562,"as_asked":true,"off_nose_up":-0.601,"off_roll":-1.062,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":128669358,"s":0.72,"n":19,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.878,"roll":-0.562,"as_asked":true,"off_nose_up":-0.566,"off_roll":-1.062,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":57,"t_us":137508963,"s":0.76,"n":20,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.906,"roll":-0.597,"as_asked":true,"off_nose_up":-0.594,"off_roll":-1.097,"at_nose_up":-2.3125,"at_roll":0.5}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_stand","boot":57,"t_us":24875009,"frames":[0,4],"support":15,"s":1.12,"n":27,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.58,"d_roll":-0.58},
+   {"move":"alive_stand","boot":57,"t_us":28897793,"frames":[0,3],"support":15,"s":3.48,"n":86,"model_nose_up":-3.12,"model_roll":0.5,"d_nose_up":-1.3,"d_roll":-1.18},
+   {"move":"alive_stand","boot":57,"t_us":56381210,"frames":[0,3],"support":15,"s":3.1,"n":76,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.5,"d_roll":-1.13},
+   {"move":"alive_stand","boot":57,"t_us":62828268,"frames":[0,1],"support":15,"s":3.68,"n":91,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.53,"d_roll":-1.12},
+   {"move":"alive_stand","boot":57,"t_us":72865589,"frames":[0,1],"support":15,"s":2.66,"n":65,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.62,"d_roll":-1.12},
+   {"move":"alive_stand","boot":57,"t_us":81372926,"frames":[0,3],"support":15,"s":2.22,"n":55,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.61,"d_roll":-1.1},
+   {"move":"alive_stand","boot":57,"t_us":88544875,"frames":[0,3],"support":15,"s":2.98,"n":73,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.6,"d_roll":-1.07},
+   {"move":"alive_stand","boot":57,"t_us":93875444,"frames":[0,3],"support":15,"s":4.3,"n":106,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.62,"d_roll":-1.11},
+   {"move":"alive_stand","boot":57,"t_us":103715763,"frames":[0,1],"support":15,"s":1.26,"n":30,"model_nose_up":-2.31,"model_roll":-0.12,"d_nose_up":-0.74,"d_roll":-0.92},
+   {"move":"alive_stand","boot":57,"t_us":113725042,"frames":[0,3],"support":15,"s":3.56,"n":88,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.59,"d_roll":-1.06},
+   {"move":"alive_stand","boot":57,"t_us":121835891,"frames":[0,1],"support":15,"s":3.2,"n":79,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.62,"d_roll":-1.06},
+   {"move":"alive_stand","boot":57,"t_us":129591363,"frames":[0,4],"support":15,"s":4.48,"n":111,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.62,"d_roll":-1.07}
+  ],
+  "SOURCE_LAGS": [
+   {"source":"camera","lag_ms":-34.09407,"pairs":3}
+  ],
+  "WAIT_TAKES": [
+   {"number":"loops.link.hello_answer_ms","what":"answers to a HELLO_REQ","n":1,"past":0,"usual":2.1,"most":2.1},
+   {"number":"params.wd_stop_ms","what":"times from one frame the mind sent to the next","n":1473,"past":0,"usual":206.0,"most":208.5},
+   {"number":"loops.feed.stream_rate_ms","what":"answers to a SET_STREAM","n":1,"past":1,"usual":2170.1,"most":2170.1},
+   {"number":"loops.feed.enter_ms","what":"starts of a stream","n":21,"past":0,"usual":47.6,"most":47.7},
+   {"number":"loops.feed.play_start_ms","what":"moves begun","n":6,"past":0,"usual":27.1,"most":27.1},
+   {"number":"loops.remote.trick_stop_ms","what":"moves stopped","n":7,"past":0,"usual":3233.3,"most":3247.0}
   ]
  }
 }
