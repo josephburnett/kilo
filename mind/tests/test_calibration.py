@@ -87,7 +87,7 @@ def test_the_right_hind_shoulder():
 
 def test_show_flags_every_short_joint():
     text = "\n".join(C.range_lines(kilo_offsets_a16(zeros_in(5))))  # as he was: the right hind upper leg short too
-    assert "joint 12 (left front lower leg): -45 (REST) stops at -32.3" in text
+    assert "joint 12 (left front lower leg): -60 (handstand) stops at -32.3" in text  # (and no posture asks past it)
     assert "joint 10 (right hind upper leg): -80 (SIT) stops at -57.3" in text
     assert "joint 10: an offset of +6.7 .. +25.0 reaches all the postures and gaits ask" in text  # (rc's +100 went with it)
     flagged = {int(m) for m in re.findall(r"^ ?(\d+) \w+ .*SHORT$", text, re.M)}

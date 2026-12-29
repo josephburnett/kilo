@@ -1248,6 +1248,32 @@ void test_he_stays_lying_after_maintenance() {
   CHECK(r.until(getting_up, 30000) && o.asker() == KILO_REQUEST_ASKER_MIND);
 }
 
+// Every trick key as he sits and as he rests: those that begin standing only (the rear-up, come here) stand him up first by
+// the planned stand, the others play from where he is; none is refused, whatever is expected of it.
+void test_the_tricks_that_begin_standing() {
+  for (const char* from : {"sit", "rest"})
+    for (const remote::Key& k : remote::kKeyTable) {
+      if (k.kind != remote::Kind::Trick) continue;
+      const uint8_t at = from[0] == 's' ? KILO_POSTURE_SIT : KILO_POSTURE_REST;
+      MindConfig cfg = MindRig::remote_cfg();
+      cfg.seed = 7;
+      KeyRig r(cfg);
+      CHECK(stand_up(r));
+      r.mind.requests().posture(request::Asker::Key, from, -1, "test");
+      CHECK(r.until([](KeyRig& q) { return q.posture_goal() != KILO_POSTURE_STAND && q.posture_goal() >= 0 && !q.mind.intent().active(); }, 9000));
+      CHECKF(r.posture_goal() == at, "%s", from);
+      const size_t stood = r.recs().played("be_standing");
+      r.press(k.command);
+      for (uint32_t t = 0; t < 12000 && r.recs().played(k.name) == 0; t += 400) r.run_ms(400);
+      const bool first = !engine::Maker::starts_from(k.name, at);
+      const Records recs = r.recs();
+      CHECKF(recs.played(k.name) == 1 && recs.done(k.grid) && recs.played("be_standing") == stood + (first ? 1 : 0) &&
+                 recs.wished(k.grid, KILO_WANT_STEP_STANDING_UP) == first,
+             "%s (%s) as he does %s: played %zu, stood up %zu times", k.grid, k.name, from, recs.played(k.name), recs.played("be_standing") - stood);
+      CHECK(first == (std::strcmp(k.name, "rear_up") == 0 || std::strcmp(k.name, "come_here") == 0));
+    }
+}
+
 // Keys in quick succession: only the last is done, every earlier one says it was replaced (none dropped, none
 // silent); the same key again goes on; a trick playing gives way the safe way and is recorded as replaced by a
 // key (STOPPED, cause REPLACED), not FAILED; from rest a walk stands first; from his side the get-up first;
@@ -1703,6 +1729,7 @@ int main() {
       CASE(test_lying_is_one_answer),
       CASE(test_he_stays_lying_after_a_start),
       CASE(test_he_stays_lying_after_maintenance),
+      CASE(test_the_tricks_that_begin_standing),
       CASE(test_the_newest_key_wins),
       CASE(test_battery_judges_every_asker),
       CASE(test_pose_from_the_stream),

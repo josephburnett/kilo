@@ -31,16 +31,26 @@ struct Busy {
 };
 }  // namespace
 
+namespace {
+constexpr struct {
+  int row, roll, pitch, last_boot;
+} kOldPostures[] = KILO_OLD_POSTURES_INIT;
+}  // namespace
+
 uint8_t nearest_posture(double nose_up, double roll) {
   uint8_t best = KILO_POSTURE_STAND;
   double least = 1e9;
-  for (const uint8_t p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
-    planner::real pitch = 0, right_up = 0;
-    if (!engine::posture_attitude(p, &pitch, &right_up)) continue;
+  const auto nearer = [&](uint8_t p, double pitch, double right_up) {
     const PitchRoll<double> off = tilt_off_deg(-nose_up, roll, pitch, right_up);
     const double d = hypot(off.pitch, off.roll);
     if (d < least) least = d, best = p;
+  };
+  for (const uint8_t p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
+    planner::real pitch = 0, right_up = 0;
+    if (engine::posture_attitude(p, &pitch, &right_up)) nearer(p, pitch, right_up);
   }
+  for (const auto& was : kOldPostures)  // (an older recording's)
+    nearer(was.row == KILO_POSTURE_ROW_REST ? KILO_POSTURE_REST : was.row == KILO_POSTURE_ROW_SIT ? KILO_POSTURE_SIT : KILO_POSTURE_STAND, was.pitch * kA16, was.roll * kA16);
   return best;
 }
 

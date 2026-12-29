@@ -270,6 +270,14 @@ name = "stance"
 pitch_deg = 2.3
 roll_deg = 0.5
 
+# A posture as the board held it before its row above changed: what the recordings up to last_boot are read with. Nothing on
+# Kilo reads it. REST: both front knees asked for -45, the left one ending at -32.3, so that he lay on three feet, rolled.
+[[old_postures]]
+name = "rest"
+pitch_deg = 2.3
+roll_deg = -7.8
+last_boot = 54
+
 # Joint limits, whole degrees in the joint (OpenCat) convention, by
 # legacy joint id 0..15 (every id, in order; from the legacy src/OpenCat.h angleLimit[], git history).
 # The body clamps every output to them (the last stage before the slew); the

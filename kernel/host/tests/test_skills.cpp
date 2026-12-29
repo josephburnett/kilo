@@ -512,11 +512,11 @@ void test_one_maker_for_every_asker() {
   CHECK(r.maker.state(test::ask(r.maker, paw)) == PlanState::Failed);
 }
 
-// Every move the maker makes, the get-up, the walks and the ways to stand and sit have their design number (spec [designs]: the battery table
+// Every move the maker makes, the get-up, the walks and the ways to stand, sit and lie have their design number (spec [designs]: the battery table
 // and kilo log battery count a play toward its own design only); the spec names exactly those moves.
 void test_every_move_carries_its_design() {
-  CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 10);
-  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop", "walk", "trot", "crawl", "be_standing", "be_sitting"})
+  CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 11);
+  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop", "walk", "trot", "crawl", "be_standing", "be_sitting", "be_resting"})
     CHECKF(tricks::move_design(name) != 0, "%s", name);
   CHECK(tricks::move_design("alive_sit") == 0 && tricks::move_design(nullptr) == 0);
   MakerRig r;

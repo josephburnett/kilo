@@ -137,7 +137,7 @@ QUANTITIES: dict[str, Q] = {
         "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
         (18, "The board is not told of the sway"), (11, "Each servo's own behaviour, and the sway"))),
     "trot_rock": Q("walk swing", "deg", "the tip a straight trot's diagonals end with", (
-        "model.sway.*",), ((17, "The trot's rock"),)),
+        "model.sway.leg_stiffness_g_s2", "model.sway.leg_damping_g_s",), ((17, "The trot's rock"),)),
     "ground_frac": Q("ground", "frac", "a walk's ground travel toward a wall, a share of the feet's", (
         "model.travel.{gait}_ground_frac",), ((14, "Ground travel of the trot and the crawl"),)),
     "dip": Q("battery", "mV", "a play's dip in the pack, against the table's", (
@@ -294,6 +294,8 @@ def pose_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int) -> list[
             continue
         name = h.pose.replace(" (by attitude)", "")
         att = P.POSTURE_ATTITUDE.get(name.lower())   # TELEMETRY pitch (nose down +), roll
+        if (was := P.OLD_POSTURES.get(name.lower())) and boot <= was[2]:
+            att = was[:2]
         ms = [m for t, m in tel if h.t_us <= t <= h.t_us + h.s * 1e6]
         if att is None or not ms:
             continue

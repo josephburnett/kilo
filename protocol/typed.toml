@@ -6,7 +6,7 @@
 #   owed = [...]    those that are about Kilo all the same: they belong in model.toml and wait to be moved (item 343)
 
 ["kernel/mind/behaviour/alive.cpp"]
-"counts and sizes, a coin's half, rounding" = [0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 256]
+"counts and sizes, a coin's half, rounding" = [0.25, 0.5, 0.5, 0.5, 0.5, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 256]
 
 ["kernel/mind/behaviour/alive.h"]
 "counts and sizes, a coin's half, rounding" = [6]
@@ -21,11 +21,8 @@ owed = [0.2, 0.3, 0.8]
 ["kernel/mind/behaviour/library.cpp"]
 owed = [1.5]
 
-["kernel/mind/behaviour/personality.cpp"]
-"counts and sizes, a coin's half, rounding" = [5]
-
 ["kernel/mind/behaviour/personality.h"]
-"counts and sizes, a coin's half, rounding" = [3, 8, 8]
+"counts and sizes, a coin's half, rounding" = [3, 8]
 
 ["kernel/mind/behaviour/runner.cpp"]
 "counts and sizes, a coin's half, rounding" = [0.5, 2, 2]
@@ -161,7 +158,7 @@ owed = [3, 4, 5, 20]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.01, 10]
 
 ["kernel/mind/engine/sway.h"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8, 64]
 
 ["kernel/mind/engine/walk_records.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [62, 62]
@@ -503,7 +500,7 @@ owed = [2]
 "sizes, a type's largest value" = [16, 128]
 
 ["mind/kilo/calibration.py"]
-"what each joint was asked at most, made by the engine (compute_asked) and kept" = [0.05, 0.05, 0.05, 0.05, 4.7, 5.2, 6.1, 22.4, 23.4, 24.2, 24.8, 33.1, 33.9, 34.2, 36.8, 67.6, 71.1, 71.7, 76.7, 200]
+"what each joint was asked at most, made by the engine (compute_asked) and kept" = [0.05, 0.05, 0.05, 0.05, 3.7, 4.7, 22.4, 23.4, 24.2, 24.8, 34.5, 34.8, 38.7, 67.6, 71.1, 71.7, 76.7, 200]
 owed = [25]
 
 ["mind/kilo/camera.py"]

@@ -172,7 +172,7 @@ def test_what_each_move_rests_on():
     for x in rows.values():
         mine = [p for p in plays if (p["move"], p["body"], p["design"], p["from"]) == (x["move"], P.BODY, x["design"], x["from"])]
         assert (x["plays"] or 0) == sum(p["held"] + p["off"] + p["fell"] for p in mine) and bool(x["boots"]) == bool(mine)
-        assert x["thin"] or x["plays"] is None or x["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
+        assert x["thin"] or not x["plays"] or x["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
         assert x["servos"] != "HELD" or x["servos_plays"] >= len(x["servos_boots"]) > 0
     # a move whose plays from there, as it is made now, failed as often as they held is expected to fail; of one with none nothing is known
     for x in rows.values():
@@ -200,7 +200,7 @@ def test_every_name_a_recording_has_is_a_move_s():
     kept = learning.Kept.read((DATA / learning.KEPT).read_text())
     assert limits.no_design(kept) == []
     plays = [r for of in kept.of("PLAY_SHOWS").values() for r in of]
-    assert {r["move"] for r in plays if r["design"]} <= set(P.MOVE_DESIGNS) and not {r["move"] for r in plays if not r["design"]} & set(P.MOVE_DESIGNS)
+    assert {r["move"] for r in plays if r["design"]} <= set(P.MOVE_DESIGNS) and not {r["move"] for r in plays if not r["design"]} & set(P.MOVE_DESIGNS) - {"be_resting"}  # (which had no number then)
     assert engine.move_of("pee_sit") == ("pee", P.MOVE_DESIGNS["pee"], True) and engine.move_of("alive_sit") == ("alive_sit", 0, True)
     assert engine.move_of("a new move") == ("a new move", 0, False)
 

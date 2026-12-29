@@ -61,6 +61,7 @@ struct Sway {
   real room_deg[2] = {};    // he tips so far to a side, to an end, all feet down, before his weight is over the edge
 
   // carried from tick to tick
+  static constexpr int kMostAhead = 64;  // ticks it is followed ahead at most (engine/solve.h trot_shift()): two of the longest steps and the servos' answer
   static constexpr int kSent = 8;  // the feet sent last, the newest first: more than the servos' dead time
   int n = 0;
   real sent_x[kSent][kLegs] = {}, sent_z[kSent][kLegs] = {};

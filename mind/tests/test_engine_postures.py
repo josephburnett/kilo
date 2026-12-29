@@ -165,9 +165,7 @@ def test_played_on_the_dynamics(moves, tempo):
         assert _ok(r, b) == [], (a, b, tempo, _ok(r, b))
         assert r["max_roll"] < ROLL_MAX - 10, (a, b, tempo, r["max_roll"])
         if tempo == 1.0:
-            # rolls about as much as the body's own change: lying down both end rolled 6 deg onto three
-            # feet (REST's left hind knee stops short), the engine's way 1.0 deg past that on the way, the
-            # same elsewhere
+            # rolls about as much as the body's own change
             old = _judge(_all_at_once(a, b), a, b, D.NOMINAL)
             assert r["max_roll"] <= old["max_roll"] + 1.5, (a, b, r["max_roll"], old["max_roll"])
 

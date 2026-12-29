@@ -18,7 +18,7 @@ def plays(boot: int) -> list[dict]:
 @pytest.mark.parametrize("boot", [32, 44])
 def test_the_poses_sent_are_made_again(boot):
     named = [p for p in plays(boot) if p["made"] not in ("he has it no more", "its draw is not recorded") and not p["old_design"]]
-    assert len(named) >= 8 and {p["made"] for p in named} == {"same"}
+    assert len(named) >= 5 and {p["made"] for p in named} == {"same"}
     # a way that took longer than it is made: the watch held the keys, or he was stopped before its end
     assert all(p["same_times"] == 1 or p["holds"] > 0 or p["reason"] != "DONE" for p in named)
 
@@ -60,11 +60,11 @@ def test_a_recording_s_moves_are_made_again_of_what_kilo_had():
     its maker makes now is told as one, and is the only kind that is not."""
     s = flight.load(DATA / "rec-card-b51.krec")
     then = {(b["trick"], b["design"]) for b in s.records("PLAY_BEGIN")}
-    gone = {name for name, design in then if design and design != engine.move_of(name)[1]}
+    gone = {name for name, design in then if engine.move_of(name)[1] not in (0, design)}  # (the way to lying had no number then)
     makes = [m for m in moves.makes_of(s) if m["made"]]
     assert len(makes) == 62 and all(m["alike"] or m["other_design"] for m in makes)
     assert {m["move"] for m in makes if m["other_design"]} == {engine.move_of(n)[0] for n in gone}
     plays = moves.of(s)
     assert {p["trick"] for p in plays if p["other_design"]} == gone and all(p["again"] == -1 for p in plays if p["other_design"])
     again = [p for p in plays if p["again"] >= 0]
-    assert len(again) > 50 and all(p["again"] for p in again)
+    assert len(again) > 40 and all(p["again"] for p in again)

@@ -419,6 +419,8 @@ def learn_postures(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     by: dict[str, dict[int, list[Hold]]] = {}
     for boot, rows in sorted(kept.of("POSE_HOLDS").items()):
         for r in rows:
+            if boot <= P.OLD_POSTURES.get(r["pose"].lower(), (0, 0, 0))[2]:  # (he held another there)
+                continue
             if r["kind"] == "posture" and " (" not in r["pose"] and r["as_asked"]:
                 by.setdefault(r["pose"].lower(), {}).setdefault(boot, []).append(Hold(**r))
     for pose, of in sorted(by.items()):

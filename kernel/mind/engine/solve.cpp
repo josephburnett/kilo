@@ -296,7 +296,7 @@ bool Solver::home() const {
 // side of the last; his roll goes with the landing as good as in a line, so the two say where its squares are the least, from
 // the pair's touchdown to the next pair's, both as the servos answer them. trot_land_share of the way there is taken each step.
 real Solver::trot_shift(int w, const Sway* now) const {
-  constexpr int kMost = 64;
+  constexpr int kMost = Sway::kMostAhead;
   const auto& n = model_->walk;
   const real at[2] = {k_.shift - n.trot_land_try_mm, k_.shift + n.trot_land_try_mm};
   const int answered = round_i(lag_) + round_i(model_->servo_tau_ms / kTickMs);
@@ -334,7 +334,7 @@ real Solver::trot_shift(int w, const Sway* now) const {
     den += d * d;
   }
   if (den <= 0) return k_.shift;
-  const real off = -2 * n.trot_land_try_mm * num / den;  // from the last landing to the best
+  const real off = (at[0] - at[1]) * num / den;  // from the last landing to the best
   return k_.shift + n.trot_land_share * clamp(off, -n.trot_land_past_mm, n.trot_land_past_mm);
 }
 

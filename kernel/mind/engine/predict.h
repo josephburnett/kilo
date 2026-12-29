@@ -12,8 +12,8 @@
 // calibrated) from the pose before it, sampled every 2 degrees of the largest joint change, and the same
 // again in kCorners more models whose centre of mass sits watch.com_uncertain_mm off the nominal (left, right,
 // forward, back: what the recordings leave open, kilo.tricks.dynamics bands()). From a pose he is in, every
-// corner starts in the stance the nominal has him in: a pose may rest on more than one (REST: rolled right
-// onto the right front foot, or nearly level on the left front and both hind feet), and a corner set down
+// corner starts in the stance the nominal has him in: a pose may rest on more than one (with a foot that does not reach: rolled
+// onto the one across from it, or nearly level on the other three), and a corner set down
 // from level could start in the other one and rock across between them on the first move, which is not
 // the move's doing. Out of it:
 //   per frame, the TELEMETRY pitch and roll at the end of its move (the nominal model's);

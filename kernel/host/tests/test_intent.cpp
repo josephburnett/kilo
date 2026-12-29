@@ -415,7 +415,7 @@ void test_the_way_holds_in_every_model() {
     std::printf("posture: with a way set aside, worked out in %u rest steps (%u judging the nominal best only)\n",
                 (unsigned)sliced.plan_steps(), (unsigned)nominal.plan_steps());
   }
-  // 2. up from REST, the centre of mass 3 mm forward and 3 mm left of Kilo's, the corners 9 mm off: the one
+  // 2. up from a crooked REST (both front knees asked for -45, past the end of the left one's servo), the centre of mass 3 mm forward and 3 mm left of Kilo's, the corners 9 mm off: the one
   // way that keeps the weight inside (the hind legs first) puts his nose down with the centre of mass forward.
   // No move, once, and why; asked again, the same answer at once (the way is kept with its verdict)
   {
@@ -425,7 +425,11 @@ void test_the_way_holds_in_every_model() {
     g.posture = KILO_POSTURE_STAND;
     judged = engine::PostureMove();
     judged.judge_uncertainty(9);
-    CHECK(!judged.build_from(m, KILO_POSTURE_REST, g) && judged.state() == engine::PlanState::Failed);
+    Joints crooked, stand;
+    engine::posture_joints(KILO_POSTURE_REST, &crooked);
+    engine::posture_joints(KILO_POSTURE_STAND, &stand);
+    crooked.a[7] = crooked.a[8] = -45;
+    CHECK(!judged.build_to(m, crooked, stand, g) && judged.state() == engine::PlanState::Failed);
     std::string why_s = judged.why() != nullptr ? judged.why() : "";
     const char* why = why_s.c_str();
     const engine::Tip& tip = judged.way().tip;
@@ -433,7 +437,7 @@ void test_the_way_holds_in_every_model() {
                std::strcmp(engine::point_name(tip.point), "nose_l") == 0,
            "%d: %s", judged.way().refused, why);
     std::printf("posture: no way: %s\n", why);
-    CHECK(judged.ask_from(m, KILO_POSTURE_REST, g) == engine::PlanState::Failed && judged.plan_steps() == 0 &&
+    CHECK(judged.ask_to(m, crooked, stand, g) == engine::PlanState::Failed && judged.plan_steps() == 0 &&
           judged.why() != nullptr && why_s == judged.why());
   }
 }
@@ -534,7 +538,7 @@ void test_plan_phase_in_the_mind() {
   std::printf("intent: B6 with the way to work out: %d passes of planning, then the move\n", planning);
   CHECKF(planning > 1 && r.plays == 1 && r.played("be_standing") == 1,
          "planning %d plays %d", planning, r.plays);
-  CHECK(heartbeats > 0);
+  CHECKF(heartbeats > 0 || planning * 4 < (int)KILO_HEARTBEAT_IDLE_MS, "%d passes with no heartbeat", planning);
   r.run_ms(3000);
   CHECK(r.mind.intent().reached() && r.state() == State::Standing);
 }
@@ -546,10 +550,9 @@ void test_rest_to_stand() {
   CHECKF(r.state() == State::Resting, "state %s", state_name(r.state()));
   r.key(0x02, 200);  // B6: be STANDING
   CHECK(r.mind.intent().active() && r.mind.intent().goal() == State::Standing);
-  r.run_ms(400);
+  r.run_ms(100);
   CHECKF(r.plays == 1 && r.played("be_standing") == 1, "plays %d", r.plays);
-  CHECK(std::string(r.mind.intent().posture_move().plan_text()) ==
-        "hind shoulders+hind knees, then front shoulders+front knees");
+  CHECK(std::string(r.mind.intent().posture_move().plan_text()) == "all at once");
   CHECK(r.posture_goal() == -1);  // the trick has the body: no posture goal under it
   // B6 again while the move plays (the second press stopped it and the body's own STAND took him
   // up): nothing changes, the engine's move goes on
@@ -560,8 +563,7 @@ void test_rest_to_stand() {
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
   CHECK(r.state() == State::Standing && r.posture_goal() == KILO_POSTURE_STAND);
   CHECK(r.ended(KILO_INTENT_EVENT_REACHED, State::Standing, 1, 0));
-  // sit from there (the behaviour's posture goes the same way, here quicker), then rest: one move,
-  // through standing
+  // sit from there (the behaviour's posture goes the same way, here quicker), then rest: one move, straight there
   r.mind.requests().posture(request::Asker::Key, "sit", -1, "test", 1.5).accepted;
   r.run_ms(4000);
   CHECK(r.state() == State::Sitting && r.plays == 2 && r.posture_goal() == KILO_POSTURE_SIT);
@@ -571,7 +573,7 @@ void test_rest_to_stand() {
   CHECKF(r.state() == State::Resting && r.plays == 3 && r.mind.intent().reached(), "state %s plays %d",
          state_name(r.state()), r.plays);
   CHECK(r.played("be_resting") == 1 && r.ended(KILO_INTENT_EVENT_REACHED, State::Resting, 1, 0));
-  CHECK(std::string(r.mind.intent().posture_move().plan_text()).rfind("all at once; stand; front shoulders", 0) == 0);
+  CHECK(std::string(r.mind.intent().posture_move().plan_text()) == "all at once");
   const Intent::Counters& c = r.mind.intent().counters();
   CHECKF(c.asked == 3 && c.reached == 3 && c.moves == 3 && c.gave_up == 0 && c.failed_steps == 0,
          "asked %u reached %u moves %u", (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.moves);
