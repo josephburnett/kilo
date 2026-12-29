@@ -1,67 +1,13 @@
 #include "engine/pee.h"
-#include "engine/posture.h"
+#include "engine/three_feet.h"
 
 namespace kilo {
 namespace engine {
 
 using planner::BodyModel;
 using planner::clamp;
-using planner::degrees;
-using planner::leg_lengths;
-using planner::radians;
+using planner::RB;
 using planner::round_i;
-using planner::stability;
-
-namespace {
-
-constexpr uint8_t kSupport = (1u << LF) | (1u << RF) | (1u << LB);  // the right hind leg up
-
-struct Feet {
-  real x[kLegs], z[kLegs];
-};
-
-// The four feet with the body shifted dx over them and rolled; the right hind at (px, pz) when lifted.
-Feet feet(const BodyModel& m, const Feet& base, real h, real dx, real roll, bool lifted, real px, real pz) {
-  Feet p;
-  for (int leg = 0; leg < kLegs; leg++) p.x[leg] = base.x[leg] - dx;
-  leg_lengths(m, p.x, h, 0, roll, p.z);
-  if (lifted) {
-    p.x[RB] = px;
-    p.z[RB] = pz;
-  }
-  return p;
-}
-
-real margin_of(const BodyModel& m, const Feet& p, real roll) { return stability(m, p.x, p.z, kSupport, 0, roll); }
-
-void set_head(tricks::Keyframe* f, int pan, int tilt, int tail) {
-  f->ang[0] = (int8_t)pan;
-  f->ang[1] = (int8_t)tilt;
-  f->ang[2] = (int8_t)tail;
-}
-
-void frame(tricks::Keyframe* f, const BodyModel& m, const Feet& p, int pan, int tilt, int tail, int dur, int hold,
-           bool* ok, bool lifted = false) {
-  *f = {};
-  f->dur = (uint8_t)(dur < 1 ? 1 : dur > 255 ? 255 : dur);
-  f->hold = (uint8_t)(hold < 0 ? 0 : hold > 255 ? 255 : hold);
-  f->flags = tricks::kCosine;
-  set_head(f, pan, tilt, tail);
-  for (int leg = 0; leg < kLegs; leg++) {
-    int sh, kn;
-    if (lifted && leg == RB) {  // the raised leg by its angles (its foot is above the shoulder's reach band)
-      f->ang[3 + leg] = (int8_t)m.pee.shoulder_deg;
-      f->ang[7 + leg] = (int8_t)m.pee.knee_deg;
-      continue;
-    }
-    if (!leg_degrees(m, leg, p.x[leg], p.z[leg], &sh, &kn)) *ok = false;
-    if (sh < -127 || sh > 127 || kn < -127 || kn > 127) *ok = false;
-    f->ang[3 + leg] = (int8_t)clamp((real)sh, -127, 127);
-    f->ang[7 + leg] = (int8_t)clamp((real)kn, -127, 127);
-  }
-}
-
-}  // namespace
 
 bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   why_ = NotMade();
@@ -76,73 +22,40 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   auto T = [&](int n) { return round_i((real)n / tempo) > 1 ? round_i((real)n / tempo) : 1; };
   auto P = [&](int n) { return T(n) > m.posture_ticks ? T(n) : m.posture_ticks; };
 
-  // STAND's feet
-  Joints stand;
-  posture_joints(KILO_POSTURE_STAND, &stand);
-  Feet base;
   real h = 0;
-  for (int leg = 0; leg < kLegs; leg++) {
-    leg_foot(m, leg, stand.a[shoulder(leg)], stand.a[knee(leg)], &base.x[leg], &base.z[leg]);
-    h += base.z[leg] / kLegs;
-  }
+  const Feet base = stand_feet(m, &h);
   // the lifted foot, in the right hind leg's frame (where the original's raised pose puts it)
   real px, pz;
   leg_foot(m, RB, (real)w.shoulder_deg, (real)w.knee_deg, &px, &pz);
-  // the weight onto the three feet: the least shift and roll (roll costing pee.roll_cost) that keeps the
-  // centre of mass pee.margin_mm inside them with the leg up, and with it just off the floor
-  real dx = 0, roll = 0;
-  for (int it = 0; it < 60; it++) {
-    real worst = 1e9, g0 = 0, g1 = 0;
-    for (int s = 0; s < 2; s++) {
-      auto at = [&](real d, real r) {
-        Feet p = feet(m, base, h, d, r, true, px, pz);
-        if (s == 1) {  // just off the floor where it stood
-          Feet q = feet(m, base, h, d, r, false, 0, 0);
-          p.x[RB] = q.x[RB];
-          p.z[RB] = q.z[RB] - w.off_mm;
-        }
-        return margin_of(m, p, r);
-      };
-      real m0 = at(dx, roll);
-      if (m0 < worst) {
-        worst = m0;
-        g0 = (at(dx + (real)0.5, roll) - m0) / (real)0.5;
-        g1 = (at(dx, roll + (real)0.5) - m0) / (real)0.5;
-      }
-    }
-    margin_ = worst;
-    if (worst >= w.margin_mm - (real)0.05) break;
-    real nn = g0 * g0 + g1 * g1 / w.roll_cost;
-    if (nn < (real)1e-9) break;
-    real l = (w.margin_mm + (real)0.1 - worst) / nn;
-    dx = clamp(dx + g0 * l, -w.lean_max_mm, w.lean_max_mm);
-    roll = clamp(roll + g1 * l / w.roll_cost, -w.lean_roll_max_deg, w.lean_roll_max_deg);
-  }
-  dx_ = dx;
-  roll_ = roll;
-  if (margin_ < w.margin_mm - (real)0.5) {
-    why_ = NotMade(KILO_NOT_MADE_LEAN);
-    return false;
-  }
+  // the weight onto the three feet with the leg up, and with it just off the floor where it stood
+  auto off_floor = [&](real dx, real roll) {
+    Feet p = leaned(m, base, h, dx, roll);
+    p.z[RB] -= w.off_mm;
+    return p;
+  };
+  lean_ = lean_off(m, w, base, h, RB, [&](int k, real dx, real roll) { return k == 0 ? leaned(m, base, h, dx, roll, RB, px, pz) : off_floor(dx, roll); });
   bool ok = true;
-  Feet lean = feet(m, base, h, dx, roll, false, 0, 0);
-  Feet up = feet(m, base, h, dx, roll, true, px, pz);
-  Feet off = lean;
-  off.z[RB] -= w.off_mm;
+  const Feet lean = leaned(m, base, h, lean_.dx, lean_.roll), up = leaned(m, base, h, lean_.dx, lean_.roll, RB, px, pz);
+  const Feet off = off_floor(lean_.dx, lean_.roll);
   int n = 0;
+  auto frame = [&](const Feet& p, int pan, int tilt, int tail, int dur, int hold, int by_angles = -1) {
+    tricks::Keyframe* f = &frames_[n++];
+    if (!feet_frame(f, m, p, pan, tilt, tail, dur, hold, by_angles)) ok = false;
+    if (by_angles >= 0) f->ang[3 + by_angles] = (int8_t)w.shoulder_deg, f->ang[7 + by_angles] = (int8_t)w.knee_deg;
+  };
   if (sitting && !posture_frame(KILO_POSTURE_STAND, P(25), &frames_[n++])) ok = false;
   // the lean held until the servos have it before the foot leaves the floor, and before the weight goes back onto it
   const int settle = m.carry_ticks();
-  frame(&frames_[n++], m, lean, 0, 0, 0, T(25), T(4) > settle ? T(4) : settle, &ok);
-  frame(&frames_[n++], m, off, w.pan_deg / 2, 0, w.tail_deg / 2, T(20), 0, &ok);
-  frame(&frames_[n++], m, up, w.pan_deg, -10, w.tail_deg, T(20), T(15), &ok, true);
+  frame(lean, 0, 0, 0, T(25), T(4) > settle ? T(4) : settle);
+  frame(off, w.pan_deg / 2, 0, w.tail_deg / 2, T(20), 0);
+  frame(up, w.pan_deg, -10, w.tail_deg, T(20), T(15), RB);
   int loop_start = n;
-  frame(&frames_[n++], m, up, w.pan_deg, -10, w.tail_deg + w.twitch_deg, T(6), 0, &ok, true);
-  frame(&frames_[n++], m, up, w.pan_deg, -10, w.tail_deg - w.twitch_deg, T(6), 0, &ok, true);
+  frame(up, w.pan_deg, -10, w.tail_deg + w.twitch_deg, T(6), 0, RB);
+  frame(up, w.pan_deg, -10, w.tail_deg - w.twitch_deg, T(6), 0, RB);
   int loop_end = n - 1;
-  frame(&frames_[n++], m, off, w.pan_deg / 2, 0, w.tail_deg / 2, T(15), 0, &ok);
-  frame(&frames_[n++], m, lean, 0, 0, 0, T(12), settle, &ok);
-  frame(&frames_[n++], m, base, 0, 0, 0, P(20), 0, &ok);
+  frame(off, w.pan_deg / 2, 0, w.tail_deg / 2, T(15), 0);
+  frame(lean, 0, 0, 0, T(12), settle);
+  frame(base, 0, 0, 0, P(20), 0);
   if (sitting && !posture_frame(KILO_POSTURE_SIT, P(25), &frames_[n++])) ok = false;
   if (!ok) {
     why_ = NotMade(KILO_NOT_MADE_REACH);
@@ -161,7 +74,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
     trick_.joint_mask = (uint16_t)(trick_.joint_mask | (1u << tricks::kCanonical[k]));
   trick_.flags = 0;  // the board's balance where the model has him on four feet (the player), not on three
   trick_.end_posture = sitting ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
-  trick_.exp_roll = (int8_t)round_i(roll);
+  trick_.exp_roll = (int8_t)round_i(lean_.roll);
   trick_.exp_pitch = 0;
   trick_.frames = frames_;
   trick_.stop_ticks = m.posture_ticks;

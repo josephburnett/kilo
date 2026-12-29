@@ -21,6 +21,7 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
   if (!r.settled) s->approach = perception::Approach(body.numbers);  // (which way the beam points is not known)
   else s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), own.pan(), down, own.ahead_mm);
 
+  const bool was_down = s->down();
   s->reflex = t.mode == KILO_MODE_FALLEN;
   s->board_rest = t.mode == KILO_MODE_IDLE && !servos_off(t) && !streams(t) && t.support == 0;
   s->board_says = {};
@@ -38,6 +39,9 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
       first)
     s->turn = {before, s->estimator.estimate().confidence, pitch, roll};
   s->laid = s->board_says.would || (s->laid && s->is() == intent::State::Moving);
+  // (as the reflex has him the estimate still says how he stood)
+  if (!s->down()) s->fell = s->fell && !s->upright();
+  else if (!was_down && !servos_off(t) && t.mode != KILO_MODE_CALIB) s->fell = true;
 }
 
 kilo_rec_still_t still_record(const Reading& r, const Sensed& s) {

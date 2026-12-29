@@ -14,10 +14,9 @@
 //    them, `cycles` swings: a little shake
 //    before he comes back up;
 // 3. back to STAND (or SIT) no quicker than the body's own posture change.
-// The joints come from the model's leg (IK, BodyModel::ik); the rest finder
-// (engine/rest.h) follows the whole trick and refuses it when the centre of
-// mass comes within stretch.margin_mm of the edge of what carries him or
-// something but the feet, knees, haunches and tail touches the floor.
+// The joints come from the model's leg (IK, BodyModel::ik). What it is
+// expected to do to him is the one check's to say, as of every move
+// (engine/check.h); it is made whatever that is.
 // The head's clearance from the front legs (at least 10 mm) and the
 // dynamics are checked on the laptop (mind/tests/test_engine_tricks.py).
 #ifndef KILO_MIND_ENGINE_STRETCH_H
@@ -73,17 +72,14 @@ class Stretch {
   const tricks::Trick& trick() const { return trick_; }
   const NotMade& not_made() const { return why_; }
   const char* why() const { return why_.words; }
-  real margin() const { return margin_; }       // the least margin along it, mm (the rest finder)
-  real pitch() const { return pitch_; }         // the stretch's nose-down pitch, degrees
   int shake_from() const { return shake_from_; }  // the frame the shake starts at
 
  private:
-  enum class Step : uint8_t { Down, Back, Check };
+  enum class Step : uint8_t { Down, Back };
   struct Made {  // the last made from a posture: its trick, or why there is none
     StretchGoal g;
     tricks::Keyframe frames[tricks::kMaxFrames];
     tricks::Trick trick;
-    real margin, pitch;
     int shake_from;
     NotMade why;
     bool valid = false;
@@ -91,15 +87,14 @@ class Stretch {
   static StretchGoal clamped(const BodyModel& m, const StretchGoal& g);
   static bool same_goal(const StretchGoal& a, const StretchGoal& b);
   const Made* made_for(const StretchGoal& g) const;
-  void remember(const NotMade& why, const tricks::Trick* t, real margin, real pitch);
+  void remember(const NotMade& why, const tricks::Trick* t);
   PlanState fail(const NotMade& why);
-  PlanState finish(const BodyModel& m);
+  PlanState finish(const BodyModel& m);  // the frames made: the trick
 
   // what ask() gave (only ask() sets it, so making another never touches a stretch that plays)
   tricks::Keyframe out_[tricks::kMaxFrames] = {};
   tricks::Trick trick_ = {};
   NotMade why_;
-  real margin_ = 0, pitch_ = 0;
   int shake_from_ = 0;
   // the one being made
   PostureMove posture_;
@@ -110,8 +105,6 @@ class Stretch {
   PostureGoal pg_;
   tricks::Keyframe frames_[tricks::kMaxFrames] = {};
   int n_ = 0, shake_at_ = 0;
-  Joints check_[tricks::kMaxFrames] = {};
-  Trace trace_;
   Made made_[2];  // from STAND, from SIT
 };
 

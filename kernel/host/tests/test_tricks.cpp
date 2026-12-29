@@ -1228,6 +1228,53 @@ void test_the_one_check() {
   CHECK(p.state() == engine::PlanState::Ready && p.steps() == 0 && p.result().tips == kept.tips && std::memcmp(p.result().at, kept.at, sizeof kept.at) == 0);
 }
 
+// The makers make their move whatever the model expects of it (engine/not_made.h): on a body whose weight is far to the right,
+// and on one whose servos hold next to nothing, the rear-up, the pee, the face wash and the stretch are made, and the one
+// check has what is wrong with them.
+void test_a_move_is_made_whatever_is_expected_of_it() {
+  ModelNumbers right = kSpec, weak = kSpec;
+  right.model.correction.com_dy_mm -= 25;
+  weak.model.servo.hold_kgcm = 0.4;
+  const state::Body heavy(power::spec_moves(), right), soft(power::spec_moves(), weak);
+  for (const state::Body* body : {&heavy, &soft}) {
+    static engine::Rear rear;
+    static engine::Pee pee;
+    static engine::PawWash paw;
+    static engine::Stretch stretch;
+    rear = engine::Rear(), stretch = engine::Stretch();
+    engine::PeeGoal leg;
+    engine::PawGoal wash;
+    engine::StretchGoal down;
+    leg.from = wash.from = down.from = KILO_POSTURE_STAND;
+    CHECKF(rear.build(*body, engine::RearGoal()), "the rear-up: %s", rear.why());
+    CHECKF(rear.stand().misses > 0, "the rear-up misses nothing");
+    CHECKF(pee.build(*body, leg), "the pee: %s", pee.why());
+    CHECKF(paw.build(*body, wash), "the face wash: %s", paw.why());
+    CHECKF(stretch.build(*body, down), "the stretch: %s", stretch.why());
+    int found = 0;
+    for (const Trick* t : {&rear.trick(), &pee.trick(), &paw.trick(), &stretch.trick()}) {
+      static engine::Predictor p;
+      engine::Foresee a;
+      static uint32_t id = 1000;
+      a.id = ++id;
+      a.trick = t;
+      a.known = engine::posture_moment(KILO_POSTURE_STAND, &a.from);
+      engine::move_predict(*body, a, &p);
+      engine::CheckAsk ask;
+      ask.trick = t;
+      ask.from = KILO_POSTURE_STAND;
+      engine::Checked c;
+      engine::move_check(*body, ask, p, &c);
+      std::printf("made all the same: %s, %s: found %u, the edge %.1f mm, expected %u\n", body == &heavy ? "his weight 25 mm to the right" : "weak servos",
+                  t->name, c.found, (double)p.result().edge, c.expects);
+      CHECKF(c.done && c.refused == KILO_MOVE_CHECK_NONE, "%s: refused %u", t->name, c.refused);
+      CHECKF(((c.found & KILO_MOVE_FOUND_EDGE) != 0) == (p.result().edge < body->watch.com_uncertain_mm), "%s", t->name);
+      found += (c.found & (KILO_MOVE_FOUND_EDGE | KILO_MOVE_FOUND_TIPS)) != 0;
+    }
+    CHECKF(found >= 1, "%d of the four", found);
+  }
+}
+
 // Where a stop would take him (engine/stops.h): from each frame that differs, into the way down where it has one, else
 // straight back; each followed from the attitude he is in there.
 void test_where_a_stop_takes_him() {
@@ -1288,6 +1335,7 @@ int main() {
       CASE(test_a_stop_anywhere),
       CASE(test_the_rear_up_balances_on_the_tripod),
       CASE(test_every_move_says_what_he_stands_on),
+      CASE(test_a_move_is_made_whatever_is_expected_of_it),
       CASE(test_the_body_never_gets_there),
       CASE(test_every_move_is_watched),
       CASE(test_the_error_stream_adapts_the_move),

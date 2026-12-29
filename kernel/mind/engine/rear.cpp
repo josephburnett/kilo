@@ -1,7 +1,6 @@
 #include "engine/rear.h"
 #include "engine/pop.h"
 #include "engine/work.h"
-#include "util/fmt.h"
 
 namespace kilo {
 namespace engine {
@@ -276,15 +275,6 @@ Tripod rigid(const BodyModel& m, const Joints& j) {
 }
 }  // namespace
 
-PlanState Rear::fail_at(uint8_t why, int frame, real value) {
-  NotMade n(why);
-  n.where = frame_names_[frame];
-  n.value = (int16_t)round_i(value);
-  format(why_buf_, sizeof why_buf_, "%s (in %s: %d)", n.words, n.where, (int)n.value);
-  n.words = why_buf_;
-  return fail(n);
-}
-
 PlanState Rear::fail(const NotMade& why) {
   why_ = why;
   state_ = PlanState::Failed;
@@ -292,6 +282,8 @@ PlanState Rear::fail(const NotMade& why) {
 }
 
 void Rear::keep(Cand* list, int* n, const Cand& c) {
+  if (*n > 0 && c.misses > list[0].misses) return;
+  if (*n > 0 && c.misses < list[0].misses) *n = 0;
   int at = *n;
   while (at > 0 && c.score < list[at - 1].score) at--;
   if (at >= kKeep) return;
@@ -300,21 +292,23 @@ void Rear::keep(Cand* list, int* n, const Cand& c) {
   if (*n < kKeep) (*n)++;
 }
 
-// Is j at rest r a stand: on the hind feet and the tail tip alone, the centre of mass inside, not too steep,
-// every hind servo under what it holds, the paws clear? *out: what carries him there.
-bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const {
-  if (r.contacts != kHindTripod) return false;
+// Of a stand on the hind feet and the tail tip alone (j at rest r): how much of what one is meant to have it has not: the
+// centre of mass inside, level, not too steep nor too low, every hind servo under what it holds, the paws clear, room for the
+// balance, and short of going over backward. Not counted on past `most`, and *out, what carries him there, filled up to it.
+int Rear::stand_misses(const BodyModel& m, const Joints& j, const Rest& r, int most, RearStand* out) const {
   real pitch = -telemetry_pitch(m, r);
-  if (r.margin < m.rear_up.side_mm || m_fabs(r.roll) > 1 || pitch > g_.pitch_max || pitch < m.rear_up.least_pitch_deg) return false;
+  int misses = (r.margin < m.rear_up.side_mm) + (m_fabs(r.roll) > 1) + (pitch > g_.pitch_max) + (pitch < m.rear_up.least_pitch_deg);
+  if (misses > most) return misses;
   LegLoad hl = leg_load(m, Servos::Calibrated, j, r, false), fl = leg_load(m, Servos::Calibrated, j, r, true);
-  if (hl.sh_kgcm > m.hold_kgcm || hl.kn_kgcm > m.hold_kgcm || fl.clear_mm < m.rear_up.paw_clear_mm) return false;
+  misses += (hl.sh_kgcm > m.hold_kgcm) + (hl.kn_kgcm > m.hold_kgcm) + (fl.clear_mm < m.rear_up.paw_clear_mm);
+  if (misses > most) return misses;
   // room for the board's balance to take back the lean he stands with, on either side
   real kn_r = 0, kn_l = 0;
   real room = m_min(draw_up_room(m, j, kRB, m.tripod_lean_deg, &kn_r), draw_up_room(m, j, kLB, m.tripod_lean_deg, &kn_l));
-  if (room < m.tripod_lean_deg) return false;
+  misses += room < m.tripod_lean_deg;
   // the pitch watch stops him before he goes over backward
   real back = back_tip_deg(m, j, r);
-  if (back <= m.rear_up.back_margin_deg) return false;
+  misses += back <= m.rear_up.back_margin_deg;
   out->room_deg = room;
   out->room_kn_deg = m_max(kn_r, kn_l);
   out->back_deg = back;
@@ -329,7 +323,11 @@ bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStan
   out->hip_mm = hip_height(m, j, r);
   out->sh = j.a[shoulder(kRB)];
   out->kn = j.a[knee(kRB)];
-  return true;
+  return misses;
+}
+
+bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const {
+  return r.contacts == kHindTripod && stand_misses(m, j, r, 0, out) == 0;
 }
 
 // The front legs of `tucked` (resting at r on the hind feet and the tail tip, the paws folded) put straight
@@ -401,7 +399,9 @@ PlanState Rear::ask(const BodyModel& m, const RearGoal& g) {
   why_ = NotMade();
   n_ = 0;
   pawed_ = false;
-  have_crouch_ = have_stand_ = false;
+  have_crouch_ = false;
+  crouch_from_ = 0;
+  crouch_under_ = kAnyPitch, crouch_top_ = -kAnyPitch;
   n_cand_ = n_stand_ = 0;
   if (!posture_joints(KILO_POSTURE_STAND, &end_)) return fail(NotMade(KILO_NOT_MADE_REACH));
   gi_ = 0;
@@ -417,11 +417,18 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
   while (b.left() && state_ == PlanState::Planning) {
     switch (step_) {
       case Step::Crouch: {
+        // (every search: of the poses that are what is looked for, those with the least they are not meant to have)
         // the crouch: on all four feet, each hind foot under its knee (the shin upright), the rear as low as
         // that allows, the least load; the tail centred and off the floor
         if (gi_ >= kCrouchN) {
-          if (!have_crouch_) return fail(NotMade(KILO_NOT_MADE_NO_CROUCH));
           gi_ = 0;
+          if (!have_crouch_) {
+            if (crouch_from_ == 0) return fail(NotMade(crouch_under_ < kAnyPitch ? KILO_NOT_MADE_NO_SETTLE : KILO_NOT_MADE_NO_CROUCH));
+            crouch_from_ = 0;
+            crouch_under_ = crouch_top_ - kGrid;
+            crouch_top_ = -kAnyPitch;
+            break;
+          }
           n_cand_ = 0;
           step_ = Step::Settle;
           break;
@@ -436,15 +443,20 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         set_hind(&j, sh, kn);
         if (!within_reach(m, j)) break;
         Rest r = rest(m, Servos::Calibrated, j);
-        if (r.contacts != kFeet || r.margin < m.rear_up.side_mm) break;
+        if (r.contacts != kFeet) break;
         real ahead = shank_ahead(m, j, r);
-        if (m_fabs(ahead) > m.rear_shank_mm) break;
+        int misses = (r.margin < m.rear_up.side_mm) + (m_fabs(ahead) > m.rear_shank_mm);
+        if (have_crouch_ && misses > crouch_misses_) break;
         real pitch = -telemetry_pitch(m, r);
+        if (pitch >= crouch_under_) break;
         real load = worst_load(m, Servos::Calibrated, j, r).kgcm;
-        if (load > hold) break;
-        if (!have_crouch_ || pitch > crouch_pitch_ + (real)0.5 ||
+        misses += load > hold;
+        if (misses < crouch_from_) break;
+        if (have_crouch_ && misses > crouch_misses_) break;
+        if (!have_crouch_ || misses < crouch_misses_ || pitch > crouch_pitch_ + (real)0.5 ||
             (pitch > crouch_pitch_ - (real)0.5 && load < crouch_load_)) {
           have_crouch_ = true;
+          crouch_misses_ = misses;
           crouch_ = j;
           crouch_rest_ = r;
           crouch_pitch_ = pitch;
@@ -461,7 +473,14 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // the four feet still carrying him; the candidates by the least load, then the first the move from
         // the crouch gets there (SettlePath)
         if (gi_ >= kSettleN) {
-          if (n_cand_ == 0) return fail(NotMade(KILO_NOT_MADE_NO_SETTLE));
+          if (n_cand_ == 0) {  // none from this crouch: the best that misses more, and with none left those with the rear less low
+            crouch_top_ = m_max(crouch_top_, crouch_pitch_);
+            crouch_from_ = crouch_misses_ + 1;
+            have_crouch_ = false;
+            gi_ = 0;
+            step_ = Step::Crouch;
+            break;
+          }
           ci_ = 0;
           sn_ = 0;
           step_ = Step::SettlePath;
@@ -474,24 +493,28 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         set_front(&j, sh, kn);
         if (!within_reach(m, j)) break;
         Rest r = rest(m, Servos::Calibrated, j, &crouch_rest_);
-        if ((r.contacts & ~kMay) != 0 || support_margin(m, Servos::Calibrated, j, r) < m.rear_up.side_mm) break;
         bool near = height(m, j, r, kTailTip) <= m.foresee.share_mm;
         for (int leg = 0; leg < planner::kLegs && near; leg++) near = height(m, j, r, kFootLF + leg) <= m.foresee.share_mm;
         if (!near) break;
         Cand c;
         c.j = j;
         c.r = r;
+        c.misses = ((r.contacts & ~kMay) != 0) + (support_margin(m, Servos::Calibrated, j, r) < m.rear_up.side_mm);
         c.score = worst_load(m, Servos::Calibrated, j, r).kgcm;
         keep(cand_, &n_cand_, c);
         break;
       }
       case Step::SettlePath: {
-        if (ci_ >= n_cand_) return fail(NotMade(KILO_NOT_MADE_SETTLE_FALLS));
-        if (sn_ == 0) cur_ = crouch_rest_;
-        if (!follow_step(m, crouch_, cand_[ci_].j)) break;
-        if (!moved_ok(m, kMay) || (cur_.contacts & kFeet) == 0 || m_fabs(cur_.pitch - cand_[ci_].r.pitch) > 3) {
-          ci_++;
-          break;
+        if (ci_ < n_cand_) {
+          if (sn_ == 0) cur_ = crouch_rest_;
+          if (!follow_step(m, crouch_, cand_[ci_].j)) break;
+          if (!moved_ok(m, kMay) || (cur_.contacts & kFeet) == 0 || m_fabs(cur_.pitch - cand_[ci_].r.pitch) > 3) {
+            ci_++;
+            break;
+          }
+        } else {  // none is got to as it should be: the first, for the check to say what comes of it
+          ci_ = 0;
+          cur_ = cand_[0].r;
         }
         settle_j_ = cand_[ci_].j;
         settle_rest_ = cur_;
@@ -523,9 +546,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         if (!tp.ok) break;
         Rest from = pitched(tp.pitch);
         Rest r = rest(m, Servos::Calibrated, j, &from);
+        if (r.contacts != kHindTripod) break;
         RearStand st;
-        if (!stand_ok(m, j, r, &st)) break;
+        const int most = n_stand_ > 0 ? stands_[0].misses : kAllMissed;
         Cand c;
+        c.misses = stand_misses(m, j, r, most, &st);
+        if (c.misses > most) break;
         c.j = j;
         c.r = r;
         c.score = (real)round_i(m_max(st.sh_kgcm, st.kn_kgcm) * 100) - st.paw_mm / 1000;
@@ -555,18 +581,19 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         if (!tp.ok) break;
         Rest from = pitched(tp.pitch);
         Rest rt = rest(m, Servos::Calibrated, t, &from);
-        if (rt.contacts != kHindTripod || rt.margin < m.rear_up.side_mm || m_fabs(rt.roll) > 1) break;
+        if (rt.contacts != kHindTripod) break;
         Joints j;
         if (!front_down(m, t, rt, &j)) break;
         j.a[kTilt] = settle_j_.a[kTilt];
         Rest r = rest(m, Servos::Calibrated, j, &rt);
-        if ((r.contacts & ~kMay) != 0 || (r.contacts & kHindTripod) != kHindTripod) break;
+        if ((r.contacts & kHindTripod) != kHindTripod) break;
         bool near = true;
         for (int leg = kLF; leg <= kRF && near; leg++) near = height(m, j, r, kFootLF + leg) <= m.foresee.share_mm;
         if (!near) break;
         Cand c;
         c.j = j;
         c.r = rt;  // its rest with the paws up, for the report
+        c.misses = (rt.margin < m.rear_up.side_mm) + (m_fabs(rt.roll) > 1) + ((r.contacts & ~kMay) != 0);
         c.score = worst_load(m, Servos::Calibrated, t, rt).kgcm;
         keep(cand_, &n_cand_, c);
         break;
@@ -576,7 +603,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // from the settle (seg 0), on to the stand (seg 1), a sample at a time; the first pair that keeps him
         // on his feet and tail, never near an edge, without a fall, and ends on the stand
         int s = ci_ / kKeep, w = ci_ % kKeep;
-        if (s >= n_stand_) return fail(NotMade(KILO_NOT_MADE_NO_RISE));
+        if (s >= n_stand_) {  // none is got to as it should be: the first of each, for the check to say what comes of it
+          gather_rest_ = cand_[0].r;
+          cur_ = stands_[0].r;
+          risen(m, 0, 0);
+          break;
+        }
         if (w >= n_cand_) {
           ci_ = (s + 1) * kKeep;
           sn_ = seg_ = 0;
@@ -598,45 +630,21 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           seg_ = 1;
           break;
         }
-        stand_j_ = stands_[s].j;
-        stand_rest_ = cur_;
-        gather_j_ = cand_[w].j;
-        stand_ = {};
-        stand_ok(m, stand_j_, stand_rest_, &stand_);
-        stand_.gather_sh = gather_j_.a[shoulder(kRB)];
-        stand_.gather_kn = gather_j_.a[knee(kRB)];
-        stand_.gather_pitch = -telemetry_pitch(m, gather_rest_);
-        stand_.gather_margin = cand_[w].r.margin;
-        stand_.gather_kgcm = cand_[w].score;
-        stand_.settle_pitch = -telemetry_pitch(m, settle_rest_);
-        frames();
-        if (state_ != PlanState::Planning) return state_;
-        fi_ = si_ = sn_ = 0;
-        edge_ = stop_margin_ = (real)1e9;
-        edge_at_ = stop_at_ = drop_at_ = load_at_ = 0;
-        stop_drop_ = load_peak_ = drop_ = 0;
-        load_joint_ = 0;
-        load_[0] = load_[1] = ServoLoad();
-        cur_ = rest(m, Servos::Calibrated, end_);
-        step_ = Step::Path;
+        risen(m, s, w);
         break;
       }
       case Step::Path: {
         // frame fi_'s move, from the pose before it (STAND before frame 0), a sample at a time
         const Joints& from = fi_ == 0 ? end_ : poses_[fi_ - 1];
         if (!follow_step(m, from, poses_[fi_])) break;
-        if ((along_.contacts & ~kMay) != 0)
-          return fail_at(KILO_NOT_MADE_TOUCHES, fi_, 0);
         if (along_.drop > drop_) {
           drop_ = along_.drop;
           drop_at_ = fi_;
         }
-        if (along_.drop > m.change.drop_max_mm) return fail_at(KILO_NOT_MADE_DROPS, fi_, along_.drop);
         if (along_.share_margin < edge_) {
           edge_ = along_.share_margin;
           edge_at_ = fi_;
         }
-        if (along_.share_margin < m.watch.com_uncertain_mm) return fail_at(KILO_NOT_MADE_NEAR_EDGE, fi_, along_.share_margin);
         // the servos: the peak, and how long they carry how much, counted as the predictor counts it (what he
         // is let carry is the player's to say: limits/limits.h)
         frame_load_[fi_] = along_.load_hi;
@@ -649,50 +657,40 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         along_.load_over((real)kf_[fi_].dur * (real)KILO_TICK_MS / 1000, 1, &way);
         way.add(worst_load(m, Servos::Calibrated, poses_[fi_], cur_), (real)kf_[fi_].hold * (real)KILO_TICK_MS / 1000);
         track_[fi_] = (int16_t)round_i(-telemetry_pitch(m, cur_) * 16);
-        rests_[fi_] = cur_;
         if (++fi_ < n_) break;
-        fi_ = 0;
-        step_ = Step::Stops;
-        break;
-      }
-      case Step::Stops: {
-        // a stop at the end of frame fi_: the landing's first move (the rest of it is the path, checked
-        // above), or without one the straight line to STAND
-        if (fi_ >= n_ - 1) {
-          finish(m);
-          return state_;
-        }
-        if (land_[fi_] == fi_) {  // a frame on the way down: the stop goes on with it
-          fi_++;
-          break;
-        }
-        const Joints& to = land_[fi_] == tricks::kNoLanding ? end_ : poses_[land_[fi_]];
-        if (sn_ == 0) {
-          sn_ = follow_samples(m, Servos::Calibrated, poses_[fi_], to, 3);
-          si_ = 1;
-          along_ = Along();
-          cur_ = rests_[fi_];
-        }
-        follow_sample(m, Servos::Calibrated, poses_[fi_], to, si_, sn_, &cur_, &along_);
-        if (++si_ <= sn_) break;
-        sn_ = 0;
-        if ((along_.contacts & ~kMay) != 0)
-          return fail_at(KILO_NOT_MADE_STOP_TOUCHES, fi_, 0);
-        if (along_.drop > stop_drop_) {
-          stop_drop_ = along_.drop;
-          stop_at_ = fi_;
-        }
-        if (along_.drop > m.change.drop_max_mm) return fail_at(KILO_NOT_MADE_STOP_DROPS, fi_, along_.drop);
-        if (along_.share_margin < stop_margin_) stop_margin_ = along_.share_margin;
-        if (along_.share_margin < m.watch.com_uncertain_mm) return fail_at(KILO_NOT_MADE_STOP_NEAR_EDGE, fi_, along_.share_margin);
-        if (along_.pitch_hi > m_max(rests_[fi_].pitch, rests_[top_frame_].pitch) + m.rear_up.stop_rise_deg)
-          return fail_at(KILO_NOT_MADE_STOP_PITCHES, fi_, along_.pitch_hi);
-        fi_++;
-        break;
+        finish(m);
+        return state_;
       }
     }
   }
   return state_;
+}
+
+// The way onto stand s by gather w is taken (cur_ where he then stands, gather_rest_ where he gathered): the frames, and how
+// they go is followed next.
+void Rear::risen(const BodyModel& m, int s, int w) {
+  stand_j_ = stands_[s].j;
+  stand_rest_ = cur_;
+  gather_j_ = cand_[w].j;
+  stand_ = {};
+  stand_misses(m, stand_j_, stand_rest_, kAllMissed, &stand_);
+  stand_.misses = crouch_misses_ + stands_[s].misses + cand_[w].misses;
+  stand_.gather_sh = gather_j_.a[shoulder(kRB)];
+  stand_.gather_kn = gather_j_.a[knee(kRB)];
+  stand_.gather_pitch = -telemetry_pitch(m, gather_rest_);
+  stand_.gather_margin = cand_[w].r.margin;
+  stand_.gather_kgcm = cand_[w].score;
+  stand_.settle_pitch = -telemetry_pitch(m, settle_rest_);
+  frames();
+  if (state_ != PlanState::Planning) return;
+  fi_ = si_ = sn_ = 0;
+  edge_ = (real)1e9;
+  edge_at_ = drop_at_ = load_at_ = 0;
+  load_peak_ = drop_ = 0;
+  load_joint_ = 0;
+  load_[0] = load_[1] = ServoLoad();
+  cur_ = rest(m, Servos::Calibrated, end_);
+  step_ = Step::Path;
 }
 
 // Every frame, once the crouch, the settle, the gather and the stand are found.

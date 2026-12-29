@@ -1290,7 +1290,7 @@ REPLACED = 12                  # RELEASE: another request took the body
 STOPPED = 13                   # RELEASE: stopped as asked (B6, C7, the guard)
 BOARD = 14                     # RELEASE: the board ended it (its reflex, a posture, a restart, an epoch bump); a play or a walk refused: it has just started, and his attitude is not to be believed yet (SETTLED)
 MAINTENANCE = 15               # Kilo is in maintenance: nothing may move him
-LEFT_LYING = 16                # the get-up he starts by himself: nobody has moved him since the start (older builds: or since maintenance ended)
+LEFT_LYING = 16                # the get-up he starts by himself: nobody has moved him since the start, or he was turned over by hand and has not fallen (older builds: nobody has moved him since the start or since maintenance ended)
 NOT_DOWN = 17                  # the get-up: he does not lie on a side or his back
 NOT_STANDING = 18              # the self-measurement: he does not stand still on the board's own
 NOT_LEVEL = 19                 # the self-measurement: not level and still (picked up, on a slope, still settling)
@@ -1301,18 +1301,18 @@ NONE = 0
 NO_SUCH_MOVE = 1
 FROM = 2                       # not from the posture asked
 REACH = 3                      # a pose of it is outside a leg's reach
-LEAN = 4                       # no lean within the limits keeps the weight inside the three feet
-EDGE = 5                       # the stretch: too close to the edge of his feet, or something else on the floor
+LEAN = 4                       # before host.walk_format 35 (the check's EDGE since): no lean within the limits keeps the weight inside the three feet
+EDGE = 5                       # before host.walk_format 35 (the check's since): the stretch: too close to the edge of his feet, or something else on the floor
 FRAMES = 6                     # too many frames
 BAD_TRICK = 7                  # what was made is no trick the player takes (tricks/model.h trick_problem)
 NO_WAY = 8                     # the posture planner found no way there
 RISKY = 9                      # the model tips him in it: from the laptop only (before host.walk_format 35)
 NO_CROUCH = 10                 # the rear-up's steps from here on: no crouch with the hind feet under the knees ...
 NO_SETTLE = 11                 # ... none that puts the tail's tip down with him on four feet
-SETTLE_FALLS = 12              # ... none he gets to without a fall
-NO_STAND = 13                  # ... no stand the servos hold
+SETTLE_FALLS = 12              # ... none he gets to without a fall (before host.walk_format 35)
+NO_STAND = 13                  # ... no stand on the hind feet and the tail (before host.walk_format 35: none the servos hold)
 NO_GATHER = 14                 # ... no gather over the hind feet and the tail
-NO_RISE = 15                   # ... no way from the settle onto them
+NO_RISE = 15                   # ... no way from the settle onto them (before host.walk_format 35, as all to STOP_PITCHES: the check's TIPS, ROCKS and EDGE and STOP_WAYS say it since)
 TOUCHES = 16                   # along it something but his feet and tail touches the floor (where)
 DROPS = 17                     # ... he falls (value, mm)
 NEAR_EDGE = 18                 # ... he comes near the edge of what carries him (mm)
@@ -1379,6 +1379,7 @@ SMALL = 2                      # ASKED, GIVEN: a play that is one of the alive l
 CALIB = 3                      # ASKED: the posture goal latched is the calibration pose, where the board takes no pose
 PROMISED = 4                   # ASKED: the random mode has a trick a person asked for, waiting or playing
 NO_GRANT = 5                   # GIVEN: a posture goal only latched, or a posture that waits for a trick's end
+BY_HAND = 6                    # ASKED: the get-up he starts by himself, and he has not fallen: he was turned over with his servos off or in the calibration pose, and nobody asked him up since (host.walk_format 35)
 
 [enums.request_check]          # rec_request.check: what judged the motion the request produces
 PLANNED = 0                    # planned on the model, checked for tipping and load, watched while it plays
@@ -1518,6 +1519,7 @@ CORNER = 1                     # ... only with his centre of mass off by what it
 ROCKS = 2                      # a topple, or another stance within what the model does not know
 MARGINS = 3                    # the nominal model took him past typed margins (before host.walk_format 35)
 NO_DESIGN = 4                  # its name is no move's (kernel/mind/tricks/model.h move_of): no recorded play could be held against it
+EDGE = 5                       # it takes his weight nearer the edge of what carries him than the model knows where his weight is (loops.watch com_uncertain_mm); in CHECK alone: FORESEEN has the edge itself (host.walk_format 35)
 
 [flags.judged_flags]           # rec_judged.flags
 WATCHED = 0                    # a rule applies
@@ -2422,8 +2424,8 @@ fields = [
   { name = "mirror", type = "u8", note = "1: it plays mirrored (GET_UP over his left side)" },
   { name = "steps", type = "u32", note = "the rest finder's steps it took" },
   { name = "passes", type = "u16", note = "slices it took" },
-  { name = "why_not", type = "u8", enum = "not_made", note = "not ready: why (the text says it); where: the frame it is found in" },
-  { name = "value", type = "i16", note = "... and how much, where why_not says so" },
+  { name = "why_not", type = "u8", enum = "not_made", note = "not ready: why (the text says it); where: the frame it is found in (before host.walk_format 35)" },
+  { name = "value", type = "i16", note = "... and how much, where why_not says so (before host.walk_format 35)" },
 ]
 
 [structs.rec_play_start]       # 10 B: PLAY_START

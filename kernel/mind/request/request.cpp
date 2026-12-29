@@ -85,7 +85,7 @@ state::Turn Requests::turn(uint8_t event, const Request& r, const char* name) co
   t.r.asker = (uint8_t)r.who;
   t.r.check = (uint8_t)r.check;
   t.r.posture = posture ? r.posture : state::kNoPosture;
-  t.r.flags = (uint8_t)((posture && r.get_up ? KILO_TURN_FLAGS_GET_UP : 0) | (r.small ? KILO_TURN_FLAGS_SMALL : 0) |
+  t.r.flags = (uint8_t)((posture && r.get_up ? KILO_TURN_FLAGS_GET_UP : 0) | (r.by_hand ? KILO_TURN_FLAGS_BY_HAND : 0) | (r.small ? KILO_TURN_FLAGS_SMALL : 0) |
                         (asked && calib() ? KILO_TURN_FLAGS_CALIB : 0) |
                         (asked && r.who == Asker::Startle && alive_ != nullptr && alive_->trick_asked() ? KILO_TURN_FLAGS_PROMISED : 0));
   t.name = name;
@@ -502,9 +502,10 @@ Answer Requests::be(Asker who, intent::State goal, int8_t balance, const char* w
   return a;
 }
 
-Answer Requests::get_up(Asker who, const char* words) {
+Answer Requests::get_up(Asker who, const char* words, bool by_hand) {
   Request r = Request::goal(who, KILO_POSTURE_STAND, Check::Planned);
   r.get_up = true;
+  r.by_hand = by_hand;
   Answer a;
   intent::State st = sensed_ != nullptr ? sensed_->is() : intent::State::Unknown;
   intent::State from = st == intent::State::Moving && sensed_ != nullptr ? sensed_->estimator.resting() : st;

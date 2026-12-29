@@ -524,6 +524,7 @@ class Mind final : public LinkListener,
   uint64_t idle_since_us_ = 0;
   uint32_t idle_keys_ = 0;
   bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped, or no fall: maintenance)
+  bool lie_asked_ = false;          // a person has let him up by himself in this lying spell (A5), whether or not he fell
   const char* lie_held_ = nullptr;  // why it waits (logged once a spell, on a change)
   uint32_t auto_rightings_ = 0;     // automatic get-ups started
   void eyes_step();

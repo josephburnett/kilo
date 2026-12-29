@@ -119,7 +119,6 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 "loops.pee.margin_mm" = "CHOSEN: the face wash's and what the centre of mass may be off; to measure it: the room of the recorded pees that held (kilo.logs moves) (item 170)"
 "loops.pee.lean_max_mm" = "CHOSEN: on the model; to measure it: the lean of the recorded pees that held (kilo.logs moves) (item 170)"
 "loops.pee.lean_roll_max_deg" = "CHOSEN: on the model; to measure it: the lean of the recorded pees that held (kilo.logs moves) (item 170)"
-"loops.stretch.margin_mm" = "CHOSEN: on the model; to measure it: the room of the recorded stretches that held (kilo.logs moves) (item 170)"
 "loops.pee" = "STYLE: how he pees"
 "loops.stretch" = "STYLE: how he stretches"
 "loops.change" = "CHOSEN: on the model; to measure it: the recorded changes of posture: the room and the topples of those that held (kilo.logs moves) (item 170)"

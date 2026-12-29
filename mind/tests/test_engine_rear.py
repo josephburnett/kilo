@@ -92,7 +92,7 @@ def test_the_move_as_made(rear):
     # along the whole move: never nearer than 3 mm (the centre of mass's uncertainty) to the edge of what
     # carries him, no topple over the posture moves' 6 mm, the servos past hold_kgcm only in the
     # quick gather and lower, the most a hind shoulder in those
-    assert info["edge"] >= 3 and info["drop"] <= 6 and info["stop_drop"] <= 6
+    assert info["edge"] >= 3 and info["drop"] <= 6 and top["misses"] == 0
     assert info["load_peak"] > MODEL.hold_kgcm  # the quick rise and lower: past it
     assert info["over_up"] > 0 and info["over_down"] > 0
     assert info["pawed"] and {"stretch", "bat_l", "bat_r"} <= set(names)

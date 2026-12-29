@@ -193,7 +193,7 @@ def paw_wash(tempo: float = 1.0, strokes: int = 3, base: str = "stand", body: Bo
 
 def stretch(base: str = "stand", tempo: float = 1.0, depth: float = 1.0, body: BodyModel | None = None):
     """The stretch (kernel/mind/engine/stretch.h: front down, rear up, held, the shake, back) from and back
-    to ``base`` (stand or sit): (trick, {margin, pitch, shake_from})."""
+    to ``base`` (stand or sit): (trick, {shake_from})."""
     t, says = _must(_made("kc_stretch", "kc_stretch_says", body, tempo, depth, POSTURE_CODE[base]), "stretch")
     return _trick(f"stretch_{base}", t), says
 

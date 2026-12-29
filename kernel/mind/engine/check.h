@@ -5,6 +5,7 @@
 //   found (flags move_found)
 //     TIPS      he goes over in it, in any of the models the predictor follows (CORNER: only with his centre of mass off)
 //     ROCKS     a topple, or another stance within what the model does not know
+//     EDGE      his weight comes nearer the edge of what carries him than the model knows where his weight is
 //     NO_DESIGN its name is no move's (tricks/model.h move_of): nothing recorded can be held against it
 //   expects (enum move_expects)
 //     FAILS     he fell or was stopped off balance in as many of its recorded plays from that posture as he held, or more;
@@ -17,7 +18,7 @@
 //
 // What else keeps a move from playing is not the model's to say: the battery (request/request.h battery_allows), a motion
 // sensor that has failed (Requests::unbelieved), and a move that cannot be made, for a pose he cannot reach or no way there
-// (engine/not_made.h).
+// (engine/not_made.h). The makers judge nothing of what this check does: they make the best move they find, however good.
 #ifndef KILO_MIND_ENGINE_CHECK_H
 #define KILO_MIND_ENGINE_CHECK_H
 #include <stdint.h>

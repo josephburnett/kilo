@@ -917,13 +917,14 @@ uint64_t Mind::lying_still_us() const {
   return still < lain ? still : lain;
 }
 
-// Automatic righting, once a pass: down (Kilo::now.sensed down()) on a side or his back, settled, as still
+// Automatic righting, once a pass: fallen (Kilo::now.sensed fell) and down on a side or his back, settled, as still
 // as on a floor for lie_ms, he gets up by himself with the same move as B1. Not: on his end (the
 // get-up has no way from there), in the first boot_ms, with
 // the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
 // laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
 // refused for the battery, stopped by a key) or in one maintenance found him in, until he is up again or a person asks
-// (A5 too: RunnerHook), and before he is started (state/owner.h; the request path refuses it once a spell, LEFT_LYING).
+// (A5 too: RunnerHook), before he is started, and where he has not fallen but was turned over limp or in the calibration pose
+// (state/owner.h; the request path refuses both once a spell, LEFT_LYING).
 // The battery is judged per try (the intent asks battery_allows). Why it waits is logged once a spell and on each change.
 void Mind::righting_step() {
   uint64_t now = clock_.now_us();
@@ -931,14 +932,14 @@ void Mind::righting_step() {
   const intent::Estimate& e = is.estimator.estimate();
   if (!is.down() || !intent::get_up_from(e.state)) {
     if (is.upright()) {
-      lie_spent_ = false;  // up again: the next fall's get-up is his own again
+      lie_spent_ = lie_asked_ = false;  // up again: the next fall's get-up is his own again
       lie_held_ = nullptr;
     }
     lie_from_us_ = 0;
     return;
   }
   if (lie_from_us_ == 0) lie_from_us_ = now;
-  if (kilo_.now.owner.maintenance()) lie_spent_ = true;  // put down by hand, limp: no fall
+  if (kilo_.now.owner.maintenance()) lie_spent_ = true;  // put down by hand, whatever his servos did: no fall
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < ms_to_us(righting().boot_ms)   ? "just after the start"
@@ -953,7 +954,7 @@ void Mind::righting_step() {
     lie_held_ = held;
     return;
   }
-  request::Answer a = req_.get_up(request::Asker::Mind, "automatic");
+  request::Answer a = req_.get_up(request::Asker::Mind, "automatic", !is.fell && !lie_asked_);
   if (!a.accepted) {
     lie_spent_ = true;
     return;
@@ -1505,7 +1506,7 @@ void Mind::sit_and_behave() {
 bool Mind::RunnerHook::start(request::Asker who, const char** what) {
   Mind& m = m_;
   *what = nullptr;
-  if (state::Owner::person((uint8_t)who)) m.lie_spent_ = false;  // a person asks: lying, he gets up by himself for it
+  if (state::Owner::person((uint8_t)who)) m.lie_spent_ = false, m.lie_asked_ = true;  // a person asks: lying, he gets up by himself for it
   if (m.behaviour_active()) return true;
   if (m.kilo_.now.reading.failed()) {
     *what = "his motion sensor has failed: he can only lie down";
@@ -1533,7 +1534,7 @@ void Mind::RunnerHook::stop() {
 
 // A5 while the runner runs: one of the alive layer's tricks (behaviour/alive.h).
 bool Mind::RunnerHook::trick(const char** what) {
-  m_.lie_spent_ = false;  // (as start())
+  m_.lie_spent_ = false, m_.lie_asked_ = true;  // (as start())
   return m_.alive_.request_trick((double)m_.clock_.now_us() / 1e6, what);
 }
 
