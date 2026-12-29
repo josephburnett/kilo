@@ -5,10 +5,14 @@
 namespace kilo {
 namespace stream {
 
-Worker::Worker(Clock& clock, const state::Body& body, uint8_t why)
-    : clock_(clock), numbers_(body.numbers), runner_(clock, body, notes_), why_(why) {}
+Worker::Worker(Clock& clock, const state::Body& body, uint8_t why, uint8_t core)
+    : clock_(clock), numbers_(body.numbers), runner_(clock, body, notes_), why_(why) {
+  fault_.core = core;
+}
 
 bool Worker::step() {
+  if (failed()) return false;
+  __atomic_store_n(&turns_, turns_ + 1, __ATOMIC_RELAXED);
   // busy first, then the look at closed: a close() that finds it idle knows nothing is taken after it
   __atomic_store_n(&busy_, 1u, __ATOMIC_SEQ_CST);
   const bool any = work(__atomic_load_n(&closed_, __ATOMIC_SEQ_CST) != 0);
@@ -16,7 +20,31 @@ bool Worker::step() {
   return any;
 }
 
+void Worker::fault(uint8_t kind, uint32_t pc, uint32_t at, uint32_t lr) {
+  uint32_t works = kWorks;
+  if (!__atomic_compare_exchange_n(&fault_state_, &works, (uint32_t)kFails, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return;
+  fault_.kind = kind;
+  fault_.stage = runner_.running();
+  fault_.pc = pc, fault_.at = at, fault_.lr = lr;
+  __atomic_store_n(&fault_state_, (uint32_t)kSaid, __ATOMIC_RELEASE);
+}
+
+bool Worker::look(uint64_t now_us) {
+  if (told_) return false;
+  const uint32_t turn = __atomic_load_n(&turns_, __ATOMIC_RELAXED);
+  if (__atomic_load_n(&busy_, __ATOMIC_SEQ_CST) == 0 || turn != turn_seen_ || turn_from_us_ == 0) turn_seen_ = turn, turn_from_us_ = now_us;
+  const uint64_t lasted = now_us - turn_from_us_;
+  if (!failed() && lasted > (uint64_t)numbers_.loops.sight.hang_ms * 1000u) {
+    fault_.ms = (uint32_t)(lasted / 1000u);
+    fault(KILO_CORE_FAULT_KIND_HUNG);
+  }
+  if (__atomic_load_n(&fault_state_, __ATOMIC_ACQUIRE) != kSaid) return false;
+  told_ = true;
+  return true;
+}
+
 Worker::FromBody* Worker::claim(bool sent) {
+  if (failed()) return nullptr;
   FromBody* b = body_.claim();
   if (b == nullptr) lost_[sent]++;
   return b;

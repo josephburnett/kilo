@@ -167,7 +167,7 @@ void Recording::read_blocks() {
     }
     Block b{h.seq, h.boot, (int64_t)((uint64_t)h.t0_us_hi << 32 | h.t0_us_lo), h.used, h.records, h.skipped, h.crc32, i,
             std::min(h.used, n - i), Problem::None};
-    if (h.used < kHeader || h.used > KILO_HOST_RECORD_BLOCK_BYTES) {
+    if (h.used < kHeader || h.used > kBlockMost) {
       b.problem = Problem::Size;
       blocks_.push_back(b);
       const uint32_t j = next_magic(p, n, i + 4);
@@ -210,7 +210,7 @@ void Recording::read_body(uint32_t start, uint32_t n, int64_t t0) {
     } else if (r.kind == KILO_WALK_RECORD_LOG ? r.len < 1 : !is_text(r.kind) && layout_of(r.kind) == nullptr) {
       bad_records_++;
       continue;
-    } else if (kept_as_digest(r.kind)) {
+    } else if (is_picture(r.kind)) {
       if (r.len < sizeof(kilo_rec_picture_t) || (as<kilo_rec_picture_t>(it).flags & KILO_PICTURE_FLAGS_BLOCK)) {
         bad_records_++;  // (BLOCK: a stretch nothing could be read in)
         continue;

@@ -187,8 +187,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   }
 
   // ... and who puts sight to use and ends that (the Mind's; session: a sight session, else the mode's switch): why it
-  // cannot, or null.
-  using Look = const char* (*)(void* mind, bool on, bool session);
+  // cannot (enum key_reason, and the words), or NONE.
+  using Look = uint8_t (*)(void* mind, bool on, bool session, const char** why);
   void set_look(Look look, void* mind) { look_ = look, look_ctx_ = mind; }
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);

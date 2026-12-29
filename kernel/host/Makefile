@@ -185,7 +185,7 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/tricks/gate.cpp mind/perception/stillness.cpp \
               mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp mind/learn/fit.cpp mind/learn/numbers.cpp mind/learn/stats.cpp
 # The reader of recordings, beside their writer: only the laptop reads them.
-READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
+READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/private.cpp
 # What his recordings teach the model (mind/learn): on the laptop, over a recording.
 LEARN_SRCS := $(filter-out mind/learn/fit.cpp,$(patsubst $(KERNEL)/%,%,$(wildcard $(KERNEL)/mind/learn/*.cpp)))
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact

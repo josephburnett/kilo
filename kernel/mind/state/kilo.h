@@ -31,7 +31,7 @@
 //                     arrive, or why not;
 //           want      state/want.h Want: the wish, what a key or the laptop asked him to end up doing, on
 //                     its way there (the newest key wins), recorded on every change.
-//   Around  what is around him now (state/around.h): where he is in the world, the landmarks, the floor and the things, kept
+//   Around  what is around him now (state/around.h): where he is in the world, the landmarks and the floor, kept
 //         by the estimator on a core of its own. Kilo has where the newest whole one lies.
 #ifndef KILO_MIND_STATE_KILO_H
 #define KILO_MIND_STATE_KILO_H
@@ -69,8 +69,11 @@ struct Body : planner::BodyModel {
 // is) is recorded whenever he is awake and not in maintenance. It is asked for through the request path (request.h: a
 // sight session, or a mode that looks about) and goes off by itself when he goes limp, falls asleep or is put into
 // maintenance. SIGHT_USE says each change.
+// failed: whose core has stopped for the rest of the boot (flags sight_part; CORE_FAULT says what it was). It costs him his sight, or
+// his place in the map, and nothing else: no key and no protection waits for either.
 struct Sight {
   uint8_t by = 0;
+  uint8_t failed = 0;
   bool in_use() const { return by != 0; }
 };
 

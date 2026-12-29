@@ -571,8 +571,16 @@ class Mind final : public LinkListener,
     void map_saved(bool ok) override;
     File map_file() override { return file_; }
     void map_filed() override { file_ = File::Keep; }
+    // He begins with none: there is no card.
+    void no_card();
+    // Once a pass: what the worker made of the file is known, and one he does not load is set aside.
+    void look();
+    // Forget it: the worker's, and the card's.
+    void forget();
     File file_ = File::Keep;
-    bool asked_ = false;        // the worker has been told how he begins
+    bool asked_ = false;        // the worker has been told how he begins ...
+    bool judged_ = false;       // ... and has said what came of it: nothing goes onto the card before
+    bool forgotten_ = false;    // what is on its way to the card is of a map he has forgotten since
     uint32_t saved_bytes_ = 0;  // the file last put on the card
     uint16_t failed_ = 0;
 
@@ -581,6 +589,7 @@ class Mind final : public LinkListener,
   } map_keeper_{*this};
   bool was_down_ = false;  // limp or in maintenance at the pass before: the map is saved as he goes
   void sight_use(uint8_t by, uint8_t why);
+  void sight_failed(stream::Worker& w, uint8_t part);
   camera::Camera* camera_ = nullptr;
   vision::Worker* vision_ = nullptr;
   map::Worker* map_ = nullptr;

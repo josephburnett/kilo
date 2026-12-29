@@ -150,7 +150,8 @@ def text(rows: list[dict[str, Any]]) -> str:
 
 
 def asks_text(makes: list[dict[str, Any]]) -> str:
-    """The asks recorded, by maker: made again alike or not, and what each took on Kilo."""
+    """The asks recorded, by maker: made again alike or not, what each took on Kilo, and which of the moves made has not all it is
+    meant to have (MADE misses)."""
     out = []
     for maker in P.MoveMaker:
         ms = [m for m in makes if m["maker"] == maker]
@@ -158,6 +159,8 @@ def asks_text(makes: list[dict[str, Any]]) -> str:
         if ms:
             out.append(f"asked of the maker {maker.name.lower()}: {len(ms)}, {len(done)} made, {sum(m['alike'] for m in done)} made again alike{f', {len(gone)} of a design it does not make now' if gone else ''}; "
                        f"at most {max((m['steps'] for m in done), default=0)} steps in {max((m['passes'] for m in done), default=0)} slices")
+            short: dict[tuple[str, int, int], int] = Counter((m["move"], m["misses"], m["misses_now"]) for m in ms if m["misses"] or m["misses_now"])
+            out += [f"    made without all it is meant to have: {move}, {n} times: {was} missed on Kilo, {now} made again today" for (move, was, now), n in sorted(short.items())]
             out += [f"    not alike: {m['move']} at {m['t_us'] / 1e6:.1f} s ({m['differs']})" for m in done if not m["alike"] and not m["other_design"]]
     return "\n".join(out)
 

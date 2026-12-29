@@ -1246,6 +1246,7 @@ quiet_ms = 2000                # a started camera with no whole frame for this l
 exposure_us = 5000             # us: the sensor is asked how it exposes for at most this long, and only when the next frame is further off. A guess: six short transfers at 400 kHz come to about 800 (EXPOSURE took_us says)
 raw_every_s = 5                # s: the RAW stream's filter: one whole raw picture in this long
 blocks_every_s = 1             # s: the BLOCKS stream's filter: they can be made again from the REDUCED pictures; this many tell whether that gives the same
+hang_ms = 2000                 # one turn of the work of sight's core or the estimator's that lasts longer than this will not end: the core is taken for FAILED (CORE_FAULT HUNG)
 body_wait_ms = 100             # ms: a picture's tracks wait this long for what the body said up to the moment it came, then the estimator goes on without (map/worker.h)
 body_keep_ms = 500             # ms: ... and what the body said is kept this long for a picture still to come: longer than one takes through sight's core
 half_every_s = 1               # s: the HALF stream's filter: one working picture in this long; in a sight session every one

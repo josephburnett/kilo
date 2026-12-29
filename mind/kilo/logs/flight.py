@@ -99,14 +99,14 @@ class Typed:
     made: bool = False  # from an older recording's sentences (kernel/mind/record/old_text.h)
 
 
-# The records the repository keeps as digests: the pictures (protocol/streams.toml).
-PICTURES = tuple(P.WalkRecord[s.record] for s in STREAMS.values() if s.repository == "DIGEST")
+# The records of a part of a picture, of which the repository keeps the digest (protocol/streams.toml; kilo.private).
+PICTURES = tuple(P.WalkRecord[s.record] for s in STREAMS.values() if s.repository == "DIGEST" and P.WalkRecord[s.record] not in P.RECORDS)
 
 
 @dataclass
 class PicturePart:
-    """One record of a picture (kilo.pictures KINDS): the part of it from ``head.offset`` on, or, in the repository's
-    copy, its size and SHA-256 (kilo.pictures puts the bytes back)."""
+    """One record of a picture (PICTURES): the part of it from ``head.offset`` on, or, in the repository's
+    copy, its size and SHA-256 (kilo.private puts the bytes back)."""
     t_us: int
     kind: int
     head: Any              # P.RecPicture

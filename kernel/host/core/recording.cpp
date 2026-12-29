@@ -9,7 +9,7 @@
 #include <memory>
 #include "camera/camera.h"
 #include "record/old_text.h"
-#include "record/pictures.h"
+#include "record/private.h"
 
 using namespace kilo::recording;
 
@@ -299,13 +299,13 @@ uint8_t* kr_as_file(const char* meta, uint32_t n_meta, const uint8_t* data, uint
   return out;
 }
 
-uint8_t* kr_without_pictures(const uint8_t* blocks, uint32_t n, kr_put_fn put, uint32_t* n_out) {
-  return given(without_pictures(blocks, n, {put, nullptr}), n_out);
+uint8_t* kr_without_private(const uint8_t* blocks, uint32_t n, kr_put_fn put, uint32_t* n_out) {
+  return given(without_private(blocks, n, {put, nullptr}), n_out);
 }
 
-uint8_t* kr_with_pictures(const uint8_t* kept, uint32_t n, kr_get_fn get, uint32_t* n_out) {
+uint8_t* kr_with_private(const uint8_t* kept, uint32_t n, kr_get_fn get, uint32_t* n_out) {
   std::vector<uint8_t> out;
-  return with_pictures(kept, n, {nullptr, get}, &out) ? given(out, n_out) : nullptr;
+  return with_private(kept, n, {nullptr, get}, &out) ? given(out, n_out) : nullptr;
 }
 
 void kr_free(uint8_t* p) { free(p); }

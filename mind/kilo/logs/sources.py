@@ -32,7 +32,7 @@ from typing import Any
 
 import numpy as np
 
-from kilo import core, pictures
+from kilo import core, private
 from kilo.core import recording
 from kilo.logs import flight, stages
 from kilo.protocol import kilo_protocol as P
@@ -167,12 +167,7 @@ def residuals(rec: recording.Recording) -> dict[str, Any]:
 
 
 def measure(path: Path) -> dict[str, Any]:
-    data = flight.read_file(path)[1]
-    try:  # (with its pictures, where they are kept: how they moved can then be worked out for a recording that does not say)
-        data = pictures.rebuild(data, pictures.Store())
-    except pictures.Missing:
-        pass
-    rec = recording.Recording(data)
+    rec = private.load(path)[0].rec  # (with its pictures, where they are kept: how they moved can then be worked out for a recording that does not say)
     return {"file": path.name, "lags": lags(rec), "quiet": quiets(rec), "gravity": gravities(rec), **residuals(rec)}
 
 

@@ -172,6 +172,7 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 "loops.guard.react_margin_ms" = "CHOSEN: 50 ms, kept though five of his stops needed none (120 to 140 ms of the 150 the delays give: b19, b21, b26, b31, b35); to measure it: his stops before a wall whose distance a tape has (item 81)"
 "loops.percepts" = "CHOSEN: to measure it: taps, strokes and lifts said so as they are done (item 301)"
 "loops.battery" = "CHOSEN: to measure it: PACK_RESIDUAL over data/ (kilo.logs battery) (item 221)"
+"loops.sight.hang_ms" = "CHOSEN: twenty times the longest a turn is meant to take; to measure it: TIMING's longest runs on Kilo (item 471)"
 "loops.sight.session_s" = "CHOSEN: what the RAM's half holds if the card takes 0.5 MB a second; to measure it: a sight session on Kilo, how far behind the card falls (item 456)"
 "loops.sight.session_kb" = "CHOSEN: under half of the recorder's 256 MB; to measure it: as session_s (item 456)"
 "loops.sight" = "CHOSEN: to measure it: kilo.logs pictures: the card's room and the camera's times (item 63)"

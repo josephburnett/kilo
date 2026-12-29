@@ -5,10 +5,10 @@
 namespace kilo {
 namespace map {
 
-Worker::Worker(Clock& clock, const state::Body& body) : stream::Worker(clock, body, KILO_SHED_WHY_MAP) {}
+Worker::Worker(Clock& clock, const state::Body& body) : stream::Worker(clock, body, KILO_SHED_WHY_MAP, 3) {}
 
 void Worker::hand(const vision::Tracks& tracks, uint64_t t_us, uint32_t period_us) {
-  if (began() == 0xFF) return;  // (he takes none before he knows what map he has: MAP_FILE says from when he does)
+  if (failed() || began() == 0xFF) return;  // (he takes none before he knows what map he has: MAP_FILE says from when he does)
   Seen* s = seen_.claim();
   if (s == nullptr) {
     __atomic_store_n(&lost_, lost_ + 1, __ATOMIC_RELAXED);
@@ -21,12 +21,12 @@ void Worker::hand(const vision::Tracks& tracks, uint64_t t_us, uint32_t period_u
   wake();
 }
 
-uint8_t Worker::begin(const uint8_t* file, uint32_t n) {
+void Worker::begin(const uint8_t* file, uint32_t n, uint8_t none) {
   if (file != file_ && n != 0 && n <= sizeof file_) mem_copy(file_, file, n);
   begin_n_ = n <= sizeof file_ ? n : 0;
+  none_ = none;
   __atomic_store_n(&begin_asked_, 1u, __ATOMIC_RELEASE);
   wake();
-  return stored(file_, begin_n_).event;
 }
 
 Worker::Holds Worker::holds() const {
@@ -64,6 +64,7 @@ bool Worker::work(bool closed) {
       return false;
     }
     Stored s = stored(file_, begin_n_);
+    if (begin_n_ == 0) s.event = none_;
     if (s.event == KILO_MAP_FILE_EVENT_LOADED && !unpack(file_, begin_n_, &estimate_)) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
     notes_.put(KILO_WALK_RECORD_MAP_FILE, kilo_rec_map_file_t{s.event, s.version, s.keys, s.landmarks, s.bytes, s.crc});
     begun_ = true;
@@ -132,6 +133,7 @@ void Worker::tell(const Estimate::Told& t) {
 }
 
 const state::Around& Worker::around() {
+  if (failed()) return state::kNothingAround;  // (where he was is not where he is)
   while (around_.waiting() > 1) around_.pop();
   const state::Around* a = around_.front();
   return a != nullptr ? *a : state::kNothingAround;

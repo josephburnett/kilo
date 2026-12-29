@@ -145,7 +145,8 @@ def test_a_built_in_number_is_one_there_is_and_no_number_is_left_without_a_way_i
 
 def test_the_board_says_all_that_its_program_takes_from_the_spec():
     """KILO_BOARD_SPEC is of every name of kilo_protocol.h the board's code uses, so a posture, a limit or a zero that
-    moves makes another board, and a number only the mind reads does not."""
+    moves makes another board; and of what the messages do not say it is of no name but those, so a number only the mind
+    reads does not."""
     spec = gen.load_spec()
     defined = lambda c: set(re.findall(r"#define (KILO_\w+)", c)) | set(re.findall(r"(?m)^ +(KILO_\w+) = ", c))
     body = [p for p in (PROTOCOL.parent / "body").rglob("*") if p.suffix in (".cpp", ".h", ".ino") and "test" not in p.parts and "proto" not in p.parts]
@@ -153,10 +154,22 @@ def test_the_board_says_all_that_its_program_takes_from_the_spec():
     assert len(used) > 100
     beside = {"KILO_PROTO_MAJOR", "KILO_PROTO_MINOR", "KILO_BOARD_SPEC"}  # (HELLO's own)
     assert used & defined(gen.gen_c(spec)) - defined(gen.board_part(spec)) == beside
+    frames = {n for p in (PROTOCOL / "c").glob("*.c") for n in re.findall(r"\bKILO_\w+", p.read_text())}  # (the board's build has them)
+    link = {f"KILO_{k.upper()}": k for k in spec["link"]}
+    assert {link[n] for n in link.keys() - used - frames} == gen.LINK_NOT_THE_BOARDS
+    tables: list[str] = []
+    gen.gen_c_board(spec, tables.append)
+    in_a_table = re.compile(r"KILO_(JOINT_\w+_(LO|HI)|POSTURE_ROW_\w+)")  # (each row's own; the board takes the table)
+    assert not {n for n in defined("\n".join(tables)) - used if not in_a_table.fullmatch(n)}
 
+    message = lambda s, name: next(m for m in s["messages"] if m["name"] == name)  # noqa: E731
     was = gen.board_spec(spec)
     for change, moves in ((lambda s: s["postures"][0]["angles"].__setitem__(7, -31), True), (lambda s: s["postures"][0].update(roll_deg=1.5), True),
                           (lambda s: s["joints"][0].update(hi=119), True), (lambda s: s["model"]["servo"]["czp"].__setitem__(8, 110), True),
+                          (lambda s: message(s, "SET_STREAM").update(kind="goal"), True), (lambda s: message(s, "HELLO_REQ").pop("query"), True),
+                          (lambda s: message(s, "SET_HEAD").pop("epoch"), True), (lambda s: s["link"].update(dedup_window_ms=501), True),
+                          *((lambda s, k=k: s["link"].update({k: s["link"][k] + 1}), False) for k in gen.LINK_NOT_THE_BOARDS),
+                          (lambda s: s["head"].update(max_deg=44), False), (lambda s: message(s, "HELLO_REQ").update(doc="other words"), False),
                           (lambda s: s["fall"].update(deg=74), True), (lambda s: s["loops"]["walk"].update(gate_deg=99), False),
                           (lambda s: s["flags"]["turn_flags"].update(NEW=7), False), (lambda s: s["enums"]["key_reason"].update(NEW=99), False),
                           (lambda s: s["designs"].update(pee=99), False), (lambda s: s["postures"][0].update(roll_deg=0.5), False)):

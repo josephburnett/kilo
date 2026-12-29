@@ -30,6 +30,12 @@
 // - Idle, all wait in wfe; a post (Wake), the end of a frame (the
 //   camera's interrupt) or what is handed to core 3 wakes them with sev, which every
 //   core sees: one woken for nothing looks and waits again.
+// - A fault on core 2 or 3 is that core's own (CCoreFaults): its worker is
+//   told what it was (Worker::fault) and the core sleeps for the rest of the
+//   boot, its interrupts off. Nothing else stops: core 0 waits for neither
+//   core. The hand-overs have no lock; the one there is, the camera's, is
+//   held for a few instructions of which none can fail. Circle would halt all
+//   the cores. That is still so for core 0 and core 1.
 // - Before a restart both hand-overs are closed and the loop waits for what
 //   is under way to end (Quiesce), so no restart cuts a card call short.
 //
@@ -40,6 +46,7 @@
 #include "seams.h"
 #include "stream/worker.h"
 #include "record/card_hand.h"
+#include <circle/exceptionhandler.h>
 #include <circle/memory.h>
 #include <circle/multicore.h>
 #include <circle/types.h>
@@ -54,14 +61,16 @@ public:
 	// CKernel::Initialize. Then which of them run.
 	void Start (void);
 	boolean CardRuns (void) const	{ return m_bCardRuns; }
-	boolean VisionRuns (void) const	{ return m_bRuns[0]; }
-	boolean MapRuns (void) const	{ return m_bRuns[1]; }
 
 	// No more card calls, frames and tracks; wait up to nTimeoutUs for what
 	// is under way to end. TRUE if nothing is left.
 	boolean Quiesce (unsigned nTimeoutUs);
 
 	void Run (unsigned nCore) override;
+
+	// Something on this core failed. A core of sight's: its worker is
+	// told, and this never returns. Any other: it does nothing.
+	static void Failed (u8 uchKind, u32 nPC = 0, u32 nAddress = 0, u32 nLR = 0);
 
 	// The hand-over's wake (CardHand::set_wake): sev.
 	static void Wake (void *pParam);
@@ -70,6 +79,8 @@ private:
 	void RunCard (void);
 	void RunWorker (unsigned nWorker);
 
+	static CKiloCores *s_pThis;
+
 	kilo::record::CardHand *m_pHand;
 	CRecordCard *m_pCard;
 	CircleClock m_Clock;		// stateless: the physical counter, as on core 0
@@ -77,6 +88,18 @@ private:
 	kilo::stream::Worker *m_pWorker[Workers];	// core 2's, core 3's
 	volatile boolean m_bCardRuns;	// core 1 is in its loop
 	volatile boolean m_bRuns[Workers];	// cores 2 and 3 are
+};
+
+// Circle's exceptions, but for a core of sight's: CKiloCores::Failed. What
+// Circle finds wrong by itself (an assertion) comes by its logger's panic
+// handler, called on the core that found it before all are halted.
+class CCoreFaults : public CExceptionHandler
+{
+public:
+	void Throw (unsigned nException) override;
+	void Throw (unsigned nException, TAbortFrame *pFrame) override;
+
+	static void Panic (void);
 };
 
 #endif

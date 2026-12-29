@@ -1,7 +1,7 @@
 """A recording run through the stages again: what he is (state_estimate), his battery (battery_now), the pack against what
 draws on it (pack_expect, pack_residual), who has the body
 (arbiter: owners()), what he does against the model (the watch: play_expect, play_residual, play_judge), a walk's plan and its loops (walk_plan,
-walk_sway, walk_lean, walk_hold, gyro_offset), what touched him and what he saw (touch_expect, touch_residual, percepts) and how his picture moved (self_motion), by the mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, SET_POSTURE, EVENT, PRIOR, OWN_MOVE, TURN, WANT, PATH, WALK_ASK and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
+walk_sway, walk_lean, walk_hold, gyro_offset), what touched him and what he saw (touch_expect, touch_residual, percepts) and how his picture moved (self_motion), by the mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, SET_POSTURE, EVENT, PRIOR, OWN_MOVE, TURN, WANT, PATH, WALK_ASK and REDUCED pictures. The pictures, and what the map is made of, come from the store outside the repository (kilo.private); the stages that read what is not there are not run, and are named.
 
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]
 
@@ -27,7 +27,7 @@ from typing import Any, Iterable, Iterator
 
 import numpy as np
 
-from kilo import core, pictures
+from kilo import core, private
 from kilo.core import recording
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
@@ -426,7 +426,8 @@ def report(data: bytes, numbers: dict[str, float] | None = None, map_file: bytes
         out["records"][P.WalkRecord(kind).name] += 1
         if p != again:
             out["unlike"].append({"t_us": t, "record": P.WalkRecord(kind).name, "recorded_replayed": _apart(a, b)})
-    _mapped(out, mapped_said, [m for m in mapped if of_the_estimator(m[0], m[2])], bool(map_file))
+    out["not_run"] = private.not_run(source)
+    _mapped(out, mapped_said, [] if "where_now" in out["not_run"] else [m for m in mapped if of_the_estimator(m[0], m[2])], bool(map_file))
     _touches(out, felt_said, touched, must)
     out["owner"] = who = owners(source)
     out["records"]["ACTIVITY"] = who["activities"]
@@ -443,9 +444,11 @@ def _mapped(out: dict[str, Any], said: list[tuple[int, int, bytes]], again: list
     against each other."""
     began = next((P.RecMapFile.unpack(p).event for k, _, p in said if k == R.MAP_FILE), None)
     out["map"] = m = {"recorded": len(said), "again": len(again), "began": P.MapFileEvent(began).name if began is not None else None,
-                      "held": began != P.MapFileEvent.LOADED or given, "unlike": 0}
+                      "held": "where_now" not in out["not_run"] and (began != P.MapFileEvent.LOADED or given), "unlike": 0}
     if not said or not m["held"]:
         return
+    # (that there was none to begin with, and why, is the card's to say, not the estimator's)
+    said, again = ([x for x in v if x[0] != R.MAP_FILE or P.RecMapFile.unpack(x[2]).event in (P.MapFileEvent.LOADED, P.MapFileEvent.CLEARED)] for v in (said, again))
     for (k, t, p), (k2, _, p2) in zip(said, again):
         out["records"][R(k).name] += 1
         if (k, p) != (k2, p2):
@@ -528,9 +531,10 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
     if (m := r["map"])["recorded"] or m["again"]:
         out.append(f"where       {m['again']} records of where he is and the map made again from the tracks and the body's streams; he recorded {m['recorded']}"
                    + (f": {m['unlike']} not alike" if m["held"] and m["recorded"] else "")
-                   + ("" if m["held"] else "; not held against each other: he began with the card's map, which is not given (--map FILE)"))
-    if r.get("missing"):
-        out.append(f"pictures    not run: {r['missing']}")
+                   + ("" if m["held"] or "where_now" in r["not_run"] else "; not held against each other: he began with the card's map, which is not given (--map FILE)"))
+    if r["not_run"]:
+        out.append("not run     " + ", ".join(f"{k} (of {', '.join(v)})" for k, v in r["not_run"].items()) + ": what they read is kept outside the repository"
+                   + (f"; {r['missing']}" if r.get("missing") else ""))
     if r["unwatched"]:
         out.append(f"watch       {r['unwatched']} readings without their path: not run")
     who = r["owner"]
@@ -559,11 +563,7 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
 def main(args: argparse.Namespace) -> int:
     try:
         numbers = core.set_of(args.set)
-        data, missing = flight.read_file(args.file)[1], ""
-        try:
-            data = pictures.rebuild(data, pictures.Store())
-        except pictures.Missing as e:
-            missing = str(e)
+        data, missing = private.whole(flight.read_file(args.file)[1])
         r = {**report(data, numbers, Path(args.map).read_bytes() if args.map else b""), "missing": missing}
     except (OSError, ValueError) as e:
         print(f"stages: {e}", file=sys.stderr)

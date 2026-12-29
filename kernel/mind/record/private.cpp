@@ -1,4 +1,4 @@
-#include "record/pictures.h"
+#include "record/private.h"
 #include <string.h>
 #include <algorithm>
 #include "flash/crc32.h"
@@ -29,7 +29,7 @@ void add_long(Bytes* out, uint8_t kind, uint32_t t_us, uint32_t len) {
 
 // A picture record with its bytes' digest in their place.
 void add_digest(Bytes* out, uint8_t kind, uint32_t t_us, kilo_rec_picture_t head, const uint8_t* data, uint32_t n,
-                uint32_t was_len, uint32_t boot, uint8_t flags, const PictureStore& store) {
+                uint32_t was_len, uint32_t boot, uint8_t flags, const PrivateStore& store) {
   kilo_picture_digest_t d{};
   d.bytes = n;
   store.put(boot, data, n, d.sha256);
@@ -40,7 +40,7 @@ void add_digest(Bytes* out, uint8_t kind, uint32_t t_us, kilo_rec_picture_t head
   add(out, d);
 }
 
-Bytes all_of_it(const uint8_t* data, uint32_t n, uint32_t boot, const PictureStore& store) {
+Bytes all_of_it(const uint8_t* data, uint32_t n, uint32_t boot, const PrivateStore& store) {
   Bytes out;
   kilo_rec_picture_t head{};
   head.bytes = n;
@@ -59,7 +59,7 @@ void add_block(Bytes* out, kilo_record_block_header_t h, const uint8_t* was, uin
 bool same(const Bytes& a, const uint8_t* b, uint32_t n) { return a.size() == n && memcmp(a.data(), b, n) == 0; }
 
 // Bytes that are no block, as a block that says so.
-void add_between(Bytes* out, const uint8_t* data, uint32_t n, uint32_t boot, const PictureStore& store) {
+void add_between(Bytes* out, const uint8_t* data, uint32_t n, uint32_t boot, const PrivateStore& store) {
   const Bytes body = all_of_it(data, n, boot, store);
   kilo_record_block_header_t h{};
   h.magic = kMagic;
@@ -72,26 +72,54 @@ void add_between(Bytes* out, const uint8_t* data, uint32_t n, uint32_t boot, con
   add(out, body.data(), body.size());
 }
 
-Bytes split(const uint8_t* body, uint32_t n, bool damaged, bool cut, uint32_t boot, const PictureStore& store) {
+// The room's records of one block, on their way out of it.
+struct Room {
+  Bytes bytes;
+  kilo_rec_kept_apart_t says = {};
+  void take(const uint8_t* body, const Raw& r) {
+    const uint32_t n = r.at + r.have - r.head;
+    add(&bytes, r.head), add(&bytes, n), add(&bytes, body + r.head, n);
+    for (int k = 0; k < kKinds; k++) {
+      if (says.count[k] != 0 && says.kind[k] != r.kind) continue;
+      says.kind[k] = r.kind, says.count[k]++;
+      return;
+    }
+  }
+  static constexpr int kKinds = sizeof says.kind;
+};
+constexpr int room_kinds() {
+  int n = 0;
+  for (int k = 0; k < 256; k++) n += is_of_the_room((uint8_t)k);
+  return n;
+}
+static_assert(room_kinds() <= Room::kKinds, "rec_kept_apart has a place for each kind");
+
+Bytes split(const uint8_t* body, uint32_t n, bool damaged, bool cut, uint32_t boot, const PrivateStore& store) {
   Bytes out;
+  Room room;
   uint32_t end = 0;
   bool any = false, unknown = false;
   Raw r;
-  // what is a picture's first: a block given whole must not also give its pictures one by one
+  // what is private first: a block given whole must not also give its pictures one by one
   for (uint32_t i = 0; next_raw(body, n, i, &r); i = r.at + r.len) {
     end = r.at + r.have;
     kilo_rec_picture_t head;
-    if (kept_as_digest(r.kind) && r.have > kHead) {
+    if (is_picture(r.kind) && r.have > kHead) {
       memcpy(&head, body + r.at, kHead);
       any = any || !(head.flags & KILO_PICTURE_FLAGS_DIGEST);
     }
+    any = any || is_of_the_room(r.kind) || r.kind == KILO_WALK_RECORD_KEPT_APART;
     unknown = unknown || (r.kind != KILO_WALK_RECORD_RX && r.kind != KILO_WALK_RECORD_TX && r.kind != KILO_WALK_RECORD_LOG &&
                           r.kind != KILO_WALK_RECORD_MARK && layout_of(r.kind) == nullptr);
   }
   if ((damaged && (any || unknown || end != n)) || (cut && unknown)) return all_of_it(body, n, boot, store);
   for (uint32_t i = 0; next_raw(body, n, i, &r); i = r.at + r.len) {
+    if (is_of_the_room(r.kind)) {
+      room.take(body, r);
+      continue;
+    }
     kilo_rec_picture_t head;
-    const bool picture = kept_as_digest(r.kind) && r.have > kHead;
+    const bool picture = is_picture(r.kind) && r.have > kHead;
     if (picture) memcpy(&head, body + r.at, kHead);
     if (picture && !(head.flags & KILO_PICTURE_FLAGS_DIGEST)) {  // (a digest: this was filtered before)
       add_digest(&out, r.kind, r.t_us, head, body + r.at + kHead, r.have - kHead, r.len, boot, KILO_PICTURE_FLAGS_DIGEST, store);
@@ -100,16 +128,49 @@ Bytes split(const uint8_t* body, uint32_t n, bool damaged, bool cut, uint32_t bo
     }
   }
   add(&out, body + end, n - end);
-  return out;
+  if (room.bytes.empty()) return out;
+  room.says.bytes = (uint32_t)room.bytes.size();
+  store.put(boot, room.bytes.data(), room.says.bytes, room.says.sha256);
+  Bytes first;
+  add_long(&first, KILO_WALK_RECORD_KEPT_APART, 0, sizeof room.says);
+  add(&first, room.says);
+  add(&first, out.data(), out.size());
+  return first;
 }
 
-bool join(const uint8_t* body, uint32_t n, uint32_t boot, const PictureStore& store, Bytes* out) {
+// The room's records back where they were in the block's body: rest is the body without them.
+bool put_back(const kilo_rec_kept_apart_t& says, uint32_t boot, const PrivateStore& store, const Bytes& rest, Bytes* out) {
+  Bytes kept(says.bytes);
+  if (!store.get(boot, says.sha256, kept.data(), says.bytes)) return false;
+  size_t used = 0;
+  for (size_t i = 0; i + 8 <= kept.size();) {
+    uint32_t at, n;
+    memcpy(&at, &kept[i], 4), memcpy(&n, &kept[i + 4], 4);
+    i += 8;
+    if (at < out->size() || at - out->size() > rest.size() - used || n > kept.size() - i) return false;
+    const size_t before = at - out->size();
+    add(out, rest.data() + used, before);
+    used += before;
+    add(out, &kept[i], n);
+    i += n;
+  }
+  add(out, rest.data() + used, rest.size() - used);
+  return true;
+}
+
+bool join(const uint8_t* body, uint32_t n, uint32_t boot, const PrivateStore& store, Bytes* out) {
   uint32_t end = 0;
   Raw r;
+  if (next_raw(body, n, 0, &r) && r.kind == KILO_WALK_RECORD_KEPT_APART && r.have == sizeof(kilo_rec_kept_apart_t)) {
+    kilo_rec_kept_apart_t says;
+    memcpy(&says, body + r.at, sizeof says);
+    Bytes rest;
+    return join(body + r.at + r.len, n - r.at - r.len, boot, store, &rest) && put_back(says, boot, store, rest, out);
+  }
   for (uint32_t i = 0; next_raw(body, n, i, &r); i = r.at + r.len) {
     end = r.at + r.have;
     kilo_rec_picture_t head;
-    const bool picture = kept_as_digest(r.kind) && r.have >= kHead + sizeof(kilo_picture_digest_t);
+    const bool picture = is_picture(r.kind) && r.have >= kHead + sizeof(kilo_picture_digest_t);
     if (picture) memcpy(&head, body + r.at, kHead);
     if (!picture || !(head.flags & KILO_PICTURE_FLAGS_DIGEST)) {
       add(out, body + r.head, end - r.head);
@@ -141,14 +202,14 @@ uint32_t find_block(const uint8_t* p, uint32_t n, uint32_t from) {
 
 }  // namespace
 
-Bytes without_pictures(const uint8_t* p, uint32_t n, const PictureStore& store) {
+Bytes without_private(const uint8_t* p, uint32_t n, const PrivateStore& store) {
   Bytes out;
   uint32_t boot = 0;
   for (uint32_t i = 0; i < n;) {
     kilo_record_block_header_t h{};
     const bool block = n - i >= kHeader && memcmp(p + i, &kMagic, 4) == 0;
     if (block) memcpy(&h, p + i, sizeof h);
-    if (!block || h.used < kHeader || h.used > KILO_HOST_RECORD_BLOCK_BYTES) {
+    if (!block || h.used < kHeader || h.used > kBlockMost) {
       const uint32_t j = find_block(p, n, i + (block ? 4 : 1));
       add_between(&out, p + i, j - i, boot, store);
       i = j;
@@ -169,7 +230,7 @@ Bytes without_pictures(const uint8_t* p, uint32_t n, const PictureStore& store) 
   return out;
 }
 
-bool with_pictures(const uint8_t* p, uint32_t n, const PictureStore& store, Bytes* out) {
+bool with_private(const uint8_t* p, uint32_t n, const PrivateStore& store, Bytes* out) {
   out->clear();
   for (uint32_t i = 0; i < n;) {
     if (n - i < kHeader) return false;

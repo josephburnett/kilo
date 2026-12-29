@@ -265,8 +265,8 @@ def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, b
 def posture(frm: str | tuple, to: str, tempo: float = 1.0, body: BodyModel | None = None):
     """The move (kernel/mind/engine/posture.h) from ``frm`` (stand, sit, rest, or eleven joint angles in the
     tricks' canonical order) to ``to`` (stand, sit, rest): (trick, {margin, direct, via, stages, plan, refused:
-    the better ways set aside because the predictor says they tip him, exp_pitch, exp_roll}); (None, {why})
-    when it finds no way."""
+    the ways the predictor says tip him, least_bad: none that keeps his weight inside holds, and this goes least
+    wrong, exp_pitch, exp_roll}); (None, {why}) when no trick can be made of it."""
     t, s, ok = _made("kc_posture", "kc_posture_says", body, _joints(frm), POSTURE_CODE[to], tempo)
     if not ok:
         return None, {"why": s["why"]}

@@ -72,6 +72,7 @@ class Stretch {
   const tricks::Trick& trick() const { return trick_; }
   const NotMade& not_made() const { return why_; }
   const char* why() const { return why_.words; }
+  int misses() const { return misses_; }  // ways of it, down and back, that are only the least bad (engine/posture.h)
   int shake_from() const { return shake_from_; }  // the frame the shake starts at
 
  private:
@@ -82,6 +83,7 @@ class Stretch {
     tricks::Trick trick;
     int shake_from;
     NotMade why;
+    int misses = 0;
     bool valid = false;
   };
   static StretchGoal clamped(const BodyModel& m, const StretchGoal& g);
@@ -95,9 +97,10 @@ class Stretch {
   tricks::Keyframe out_[tricks::kMaxFrames] = {};
   tricks::Trick trick_ = {};
   NotMade why_;
-  int shake_from_ = 0;
+  int shake_from_ = 0, misses_ = 0;
   // the one being made
   PostureMove posture_;
+  int bad_ways_ = 0;
   PlanState state_ = PlanState::None;
   Step step_ = Step::Down;
   StretchGoal g_;

@@ -14,6 +14,7 @@
 #include "tests/body_rig.h"
 #include "tests/check.h"
 #include "engine/maker.h"
+#include "engine/move_records.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
 #include "engine/posture.h"
@@ -1248,6 +1249,16 @@ void test_a_move_is_made_whatever_is_expected_of_it() {
     leg.from = wash.from = down.from = KILO_POSTURE_STAND;
     CHECKF(rear.build(*body, engine::RearGoal()), "the rear-up: %s", rear.why());
     CHECKF(rear.stand().misses > 0, "the rear-up misses nothing");
+    {  // ... and its MADE says how much
+      static engine::TrickMaker maker;
+      static uint32_t made = 0;
+      engine::MakeAsk ask;
+      ask.id = ++made, ask.name = "rear_up";
+      do maker.take(*body, ask);
+      while (maker.state() == engine::PlanState::Planning);
+      const kilo_rec_made_t r = engine::made_record(ask.id, maker);
+      CHECKF(r.ready == 1 && r.misses == rear.stand().misses, "MADE has %d, the stand %d", r.misses, rear.stand().misses);
+    }
     CHECKF(pee.build(*body, leg), "the pee: %s", pee.why());
     CHECKF(paw.build(*body, wash), "the face wash: %s", paw.why());
     CHECKF(stretch.build(*body, down), "the stretch: %s", stretch.why());

@@ -27,7 +27,7 @@ from statistics import mean, median
 from pathlib import Path
 from typing import Any
 
-from kilo import core
+from kilo import core, private
 from kilo.logs import flight, pictures
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES
@@ -74,9 +74,9 @@ def where(s: flight.Stream) -> dict[str, Any] | None:
 
 
 def report(path: Path) -> dict[str, Any]:
-    s = flight.load(path)
+    s = private.load_room(path)  # (the points and the map are not in the repository: whole where the store has them)
     p = pictures.report(s)
-    return {"file": path.name, "frames": p["frames"], "missed": p["missed"], "pictures": p["pictures"], "shed": p["shed"],
+    return {"file": path.name, "apart": private.apart(s.rec), "frames": p["frames"], "missed": p["missed"], "pictures": p["pictures"], "shed": p["shed"],
             "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s), "where": where(s),
             "in_use": [{"by": [f.name for f in P.SightUse if r["by"] & f], "why": P.SightSessionEvent(r["why"]).name} for r in s.records("SIGHT_USE")],
             "sessions": [{"event": P.SightSessionEvent(r["event"]).name, "for_s": r["for_s"], "pictures": r["pictures"]}
@@ -96,7 +96,7 @@ def text(r: dict[str, Any]) -> str:
     for e in r["sessions"]:
         out.append(f"  session    {e['event'].lower()}" + (f" after {e['for_s']} s, {e['pictures']} pictures" if e["event"] != "BEGAN" else f", for {e['for_s']} s"))
     if (t := r["tracks"]) is None:
-        out.append("  points     none recorded (TRACKS)")
+        out.append(f"  points     {private.apart_text(r['apart'])}" if "TRACKS" in r["apart"] else "  points     none recorded (TRACKS)")
     else:
         none = ", ".join(f"{t[k]} {k.replace('_', ' ')}" for k in ("blurred", "dark", "no_picture") if t[k])
         out.append(f"  points     {_n(t['tracks'])} a picture, {t['fewest']} at least; {_n(t['begun'])} new and {_n(t['dropped'])} lost in each; "
@@ -120,8 +120,11 @@ def text(r: dict[str, Any]) -> str:
         for f in w["finds"]:
             out.append(f"  found      at picture {f['frame']}: {f['alike']} looks alike, {f['held']} landed; he was {f['jumped_mm']} mm from where he held himself to be")
         k, m = w["keyframes"], w["landmarks"]
-        out.append(f"  map        {k['taken']} keyframes ({k['forgotten']} forgotten), {m['placed']} landmarks placed ({m['on_the_floor']} on the floor, {m['moved']} moved by "
-                   f"the adjustment, {m['forgotten']} forgotten), {w['set_aside']} points set aside as moving, {w['adjusted']} adjustments")
+        if not (gone := r["apart"].keys() & {"KEYFRAME", "LANDMARK", "MOVING"}):
+            out.append(f"  map        {k['taken']} keyframes ({k['forgotten']} forgotten), {m['placed']} landmarks placed ({m['on_the_floor']} on the floor, {m['moved']} moved by "
+                       f"the adjustment, {m['forgotten']} forgotten), {w['set_aside']} points set aside as moving, {w['adjusted']} adjustments")
+        else:
+            out.append(f"  map        its keyframes and landmarks are not here ({', '.join(sorted(gone))}); {w['adjusted']} adjustments")
         for f in w["file"]:
             out.append(f"  map file   {f['event'].lower().replace('_', ' ')}" + (f": {f['keys']} keyframes, {f['landmarks']} landmarks, {f['bytes']} B" if f["bytes"] else ""))
         if (x := w["seen"]) is not None:

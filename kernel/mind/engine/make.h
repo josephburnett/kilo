@@ -59,6 +59,9 @@ class Making {
   const NotMade& not_made() const { return why_; }
   uint32_t steps() const { return steps_; }
   uint16_t passes() const { return passes_; }
+  // How much of what the move is meant to have the one made has not (MADE misses): the rear-up's (engine/rear.h RearStand), a way
+  // between postures that is only the least bad (1).
+  virtual int misses() const { return 0; }
   // Something is left to make ahead of time.
   virtual bool ahead(const state::Body& /*m*/) const { return false; }
   void take(const state::Body& m, const MakeAsk& a);
@@ -92,6 +95,7 @@ class WayMaker final : public Making {
  public:
   bool ahead(const state::Body& /*m*/) const override { return !way_.warmed(); }
   const PostureMove& way() const { return way_; }
+  int misses() const override { return way_.way().least_bad; }
   PostureMove& way() { return way_; }  // (for the tests: forget(), judge_uncertainty())
 
  private:

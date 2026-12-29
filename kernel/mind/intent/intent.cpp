@@ -235,7 +235,7 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
          state_name(from_), state_name(to_), (unsigned)((now - phase_at_) / 1000u), (unsigned)posture_.way().plan_steps());
   const engine::PostureWay& way = posture_.way().way();
   if (way.refused > 0 && host_ != nullptr)
-    host_->ways_tip({(uint8_t)from_, (uint8_t)to_, (uint8_t)way.refused, (uint8_t)(ps == engine::PlanState::Ready ? 0 : 1),
+    host_->ways_tip({(uint8_t)from_, (uint8_t)to_, (uint8_t)way.refused, (uint8_t)way.least_bad,
                      (uint8_t)way.tip.model, (uint8_t)way.tip.frame, (uint16_t)planner::round_i(way.tip.off_mm * 10)},
                     engine::point_name(way.tip.point));
   if (ps != engine::PlanState::Ready) {
@@ -243,12 +243,8 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
     return;
   }
   if (from_calib_) {
-    // out of the calibration pose the board takes no pose of ours: its own change, every joint at once. The
-    // model has followed that way too, and it goes only if it keeps him on his feet
-    if (posture_.way().direct_margin() < model_.change.margin_mm) {
-      give_up(from_, "the board's own way out of the calibration pose tips him");
-      return;
-    }
+    // out of the calibration pose the board takes no pose of ours: its own change, every joint at once, is the one way
+    // there is. The one check says what is expected of it (request.cpp follow_board)
     body_posture(State::Standing, now, request::Check::Judged);  // (out of the calibration pose, its way followed on the model)
     return;
   }
@@ -380,7 +376,7 @@ void Intent::poll() {
                "intent: step %d: %s -> %s by the engine's move (%s; tempo %d%%; the weight %d mm inside at "
                "its worst, %d all at once)",
                steps_, state_name(from_), state_name(to_), posture_.way().plan_text(), (int)planner::round_i(tempo_ * 100),
-               (int)planner::round_i(posture_.way().margin()), (int)planner::round_i(posture_.way().direct_margin()));
+               (int)planner::round_i(planner::m_max(posture_.way().margin(), -99)), (int)planner::round_i(planner::m_max(posture_.way().direct_margin(), -99)));
         step_did(false, from_, play_, move_->name);
         travel_check();
         return;

@@ -20,10 +20,14 @@
 // five models the trick player judges every move with: the nominal and the
 // centre of mass watch.com_uncertain_mm off each way). If it tips him in any of them,
 // that way is set aside and the search goes on to the next best (the ways are
-// each staging straight there and the way through each other posture); when
-// none that keeps change.margin_mm holds, there is no move, and why() says so
-// and how the best one tipped. The verdict does not depend on the tempo (the
-// predictor follows the joints, not the time), so a kept way stays judged.
+// each staging straight there and the way through each other posture). When
+// none that keeps change.margin_mm holds, the move is the least bad of them
+// (PostureWay::least_bad): one that holds before one that tips him with his
+// weight off to a side, that before one that tips him as he is, and of those
+// alike the one whose weight stays furthest inside. The one check of a move
+// (engine/check.h) then says what is expected of it, as of every move. The
+// verdict does not depend on the tempo (the predictor follows the joints, not
+// the time), so a kept way stays judged.
 //
 // Tempo: at 1 a stage takes as long as the body's own posture change for its
 // largest joint (POSTURE_TICKS for the 75 degrees of STAND to SIT or REST: a
@@ -126,8 +130,9 @@ struct PostureWay {
   real direct = 0;                 // ...of all at once, straight there (the body's own way)
   uint8_t via = 0;                 // the posture it goes through (0: straight there)
   char text[176] = {};             // the stages, for the log ("hind shoulders+hind knees, then ...")
-  int refused = 0;                 // better ways set aside: the predictor says they tip him
+  int refused = 0;                 // ways the predictor says tip him; all set aside, but for the one that is least bad
   Tip tip;                         // the best one's
+  bool least_bad = false;          // none keeps change.margin_mm and holds: this is the one that goes least wrong
 };
 
 // A way followed through the rest finder a sample at a time (what judging a candidate takes): from `from`
@@ -185,7 +190,8 @@ class WaySearch {
   void next_via(const BodyModel& m);
   void whole_begin(const BodyModel& m, const Plan& p1);
   void finish(const BodyModel& m);
-  void judged(const Prediction* p);  // the predictor's verdict on best_: Done, or the next best searched for
+  void judged(const BodyModel& m, const Prediction* p);  // the predictor's verdict on best_: Done, or the next best searched for
+  void take(const Plan& p, uint8_t via);  // into way_
 
   Job job_ = Job::Idle;
   Joints from_ = {}, to_ = {}, mid_ = {};
@@ -202,6 +208,10 @@ class WaySearch {
   Plan best_, direct_best_, p0_, whole_;
   uint8_t via_ = 0;
   int best_vi_ = 0;
+  // the least bad of the ways judged so far that he should rather not go, and how bad (kFine: none was judged so)
+  enum : uint8_t { kFine, kNear, kTipsOff, kTips };
+  Plan least_;
+  uint8_t least_via_ = 0, least_is_ = kFine;
   Trace trace_;
   PostureWay way_;
   // What the search already knows, for the next best once a way is set aside: each straight staging's least
@@ -233,8 +243,7 @@ class PostureMove {
   PlanState ask_from(const BodyModel& m, const Start& from, const PostureGoal& g);
   PlanState ask_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
   // Work on the move asked for, at most `steps` rest steps more (and the rest() call under way): Ready (the
-  // trick), Planning (again next pass) or Failed (why(): no way keeps change.margin_mm, or every one that does
-  // tips him in the predictor).
+  // trick), Planning (again next pass) or Failed (why(): what was made is no trick the player takes).
   PlanState plan(const BodyModel& m, uint32_t steps);
   PlanState state() const { return state_; }
   uint32_t plan_steps() const { return plan_steps_; }  // rest steps the move asked for took (0: kept)
@@ -278,7 +287,6 @@ class PostureMove {
   tricks::Keyframe frames_[kMaxStages] = {};
   tricks::Trick trick_ = {};
   const char* why_ = nullptr;
-  char why_buf_[208] = {};
   PostureWay way_;
   PlanState state_ = PlanState::None;
   Joints from_ = {}, to_ = {};

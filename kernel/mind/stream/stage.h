@@ -56,7 +56,7 @@ class Notes {
   uint32_t lost(uint8_t kind) const { return __atomic_load_n(&lost_[kind], __ATOMIC_RELAXED); }
 
  private:
-  Channel<Note, 256> ring_;  // the loop's longest hold-up is under 2 s; the camera's worker makes some 60 a second
+  Channel<Note, 256> ring_;  // more than a second of sight's core, which makes some 200 a second; what finds no room is counted
   uint32_t lost_[kKinds] = {};
 };
 
@@ -74,6 +74,9 @@ class Runner {
   const state::Body& body() const { return body_; }
   // Over a recording: each run goes as the recording says it went on Kilo, whatever the clock here says.
   void as_recorded(Recorded* r) { recorded_ = r; }
+  // The stage running now (its id; any core may ask).
+  static constexpr uint8_t kNoStage = 0xFF;
+  uint8_t running() const { return __atomic_load_n(&running_, __ATOMIC_RELAXED); }
 
   // Run stage S on the item `seq` of its inputs. deadline_us: when the next one comes. out: null when its last
   // outputs are all still waiting. True: out is written.
@@ -95,8 +98,10 @@ class Runner {
       note(S::kId, skip, seq, start, 0);
       return false;
     }
+    __atomic_store_n(&running_, S::kId, __ATOMIC_RELAXED);
     S::run(body_, in..., out);
     uint32_t took = (uint32_t)(clock_.now_us() - start);
+    __atomic_store_n(&running_, kNoStage, __ATOMIC_RELAXED);
     over_[S::kId] = took > S::kBudgetUs;
     note(S::kId, over_[S::kId] ? KILO_STAGE_RESULT_OVERRAN : KILO_STAGE_RESULT_RAN, seq, start, took);
     return true;
@@ -118,6 +123,7 @@ class Runner {
   Notes& notes_;
   Recorded* recorded_ = nullptr;
   bool over_[streams::kStages] = {};
+  uint8_t running_ = kNoStage;
 };
 
 // The sink filter EVERY (enum sink_filter): one item in a period.

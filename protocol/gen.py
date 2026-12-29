@@ -749,11 +749,18 @@ def gen_records_h(spec: dict) -> str:
         "  uint8_t n;", "  const FieldRow* fields;", "};", "struct StreamRow {", "  const char* name;", "  uint8_t kind;",
         "  uint8_t msg;", '  const char* field;  // "": the whole record', "};", "", *defs, "",
         "constexpr LayoutRow kLayouts[] = {", *rows, "};", "constexpr StreamRow kStreams[] = {", *streams, "};",
-        "// The records the repository keeps the digest of (their stream's filter there).",
-        "constexpr bool kept_as_digest(uint8_t kind) {",
-        "  return " + " || ".join(f"kind == KILO_WALK_RECORD_{r['rec']}" for r in spec["streams"].values()
-                                  if r.get("repository") == "DIGEST") + ";", "}", "",
+        "// The records the repository keeps the digest of (their stream's filter there): a part of a picture (rec_picture), and those",
+        "// of a struct of their own (rec_kept_apart).",
+        *(line for name, own in (("is_picture", False), ("is_of_the_room", True)) for line in (
+            f"constexpr bool {name}(uint8_t kind) {{", "  return " + " || ".join(f"kind == KILO_WALK_RECORD_{k}" for k in private_records(spec, own)) + ";", "}")), "",
         "}  // namespace recording", "}  // namespace kilo", "", "#endif", ""])
+
+
+def private_records(spec: dict, own: bool) -> list[str]:
+    """The records that do not go into the repository (their stream's filter there is DIGEST); own: those with a struct of
+    their own, else the pictures'."""
+    structs = {s["record"] for s in spec["structs"].values() if "record" in s}
+    return [r["rec"] for r in spec["streams"].values() if r.get("repository") == "DIGEST" and (r["rec"] in structs) == own]
 
 
 def gen_streams_py(spec: dict) -> str:
@@ -1183,6 +1190,12 @@ def c_comment(f: dict) -> str:
 
 # The enums the board's program knows besides those of its messages' fields.
 BOARD_ENUMS = {"goal_refused_reason", "owner"}
+# The numbers of [link] its program does not name: how often and how long the mind asks, and what of the wire's format its frame code
+# has in itself. (tests/test_spec.py holds the list to the board's code, both ways.)
+LINK_NOT_THE_BOARDS = {"header_bytes", "crc_bytes", "max_decoded", "delimiter", "crc_init", "crc_poly", "crc_check", "telemetry_default_div",
+                       "telemetry_default_hz", "goal_refresh_hz", "pose_lookahead_ticks", "settling_proto_minor", "pose_old_flags", "heartbeat_idle_ms",
+                       "mind_alive_ms", "cmd_retry_ms", "cmd_max_retries", "body_lost_ms", "hello_poll_hz", "goal_refused_min_interval_ms",
+                       "reset_pulse_ms"}
 
 
 def gen_c(spec: dict) -> str:
@@ -1254,7 +1267,7 @@ def c_and_board(spec: dict) -> tuple[str, str]:
     for k, v in link.items():
         suffix = "UL" if v > 0xFFFF else "u"
         val = f"0x{v:04X}{suffix}" if k in ("crc_init", "crc_poly", "crc_check", "pca_full_off_bit") else f"{v}{suffix}"
-        b(f"#define KILO_{k.upper()} {val}")
+        (w if k in LINK_NOT_THE_BOARDS else b)(f"#define KILO_{k.upper()} {val}")
     b("")
     b("/* ---- Message ids ---- */")
     b("enum kilo_msg_id {")
@@ -1262,13 +1275,13 @@ def c_and_board(spec: dict) -> tuple[str, str]:
         b(f"    KILO_MSG_{m['name']} = 0x{m['id']:02X},")
     b("};")
     b("")
-    w("/* ---- Message kinds (ack class) ---- */")
-    w("enum kilo_kind {")
+    b("/* ---- Message kinds (ack class) ---- */")
+    b("enum kilo_kind {")
     for i, k in enumerate(KINDS):
-        w(f"    KILO_KIND_{k.upper()} = {i},")
-    w("    KILO_KIND_UNKNOWN = 255")
-    w("};")
-    w("")
+        b(f"    KILO_KIND_{k.upper()} = {i},")
+    b("    KILO_KIND_UNKNOWN = 255")
+    b("};")
+    b("")
     w("/* ---- Enums ---- */")
     for ename, vals in spec["enums"].items():
         e = b if ename in told["enum"] | BOARD_ENUMS else w
@@ -1390,20 +1403,20 @@ def c_and_board(spec: dict) -> tuple[str, str]:
     w("    }")
     w("}")
     w("")
-    w("/* Kind (ack class) of a type, or KILO_KIND_UNKNOWN. */")
-    w("static inline uint8_t kilo_msg_kind(uint8_t type)")
-    w("{")
-    w("    switch (type) {")
+    b("/* Kind (ack class) of a type, or KILO_KIND_UNKNOWN. */")
+    b("static inline uint8_t kilo_msg_kind(uint8_t type)")
+    b("{")
+    b("    switch (type) {")
     for k in KINDS:
         ms = [m for m in msgs if m["kind"] == k]
         for m in ms:
-            w(f"    case KILO_MSG_{m['name']}:")
-        w(f"        return KILO_KIND_{k.upper()};")
-    w("    default:")
-    w("        return KILO_KIND_UNKNOWN;")
-    w("    }")
-    w("}")
-    w("")
+            b(f"    case KILO_MSG_{m['name']}:")
+        b(f"        return KILO_KIND_{k.upper()};")
+    b("    default:")
+    b("        return KILO_KIND_UNKNOWN;")
+    b("    }")
+    b("}")
+    b("")
 
     def mask_fn(name: str, doc: str, pred) -> None:
         groups: dict[int, int] = {}
@@ -1411,18 +1424,18 @@ def c_and_board(spec: dict) -> tuple[str, str]:
             if pred(m):
                 groups[m["id"] >> 4] = groups.get(m["id"] >> 4, 0) | (1 << (m["id"] & 15))
         names = ", ".join(m["name"] for m in msgs if pred(m))
-        w(f"/* {doc} ({names}). A bit mask per high nibble: smaller than a switch on AVR. */")
-        w(f"static inline uint8_t {name}(uint8_t type)")
-        w("{")
-        w("    uint16_t m;")
-        w("    switch (type >> 4) {")
+        b(f"/* {doc} ({names}). A bit mask per high nibble: smaller than a switch on AVR. */")
+        b(f"static inline uint8_t {name}(uint8_t type)")
+        b("{")
+        b("    uint16_t m;")
+        b("    switch (type >> 4) {")
         for g in sorted(groups):
-            w(f"    case {g}u: m = 0x{groups[g]:04X}u; break;")
-        w("    default: return 0u;")
-        w("    }")
-        w("    return (uint8_t)((m >> (type & 15u)) & 1u);")
-        w("}")
-        w("")
+            b(f"    case {g}u: m = 0x{groups[g]:04X}u; break;")
+        b("    default: return 0u;")
+        b("    }")
+        b("    return (uint8_t)((m >> (type & 15u)) & 1u);")
+        b("}")
+        b("")
 
     mask_fn("kilo_msg_is_goal", "Nonzero for a goal: never acked; rejections are EVENT GOAL_REFUSED",
             lambda m: m["kind"] == "goal")
@@ -1449,10 +1462,13 @@ def c_and_board(spec: dict) -> tuple[str, str]:
     b("/* Initializer for an int16_t [KILO_PARAM_COUNT] array of defaults, in id order. */")
     b("#define KILO_PARAM_DEFAULTS_INIT { " + ", ".join(str(p["default"]) for p in params) + " }")
     mask = sum(1 << p["id"] for p in params if p.get("model"))
-    b("/* Bit id set: the mind's model and planner use this param's default, never the body's value. */")
-    b(f"#define KILO_PARAM_MODEL_MASK 0x{mask:08X}u")
+    w("/* Bit id set: the mind's model and planner use this param's default, never the body's value. */")
+    w(f"#define KILO_PARAM_MODEL_MASK 0x{mask:08X}u")
     b("")
     gen_c_board(spec, b)
+    w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg). */")
+    w(f"#define KILO_HEAD_SPEED_DPS {spec['head']['speed_dps']}")
+    w(f"#define KILO_HEAD_MAX_DEG {spec['head']['max_deg']}")
     w("/* A digest of what the board's program takes from the spec: its messages, and its tables of the model")
     w("   (protocol/gen.py board_part). HELLO says it: a board and a mind that differ in it are not each other's. */")
     w(f"#define KILO_BOARD_SPEC 0x{digest_of(chr(10).join(board)):08X}UL")
@@ -1525,7 +1541,6 @@ def gen_c_board(spec: dict, w) -> None:
     w("/* Joint limits, whole degrees, by legacy joint id. */")
     for j in spec["joints"]:
         n = j["name"].upper()
-        w(f"#define KILO_JOINT_{n}_ID {j['id']}")
         w(f"#define KILO_JOINT_{n}_LO {num(j['lo'])}")
         w(f"#define KILO_JOINT_{n}_HI {num(j['hi'])}")
     w("/* Initializer for an int8_t [KILO_CHANNEL_COUNT][2] table of {lo, hi}, in id order. */")
@@ -1567,9 +1582,7 @@ def gen_c_board(spec: dict, w) -> None:
       + ", ".join(f"{{{r}, {p}}}" for r, p in b["joint_gain"]) + " }")
     w(f"#define KILO_BALANCE_HIGH_SIDE_FIFTHS {b['high_side_fifths']}")
     h = spec["head"]
-    w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */")
-    w(f"#define KILO_HEAD_SPEED_DPS {h['speed_dps']}")
-    w(f"#define KILO_HEAD_MAX_DEG {h['max_deg']}")
+    w("/* SET_HEAD: the i16 that leaves a joint to its owner. */")
     w(f"#define KILO_HEAD_NOT_HELD ((int16_t)({h['not_held'] + 1} - 1))")
     w("/* The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail. */")
     w(f"#define KILO_FALL_DEG {spec['fall']['deg']}")

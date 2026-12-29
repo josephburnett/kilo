@@ -3,6 +3,7 @@
 // pictures in the flight recorder part by part, and what is dropped when there is no room: pictures, raw ones
 // first, each counted, never a record of the body's.
 #include <cstring>
+#include <functional>
 #include <map>
 #include <vector>
 #include "flash/flasher.h"
@@ -171,6 +172,7 @@ struct Picture {
 
 // The estimator's worker with one stage of the test's: what it was handed, and how far the body's streams had come then.
 struct Order final : map::Worker {
+  static inline stream::Worker* fails = nullptr;  // its stage does what a fault on its core does, as it runs
   struct Run {
     uint32_t frame;
     uint64_t t_us;
@@ -185,6 +187,7 @@ struct Order final : map::Worker {
     static constexpr bool kLoop = false;
     using Out = state::Around;
     static void run(const state::Body&, const vision::Tracks& tracks, const state::Around& before, state::Around* out) {
+      if (fails != nullptr) fails->fault(KILO_CORE_FAULT_KIND_DATA, 0x8124, 0xDEAD0000u, 0x9000);
       *out = before;
       out->here.any = true;
       out->here.frame = tracks.frame;
@@ -678,6 +681,126 @@ void test_a_sight_session() {
   CHECK(shed_said(rs, KILO_WALK_RECORD_HALF).records == 0);
 }
 
+// Sight is no more in use, and cannot be put to use, while he is limp or asleep: a session and a mode's use are refused then,
+// and end when he goes so.
+void test_no_sight_limp_or_asleep() {
+  for (const uint8_t how : {KILO_ACTIVITY_LIMP, KILO_ACTIVITY_ASLEEP}) {
+    const bool limp = how == KILO_ACTIVITY_LIMP;
+    const uint8_t reason = limp ? KILO_KEY_REASON_LIMP : KILO_KEY_REASON_ASLEEP, ends = limp ? KILO_SIGHT_SESSION_EVENT_LIMP : KILO_SIGHT_SESSION_EVENT_ASLEEP;
+    VisionRig r(64u << 20, made::pattern, false);
+    r.start();
+    r.run_ms(3000);
+    const auto recs = [&r] { return ram_records(r.mind.recorder().flight()); };
+    const auto looked = [&] { return pictures(recs(), KILO_WALK_RECORD_HALF).size() + pictures(recs(), KILO_WALK_RECORD_RAW).size(); };
+    CHECK(r.mind.sight_wanted(true) == nullptr && r.mind.sight_session(1).on == 1);
+    r.run_ms(1000);
+    // (asleep with his servos on: light sleep says each pass whether he is, so the test says it before each thing it asks)
+    const auto dozes = [&] { if (!limp) r.mind.requests().mode(KILO_ACTIVITY_ASLEEP, true, KILO_REQUEST_ASKER_SLEEP); };
+    if (limp) CHECK(r.mind.requests().ask(request::Request::goal(request::Asker::Sleep, KILO_POSTURE_LIMP, request::Check::Limp)).accepted);
+    dozes();
+    r.run_ms(limp ? 1000 : 4);
+    CHECK(!r.mind.kilo().now.sight.in_use() && r.mind.sight_session(2).on == 0);
+    r.run_ms(500);  // (the picture under way)
+    const size_t before = looked();
+    dozes();
+    const kilo_host_sight_session_status_t st = r.mind.sight_session(1);
+    CHECKF(st.on == 0 && st.why == reason, "%s: on %u, why %u", kilo_activity_name(how), st.on, st.why);
+    CHECK(r.mind.sight_wanted(true) != nullptr);
+    r.run_ms(2000);
+    CHECKF(looked() == before && !r.mind.kilo().now.sight.in_use(), "%s: %zu pictures", kilo_activity_name(how), looked() - before);
+    const auto sessions = all<kilo_rec_sight_session_t>(recs(), KILO_WALK_RECORD_SIGHT_SESSION);
+    const auto uses = all<kilo_rec_sight_use_t>(recs(), KILO_WALK_RECORD_SIGHT_USE);
+    CHECK(sessions.size() == 2 && sessions.back().v.event == ends && uses.back().v.by == 0 && uses.back().v.why == ends);
+    size_t refused = 0;
+    for (const auto& q : all<kilo_rec_request_t>(recs(), KILO_WALK_RECORD_REQUEST))
+      if (q.v.what == KILO_REQUEST_WHAT_SIGHT || q.v.what == KILO_REQUEST_WHAT_SIGHT_USE) refused += !q.v.accepted && q.v.reason == reason;
+    CHECKF(refused == 2, "%zu refused", refused);
+  }
+}
+
+// A fault on sight's core or the estimator's is that core's own: it is said once, held in his state, and all else goes on as it
+// would have: the board is sent the same, a key does what it says, the recording goes on.
+void test_a_core_that_fails() {
+  std::vector<std::pair<uint8_t, std::vector<uint8_t>>> sent[2];
+  for (int with = 0; with < 2; with++) {
+    VisionRig r(64u << 20, made::pattern, false);
+    Order map(r.body.clock, r.mind.kilo().body);
+    r.mind.attach_map(map, false);
+    r.start();
+    r.run_ms(3000);
+    const auto recs = [&r] { return ram_records(r.mind.recorder().flight()); };
+    CHECK(r.mind.sight_session(1).on == 1 && r.mind.kilo().around->here.any && r.mind.kilo().now.sight.failed == 0);
+    Order::fails = with ? &map : nullptr;  // the estimator's, in a stage
+    r.run_ms(1000);
+    Order::fails = nullptr;
+    if (with) {
+      CHECK(r.mind.kilo().now.sight.failed == KILO_SIGHT_PART_PLACING && !r.mind.kilo().around->here.any && map.idle());
+      CHECK((r.mind.map_asked(0).flags & KILO_MAP_STATUS_RUNS) == 0 && r.mind.sight_session(2).on == 1);
+      r.vision.fault(KILO_CORE_FAULT_KIND_UNDEFINED, 0x8200);  // and sight's, between two
+    }
+    r.run_ms(500);
+    r.key(0x90);  // C5: the calibration pose
+    r.run_ms(3000);
+    r.key(0x02);  // B6: up again
+    r.run_ms(8000);
+    if (with) {
+      CHECK(r.mind.kilo().now.sight.failed == (KILO_SIGHT_PART_SEEING | KILO_SIGHT_PART_PLACING) && r.vision.idle());
+      CHECK(!r.mind.kilo().now.sight.in_use() && r.mind.sight_session(1).why == KILO_KEY_REASON_CORE_FAILED && r.mind.sight_wanted(true) != nullptr);
+      const auto faults = all<kilo_rec_core_fault_t>(recs(), KILO_WALK_RECORD_CORE_FAULT);
+      CHECKF(faults.size() == 2, "%zu said", faults.size());
+      if (faults.size() == 2) {
+        const kilo_rec_core_fault_t &a = faults[0].v, &b = faults[1].v;
+        CHECK(a.core == 3 && a.kind == KILO_CORE_FAULT_KIND_DATA && a.stage == KILO_STAGE_HALF && a.pc == 0x8124 && a.at == 0xDEAD0000u && a.lr == 0x9000);
+        CHECK(b.core == 2 && b.kind == KILO_CORE_FAULT_KIND_UNDEFINED && b.stage == stream::Runner::kNoStage && b.pc == 0x8200);
+        size_t after = 0;
+        for (const Rec& x : recs()) after += x.kind == KILO_WALK_RECORD_FRAME && x.t_us > faults[1].t_us + 100000;
+        CHECKF(after == 0, "%zu pictures looked at after it", after);
+      }
+      CHECK(all<kilo_rec_sight_session_t>(recs(), KILO_WALK_RECORD_SIGHT_SESSION).back().v.event == KILO_SIGHT_SESSION_EVENT_FAILED);
+      CHECK(shed_said(recs(), KILO_WALK_RECORD_RX).records == 0);  // (what it cannot take is let go, not counted as lost)
+    }
+    check_body_whole(recs());
+    for (const Sent& s : r.body.sent) sent[with].push_back({s.type, s.payload});
+  }
+  CHECKF(sent[0] == sent[1], "%zu frames, %zu with both cores gone", sent[0].size(), sent[1].size());
+}
+
+// A turn of a worker's work that does not end: the loop sees it, says it, and waits for it no longer.
+void test_a_core_that_hangs() {
+  struct Stuck final : stream::Worker {
+    using stream::Worker::Worker;
+    Stuck(Clock& c, const state::Body& b) : Worker(c, b, KILO_SHED_WHY_MAP, 3) {}
+    std::function<void()> turn;
+    int turns = 0;
+    bool work(bool) override {
+      turns++;
+      if (turn) turn();
+      return false;
+    }
+  };
+  FakeClock clock;
+  Stuck w(clock, a_body());
+  const uint64_t hang = (uint64_t)a_body().numbers.loops.sight.hang_ms * 1000u;
+  clock.t = 1000;
+  // turns that end, however long the loop looks away, are none
+  for (int i = 0; i < 5; i++) {
+    w.step();
+    clock.t += hang * 2;
+    CHECK(!w.look(clock.t) && !w.failed());
+  }
+  int said = 0;
+  w.turn = [&] {  // (the loop's passes while the other core is in its turn)
+    for (int i = 0; i <= 12; i++, clock.t += hang / 10) said += w.look(clock.t);
+  };
+  w.step();
+  CHECKF(said == 1 && w.failed() && w.idle(), "said %d times", said);
+  CHECK(w.fallen().kind == KILO_CORE_FAULT_KIND_HUNG && w.fallen().core == 3 && w.fallen().ms >= hang / 1000 && w.fallen().ms < hang / 800);
+  const int turns = w.turns;
+  CHECK(!w.step() && w.turns == turns && !w.look(clock.t));  // (it came back: its core does nothing any more)
+  w.fault(KILO_CORE_FAULT_KIND_DATA, 1);
+  CHECK(w.fallen().kind == KILO_CORE_FAULT_KIND_HUNG);  // the first is kept
+}
+
 // Nothing of a session moves him: up to its end the board is sent what it was sent without one.
 void test_a_session_moves_nothing() {
   std::vector<std::pair<uint8_t, std::vector<uint8_t>>> sent[2];
@@ -844,21 +967,25 @@ void test_card() {
   check_body_whole(rs);
 }
 
+// A boot with a card and the estimator, before a wall.
+struct Boot : CardVisionRig {
+  std::unique_ptr<map::Worker> map;
+  // (a wall that stands still before him: corners to follow, and a keyframe of them)
+  explicit Boot(FakeCard& c) : CardVisionRig(c, 64u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, 0); }), map(new map::Worker(body.clock, mind.kilo().body)) { mind.attach_map(*map, false); }
+  std::vector<uint8_t> files() {
+    std::vector<uint8_t> out;
+    for (const auto& f : all<kilo_rec_map_file_t>(ram_records(mind.recorder().flight()), KILO_WALK_RECORD_MAP_FILE)) out.push_back(f.v.event);
+    return out;
+  }
+};
+constexpr const char* kFile = "kilomap/map.kmap";
+constexpr const char* kNew = "kilomap/map.new";
+constexpr const char* kSetAside = "kilomap/map.aside";
+
 // The map on the card: a file of its own beside the recordings. It is written as he is put into maintenance, read at the
 // next start, set aside when it is not one he loads, and removed when he is asked to forget it; MAP_FILE says each.
 void test_the_map_on_the_card() {
   FakeCard card;
-  const char* kFile = "kilomap/map.kmap";
-  struct Boot : CardVisionRig {
-    std::unique_ptr<map::Worker> map;
-    // (a wall that stands still before him: corners to follow, and a keyframe of them)
-    explicit Boot(FakeCard& c) : CardVisionRig(c, 64u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, 0); }), map(new map::Worker(body.clock, mind.kilo().body)) { mind.attach_map(*map, false); }
-    std::vector<uint8_t> files() {
-      std::vector<uint8_t> out;
-      for (const auto& f : all<kilo_rec_map_file_t>(ram_records(mind.recorder().flight()), KILO_WALK_RECORD_MAP_FILE)) out.push_back(f.v.event);
-      return out;
-    }
-  };
   size_t recordings = 0;
   {
     Boot r(card);
@@ -915,6 +1042,127 @@ void test_the_map_on_the_card() {
   }
 }
 
+// What a power-off, a file that lies, a card that is not there and a map forgotten while it is saved leave of the map.
+void test_the_map_goes_no_way_unsaid() {
+  // (the card quick: the map waits for the blocks to be saved, and they are not what this is about)
+  FakeCard card;
+  std::vector<uint8_t> kept;
+  {
+    const auto own = std::make_unique<Boot>(card);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(8000);
+    kilo_host_maintenance_status_t m = {};
+    CHECK(r.mind.maintenance(1, &m) == nullptr);
+    r.run_ms(4000);
+    kept = card.files[kFile];
+  }
+  CHECK(!kept.empty());
+  if (kept.empty()) return;
+  const auto of_a_card = [](std::map<std::string, std::vector<uint8_t>> files, FakeCard* c) { c->files = std::move(files); };
+  {  // the power went between the remove of the old one and the rename of the new: the new one is his map
+    FakeCard c;
+    of_a_card({{kNew, kept}}, &c);
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(5000);
+    CHECK(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_LOADED && c.files.count(kNew) == 0 && c.files[kFile] == kept);
+  }
+  {  // ... one half written, and none beside it: damaged, set aside
+    FakeCard c;
+    of_a_card({{kNew, {kept.begin(), kept.begin() + (long)kept.size() / 2}}}, &c);
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(5000);
+    CHECK(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_DAMAGED && c.files.count(kSetAside) == 1 && c.files.count(kFile) == 0);
+  }
+  {  // both there: the old one is loaded
+    FakeCard c;
+    of_a_card({{kFile, kept}, {kNew, {1, 2, 3}}}, &c);
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(5000);
+    CHECK(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_LOADED);
+  }
+  {  // whole by its header and its CRC, and it says what cannot be (a scale of 0): as any damaged one
+    FakeCard c;
+    std::vector<uint8_t> lies = kept;
+    constexpr size_t kScale = 8 + 2 * 5 + 4 + 4 + 4;
+    for (size_t i = 0; i < 8; i++) lies[kScale + i] = 0;
+    CHECK(map::stored(lies.data(), (uint32_t)lies.size()).event == KILO_MAP_FILE_EVENT_LOADED);
+    of_a_card({{kFile, lies}}, &c);
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(5000);
+    CHECK(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_DAMAGED && r.mind.map_asked(0).began == KILO_MAP_FILE_EVENT_DAMAGED);
+    CHECK(c.files[kSetAside] == lies);
+  }
+  {  // no card: he begins without one and says so; one that comes later keeps the map nobody read
+    FakeCard c;
+    of_a_card({{kFile, kept}}, &c);
+    c.present = false;
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(12000);
+    CHECK(r.files() == std::vector<uint8_t>{KILO_MAP_FILE_EVENT_NO_CARD} && r.mind.map_asked(0).keys >= 1);
+    CHECK(count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE) > 20);
+    c.present = true;
+    kilo_host_maintenance_status_t m = {};
+    CHECK(r.mind.maintenance(1, &m) == nullptr);
+    r.run_ms(6000);
+    CHECKF(c.files[kSetAside] == kept, "%zu bytes set aside", c.files[kSetAside].size());
+    CHECKF(r.files().back() == KILO_MAP_FILE_EVENT_SAVED && c.files.count(kFile) == 1 && c.files[kFile] != kept, "the last said %u, %zu bytes on the card, scanned %d",
+           r.files().back(), c.files[kFile].size(), (int)r.saver.scanned());
+  }
+  {  // forgotten while it is on its way to the card: nothing of it stays, and no map is said to be saved that is not
+    FakeCard c;
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(8000);
+    r.mind.map_asked(2);
+    for (int i = 0; i < 4000 && !(r.saver.map_saving() && c.files.count(kNew) == 1); i++) r.run_ms(1);
+    CHECK(r.saver.map_saving());
+    r.mind.map_asked(1);
+    r.run_ms(1500);
+    const std::vector<uint8_t> said = r.files();
+    CHECK(std::count(said.begin(), said.end(), (uint8_t)KILO_MAP_FILE_EVENT_CLEARED) == 1);
+    CHECK(std::count(said.begin(), said.end(), (uint8_t)KILO_MAP_FILE_EVENT_SAVED) == (long)r.mind.map_asked(0).saves);
+    // the next map is saved as any: what the card has is what was said last
+    r.run_ms(4000);
+    kilo_host_maintenance_status_t m = {};
+    CHECK(r.mind.maintenance(1, &m) == nullptr);
+    r.run_ms(4000);
+    const auto files = all<kilo_rec_map_file_t>(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_MAP_FILE);
+    CHECK(!files.empty() && files.back().v.event == KILO_MAP_FILE_EVENT_SAVED && c.files.count(kFile) == 1 && c.files.count(kNew) == 0);
+    if (c.files.count(kFile) == 1) CHECK(files.back().v.crc == map::stored(c.files[kFile].data(), (uint32_t)c.files[kFile].size()).crc);
+  }
+  {  // forgotten with a half-saved one beside it: neither comes back at the next start
+    FakeCard c;
+    of_a_card({{kFile, kept}, {kNew, kept}}, &c);
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(5000);
+    r.mind.map_asked(1);
+    r.run_ms(3000);
+    CHECKF(c.files.count(kNew) == 0, "%zu bytes; %zu under its name, saving %d", c.files[kNew].size(), c.files[kFile].size(), (int)r.saver.map_saving());
+  }
+}
+
 // A card nearly full of a boot nobody has fetched: no picture is written over it, the body's records go on; the
 // same card with that boot fetched (bN.known) takes pictures.
 void test_card_full() {
@@ -945,6 +1193,7 @@ void test_card_full() {
 int main(int argc, char**) {
   if (argc > 1) {  // (one test by itself, while working on it)
     test_the_map_on_the_card();
+    test_the_map_goes_no_way_unsaid();
     return report("test_vision");
   }
   test_runner();
@@ -959,12 +1208,16 @@ int main(int argc, char**) {
   test_what_sight_did_not_get();
   test_sight_in_use();
   test_a_sight_session();
+  test_no_sight_limp_or_asleep();
+  test_a_core_that_fails();
+  test_a_core_that_hangs();
   test_a_session_moves_nothing();
   test_the_estimators_worker();
   test_ram_shedding();
   test_card();
   test_card_full();
   test_the_map_on_the_card();
+  test_the_map_goes_no_way_unsaid();
   std::printf("  sizeof(Worker) %zu B\n", sizeof(vision::Worker));
   return report("vision");
 }

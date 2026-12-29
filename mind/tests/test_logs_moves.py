@@ -68,3 +68,11 @@ def test_a_recording_s_moves_are_made_again_of_what_kilo_had():
     assert {p["trick"] for p in plays if p["other_design"]} == gone and all(p["again"] == -1 for p in plays if p["other_design"])
     again = [p for p in plays if p["again"] >= 0]
     assert len(again) > 40 and all(p["again"] for p in again)
+
+
+def test_a_move_made_without_all_it_is_meant_to_have_is_shown():
+    """MADE misses, in the account of the asks: on Kilo, and made again today."""
+    ask = {"maker": int(P.MoveMaker.WAY), "made": 1, "alike": 1, "other_design": 0, "steps": 9, "passes": 1, "t_us": 0, "differs": "", "move": "be_resting"}
+    text = moves.asks_text([{**ask, "misses": 1, "misses_now": 0}, {**ask, "misses": 1, "misses_now": 0}, {**ask, "misses": 0, "misses_now": 0}])
+    assert "be_resting, 2 times: 1 missed on Kilo, 0 made again today" in text
+    assert "missed" not in moves.asks_text([{**ask, "misses": 0, "misses_now": 0}])

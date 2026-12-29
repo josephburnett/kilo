@@ -104,7 +104,14 @@ def _map_file(r: dict[str, Any]) -> str:
     return {"NONE": "map: the card has none, he begins a new one", "LOADED": f"map: the card's is his ({holds}); he is somewhere in it",
             "OTHER_VERSION": "map: the card's is of another version: set aside, he begins a new one",
             "DAMAGED": "map: the card's is damaged: set aside, he begins a new one", "SAVED": f"map saved on the card ({holds})",
-            "SAVE_FAILED": "map NOT saved: the card did not take it", "CLEARED": "map forgotten: he begins a new one"}[r["event"]]
+            "NO_CARD": "map: no card to read one from, he begins a new one", "SAVE_FAILED": "map NOT saved: the card did not take it", "CLEARED": "map forgotten: he begins a new one"}[r["event"]]
+
+
+def _core_fault(r: dict[str, Any]) -> str:
+    core = {2: "sight's core", 3: "the core that works out where he is"}.get(r["core"], f"core {r['core']}")
+    stage = P.Stage(r["stage"]).name.lower() if r["stage"] in P.Stage._value2member_map_ else "no stage"
+    how = {"HUNG": f"a turn of its work did not end in {r['ms']} ms", "NOT_STARTED": "it did not start"}.get(r["kind"], f"{low(r['kind'])} at 0x{r['pc']:x}")
+    return f"{core} has FAILED ({how}, in {stage}): nothing runs on it until the next start; all else goes on"
 
 
 def _guard(r: dict[str, Any]) -> str:
@@ -137,8 +144,8 @@ def _get_up(r: dict[str, Any]) -> str:
 
 
 def _way_tips(r: dict[str, Any]) -> str:
-    return (f"{low(r['state'])} to {low(r['to'])}: {r['tried']} ways set aside, the best tips him onto his {r['point']} in frame {r['frame']}"
-            + ("" if r["shift"] == "NONE" else f" with his weight {r['off']:g} mm {low(r['shift'])}") + ("; none is left" if r["none"] else ""))
+    return (f"{low(r['state'])} to {low(r['to'])}: {r['tried']} ways tip him, the best tips him onto his {r['point']} in frame {r['frame']}"
+            + ("" if r["shift"] == "NONE" else f" with his weight {r['off']:g} mm {low(r['shift'])}") + ("; none that keeps his weight inside holds: the least bad is taken" if r["none"] else ""))
 
 
 def _travel(r: dict[str, Any]) -> str:
@@ -212,7 +219,7 @@ def _event(r: dict[str, Any]) -> str | None:
 WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
     "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "HARD_LANDING": _landing, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
-    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file,
+    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file, "CORE_FAULT": _core_fault,
     "START": lambda r: None,
     "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
     "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),

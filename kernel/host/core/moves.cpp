@@ -216,9 +216,11 @@ extern "C" int kr_makes(const void* h, kr_make* out, int cap, const char* const*
     say(o.move, asks.name[i].c_str());
     kilo_rec_made_t now = made_record(ask.id, makers->make(*body, make_of(ask, asks.name[i].c_str())));
     o.steps_now = (int32_t)now.steps;
+    o.misses_now = now.ready ? now.misses : 0;
     const kilo_rec_made_t* then = asks.made_of(i);
     if (then == nullptr) continue;
     o.made = 1, o.steps = (int32_t)then->steps, o.passes = then->passes;
+    o.misses = then->ready ? then->misses : 0;
     now.steps = then->steps, now.passes = then->passes;  // (what was made ahead took none)
     o.other_design = now.ready && then->ready && now.design != then->design;
     if (o.other_design) continue;
@@ -227,6 +229,7 @@ extern "C" int kr_makes(const void* h, kr_make* out, int cap, const char* const*
                    : now.ready != then->ready    ? "ready"
                    : now.frames != then->frames  ? "frames"
                    : now.crc != then->crc        ? "crc"
+                   : now.misses != then->misses  ? "misses"
                                                  : "other");
   }
   return n;

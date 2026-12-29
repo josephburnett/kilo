@@ -120,7 +120,7 @@ private:
 	CScreenDevice		m_Screen;
 	CNullDevice		m_Null;
 	CScreenHold		m_ScreenHold;	// CLogger's target: the screen (or m_Null), shut while the link is up
-	CExceptionHandler	m_ExceptionHandler;
+	CCoreFaults		m_ExceptionHandler;
 	CInterruptSystem	m_Interrupt;
 	CTimer			m_Timer;
 	CLogger			m_Logger;

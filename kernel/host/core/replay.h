@@ -21,7 +21,7 @@
 // The checks of his sources against each other (cross/checks.h) run on the frames as they come: board_clock, settle and tilt_check
 // at each TELEMETRY, landing at each IMU_RAW, joints_check at each JOINTS, sight_check at each MOTION, on the one before it, as sight's worker
 // does; so they need no picture. checked() says which ran. When the pictures came: FRAME.
-// The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
+// The reduced pictures are put together from their parts (a recording with their bytes: kilo.private rebuild) and
 // each run against the one before it: moved().
 // The whole pictures (HALF, the working picture itself; RAW, a whole frame, through half first) go through points, follow
 // and tracks_check as sight's worker runs them, each on the tracks the one before left: tracked(). Between two that are

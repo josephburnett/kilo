@@ -2,8 +2,11 @@
 // cores.cpp: the card's core and the two of sight (see cores.h).
 //
 #include "cores.h"
+#include <circle/exception.h>
 #include <circle/synchronize.h>
 #include <circle/timer.h>
+
+CKiloCores *CKiloCores::s_pThis = 0;
 
 CKiloCores::CKiloCores (CMemorySystem *pMemorySystem, kilo::record::CardHand *pHand, CRecordCard *pCard,
 			kilo::stream::Worker *pVision, kilo::stream::Worker *pMap)
@@ -14,6 +17,7 @@ CKiloCores::CKiloCores (CMemorySystem *pMemorySystem, kilo::record::CardHand *pH
 	m_bCardRuns (FALSE),
 	m_bRuns {FALSE, FALSE}
 {
+	s_pThis = this;
 	m_pHand->set_wake (Wake, this);
 	pMap->set_wake (Wake, this);	// (core 2 has the camera's interrupt)
 }
@@ -33,6 +37,59 @@ void CKiloCores::Start (void)
 	{
 		DataMemBarrier ();
 	}
+	for (unsigned i = 0; i < Workers; i++)
+	{
+		if (!m_bRuns[i])
+		{
+			m_pWorker[i]->fault (KILO_CORE_FAULT_KIND_NOT_STARTED);
+		}
+	}
+}
+
+void CKiloCores::Failed (u8 uchKind, u32 nPC, u32 nAddress, u32 nLR)
+{
+	unsigned nCore = ThisCore ();
+	if (s_pThis == 0 || nCore < 2)
+	{
+		return;
+	}
+	s_pThis->m_pWorker[nCore - 2]->fault (uchKind, nPC, nAddress, nLR);
+	DataSyncBarrier ();
+	DisableIRQs ();
+	DisableFIQs ();
+	for (;;)
+	{
+		asm volatile ("wfi");
+	}
+}
+
+void CCoreFaults::Throw (unsigned nException)
+{
+	CKiloCores::Failed (KILO_CORE_FAULT_KIND_GAVE_UP);
+	CExceptionHandler::Throw (nException);
+}
+
+void CCoreFaults::Throw (unsigned nException, TAbortFrame *pFrame)
+{
+	u32 nAddress = 0;
+	u8 uchKind = KILO_CORE_FAULT_KIND_UNDEFINED;
+	if (nException == EXCEPTION_PREFETCH_ABORT)
+	{
+		uchKind = KILO_CORE_FAULT_KIND_PREFETCH;
+		asm volatile ("mrc p15, 0, %0, c6, c0, 2" : "=r" (nAddress));	// IFAR
+	}
+	else if (nException == EXCEPTION_DATA_ABORT)
+	{
+		uchKind = KILO_CORE_FAULT_KIND_DATA;
+		asm volatile ("mrc p15, 0, %0, c6, c0, 0" : "=r" (nAddress));	// DFAR
+	}
+	CKiloCores::Failed (uchKind, pFrame->pc, nAddress, pFrame->lr);
+	CExceptionHandler::Throw (nException, pFrame);
+}
+
+void CCoreFaults::Panic (void)
+{
+	CKiloCores::Failed (KILO_CORE_FAULT_KIND_GAVE_UP);
 }
 
 void CKiloCores::Run (unsigned nCore)
