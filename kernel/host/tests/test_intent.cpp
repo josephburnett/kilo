@@ -667,7 +667,7 @@ int by_himself(const Rig& r) { return (int)r.mind.requests().asked(request::Aske
 const double kBootS = kNumbers.loops.righting.boot_ms / 1e3;
 const uint32_t kLieMs = kNumbers.loops.righting.lie_ms;
 
-// Standing, and a person asked it: before that his own get-up is refused (state/owner.h left_lying()).
+// Standing, and a person asked it: before that his own get-up is refused (state/owner.h started()).
 void stood_by_a_person(Rig& r) {
   r.put(KILO_POSTURE_STAND, "stand");
   CHECK(r.mind.requests().posture(request::Asker::Laptop, "stand", -1, "test").accepted);
@@ -960,7 +960,7 @@ void test_random_mode_trick_per_press() {
   std::printf("intent: A5 while he lies down for a nap: %s %.1f s later\n", r.mind.alive().last_trick(),
               (double)r.body.clock.t / 1e6 - t0);
   CHECKF(lay && r.mind.alive().tricks_played() == before + 1 && r.played("be_sitting") == 1 &&
-             std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr,
+             engine::Maker::starts_from(tricks::move_of(r.mind.alive().last_trick()).move, KILO_POSTURE_SIT),
          "lay %d, %u tricks", lay, r.mind.alive().tricks_played() - before);
   r.run_ms(15000);  // done: the tree naps again
   CHECKF(r.state() == State::Resting && !r.mind.alive().trick_asked(),

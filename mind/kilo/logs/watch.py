@@ -150,8 +150,8 @@ def judge(p: Play, own: bool = False) -> dict[str, Any]:
                source="the mind's, the room the predictor's asked again" if mine else "the predictor, asked again")
     if a.says["tips"]:
         out["why"] = a.says["why"]
-        if a.says["own_checks"]:
-            # the mind does not refuse these (tricks/player.h): the verdict is the corners' rock, for the record
+        if a.says["own_path"]:
+            # its stand is near what it may tip over by design: told as a note
             out["tips"], out["corners_note"] = False, a.says["why"]
     out.update(_table(p, a.run()))
     return out

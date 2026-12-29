@@ -103,10 +103,10 @@ struct kr_tally_frame {
 // A play's keys put to today's predictor (asked.cpp): the posture he starts from (KILO_POSTURE_*), the board's tick its
 // clock counts from, its frames, whether the model says it tips him, the least margin, and the most a leg servo carries.
 // own: the attitudes are the recording's own model's; named: the recording says the trick's frames, so its way down is
-// known (else the frames are the keys' poses, and none is taken for the way down); own_checks: the corners' verdict
-// (tips) is not the mind's. No keys: nothing is asked; a get_up: the predictor is not, what it expected of itself is taken.
+// known (else the frames are the keys' poses, and none is taken for the way down); own_path: a move with a path of
+// its own, the rear-up or the get-up. No keys: nothing is asked; a get_up: the predictor is not, what it expected of itself is taken.
 struct kr_asked {
-  int32_t keys, get_up, start, base_tick, n, own, named, own_checks, tips;
+  int32_t keys, get_up, start, base_tick, n, own, named, own_path, tips;
   double margin_mm;
   int32_t margin_frame, load_joint;
   double load_kgcm, over_s;
@@ -122,7 +122,7 @@ struct kr_asked_frame {
 // ---- a recorded play made again, and put to the one check (moves.cpp) ------------------------------------------
 struct kr_move {
   int64_t t_us;       // the play's start on the body, as the learning has it (learn.h)
-  char trick[24], tip[32], margin[72];
+  char trick[24], tip[32];
   int32_t design, today;        // as recorded; [designs] now
   int32_t start;                // enum posture
   int32_t frames;               // sent, to its end or a stop
@@ -133,7 +133,7 @@ struct kr_move {
   double most_diff;             // ... the most any joint of any differs, degrees
   int32_t same_times;           // every way and stay as long as it was sent
   int32_t holds;                // the watch held the keys this often: its times are then longer
-  int32_t refused, found, balance, load, over;  // enum move_check, flags move_found, enum limit_says twice; rec_check over
+  int32_t refused, found, balance, load, expects;  // enum move_check, flags move_found, enum limit_says twice, enum move_expects
   double margin_mm, edge_mm, load_kgcm;
   int32_t tip_frame, tip_shift;
   int32_t ways, stop_tips, stop_nominal, stop_frame, stop_landing, stop_shift, stop_limit, stop_limit_frame;  // STOP_WAYS
@@ -308,7 +308,7 @@ struct kr_evidence {
 int kr_moves(const void* r, const kr_evidence* had, const kr_load_row* loads, const kr_balance_row* plays, kr_move* out, int cap,
              const char* const* names, const double* values, int n_set, char why[160]);
 int kr_makes(const void* r, kr_make* out, int cap, const char* const* names, const double* values, int n_set, char why[160]);
-int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
+int kr_own_path(const char* name);  // engine/maker.h own_path (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 void kr_tilt_off(double pitch, double roll, double from_pitch, double from_roll, double out[2]);  // util/angle.h tilt_off, deg
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);

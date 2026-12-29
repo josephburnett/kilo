@@ -130,7 +130,7 @@ class Plays {
     f.run = p.run, f.t_us = p.play_us, f.end_us = p.end_us;
     f.rule_s = f.load_kgcm = f.over_s = f.margin_mm = f.worst_deg = f.worst_nose_up = f.worst_roll = NAN;
     f.load_joint = f.tips = f.gave_group = -1;
-    f.own_path = kr_own_checks(p.trick.c_str());
+    f.own_path = kr_own_path(p.trick.c_str());
     const tricks::MoveId is = tricks::move_of(p.trick.c_str());
     say(f.asked, is.move);
     f.design = is.design != 0 ? p.design : 0, f.known = is.known;
@@ -251,7 +251,7 @@ class Plays {
     if (!again.any) return;
     const kr_asked& q = again.says;
     // (the corners' verdict on a move with checks of its own is not the mind's)
-    if (!f->own_path || j.by == Judged::Today) f->tips = q.tips && !q.own_checks;
+    if (!f->own_path || j.by == Judged::Today) f->tips = q.tips && !q.own_path;
     if (q.get_up || (!isnan(f->load_kgcm) && !isnan(f->margin_mm))) return;
     if (isnan(f->load_kgcm) && q.load_kgcm > 0)
       f->load_kgcm = rounded(q.load_kgcm, 2), f->over_s = rounded(q.over_s, 2), f->load_joint = q.load_joint;

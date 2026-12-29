@@ -151,7 +151,6 @@ const Trick* make(AllMakers* makers, const state::Body& body, const Asks& asks, 
   }
   MakeAsk a;
   a.name = tricks::move_of(play.trick.c_str()).move;
-  a.asker = KILO_REQUEST_ASKER_LAPTOP;  // (whose moves the margins do not refuse)
   a.from = at;
   std::vector<MakeAsk> tries;
   using Kind = TrickMaker::Kind;
@@ -251,6 +250,9 @@ struct Had {
 };
 }  // namespace
 
+// host.walk_format from which the check says what it expects, and refuses nothing for it: an older one's is of another check.
+constexpr uint32_t kExpects = 34;
+
 extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row* loads, const kr_balance_row* played, kr_move* out, int cap,
                         const char* const* names, const double* values, int n_set, char why[160]) {
   const auto body = body_with(names, values, n_set, why);
@@ -293,7 +295,7 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       keys.n_frames = (uint8_t)sent.size();
       keys.frames = sent.data();
       keys.end_posture = (uint8_t)says.start;
-      keys.checks = checks_of(keys.name);
+      keys.nominal_band = nominal_band(keys.name);
       t = &keys;
     }
     Foresee a;
@@ -330,20 +332,19 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       const kilo_rec_check_t g = check_record(play.run, checked);
       const kilo_rec_stop_ways_t w = stop_ways_record(play.run, s);
       const char* d = x == nullptr || memcmp(&f, x, sizeof f) != 0         ? "FORESEEN"
-                      : y == nullptr || memcmp(&g, y, sizeof g) != 0       ? "CHECK"
+                      : y == nullptr || (r.format() >= kExpects && memcmp(&g, y, sizeof g) != 0) ? "CHECK"
                       : z != nullptr && memcmp(&w, z, sizeof w) != 0       ? "STOP_WAYS"
                                                                            : nullptr;
       o.again = d == nullptr;
       say(o.differs, d);
     }
-    if (!a.corners) {  // (what the check finds of it with every model followed: on Kilo this one is made with its own checks)
+    if (!a.corners) {  // (what the check finds of it with every model followed: before host.walk_format 34 some were followed on the nominal alone)
       a.corners = true;
       a.id++;
       run();
     }
     const Prediction& v = p->result();
-    o.refused = checked.refused, o.found = checked.found, o.balance = checked.balance.says, o.load = checked.load.says, o.over = checked.over();
-    say(o.margin, checked.margin);
+    o.refused = checked.refused, o.found = checked.found, o.balance = checked.balance.says, o.load = checked.load.says, o.expects = checked.expects;
     o.margin_mm = v.margin, o.edge_mm = v.edge, o.load_kgcm = v.load_kgcm;
     if (v.tips) o.tip_frame = v.tip.frame, o.tip_shift = v.tip.model, say(o.tip, point_name(v.tip.point));
     o.ways = s.ways, o.stop_tips = s.tips, o.stop_nominal = s.nominal, o.stop_frame = s.frame, o.stop_landing = s.landing;

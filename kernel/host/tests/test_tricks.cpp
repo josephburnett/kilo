@@ -376,7 +376,7 @@ using test::old_pee;
 
 void test_every_move_is_watched() {
   uint8_t sit[4] = {0, KILO_POSTURE_SIT, 0, 0};
-  {  // the model says the old pee tips him over: refused before a key goes out, and why
+  {  // the model says the old pee tips him over: that is what is expected of it, and it plays
     engine::Predictor pr;
     Trick t = old_pee();
     state::Moment from;
@@ -389,10 +389,10 @@ void test_every_move_is_watched() {
     r.run_ms(40);
     r.body.sent.clear();
     CHECK(test::play(r.player, t) != 0);
-    CHECK(r.run_until([&] { return !r.player.busy(); }, 2000));
-    CHECKF(r.player.result().state == PlayState::Failed && r.player.result().check.refused && r.keys().empty() &&
+    CHECK(r.run_until([&] { return r.player.playing() && !r.keys().empty(); }, 2000));
+    CHECKF(r.player.result().check.expects == KILO_MOVE_EXPECTS_FAILS && r.player.result().check.refused == KILO_MOVE_CHECK_NONE &&
                r.player.prediction().tips,
-           "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().check.refused, r.keys().size());
+           "expects %d refused %d", (int)r.player.result().check.expects, (int)r.player.result().check.refused);
   }
   {  // the engine's pee: not refused; on a body that does what the model says it plays to its end, every key
      // carrying the model's attitude, the board's balance on while he is on four feet and off with the leg up
@@ -980,34 +980,31 @@ void test_the_rear_up_balances_on_the_tripod() {
 
 // Every move the mind makes says what he stands on in every frame, from the model (every pose in every move;
 // the one exception, nothing on the floor that can push, stated by the model). The moves: the original's 22
-// tricks made from STAND, SIT and REST (Use::Laptop: the risky ones too), the rear-up, the face wash, the pee
+// tricks made from STAND, SIT and REST , the rear-up, the face wash, the pee
 // (mirrored too) and the stretch from STAND and SIT, the posture moves between STAND, SIT and REST, the idle
 // layer's small moves (standing and sitting, the flinch among them), and the get-up over either side. Each
-// is predicted as the player predicts it (from the posture he is in, the corners unless it has its own path),
-// and each frame's support is what its key declares (TrickPlayer::send_key). A trick the model says tips him
-// is refused before a key goes out: listed, not checked. The only frames that declare nothing are where the
+// is predicted as the player predicts it (from the posture he is in),
+// and each frame's support is what its key declares (TrickPlayer::send_key). One the model says tips him
+// is told apart. The only frames that declare nothing are where the
 // model has nothing that can push (engine/rest.h kNothingPushes): the get-up's on his back and in the throw
 // (engine/pop.h), and the frames of a trick where the model has him lying on his back or a side (support_at:
 // past the attitude POSE carries). Everywhere else a foot is on the floor.
 void test_every_move_says_what_he_stands_on() {
   const planner::BodyModel m;
   int moves = 0, frames = 0;
-  std::string refused, lying;
+  std::string tips, lying;
   auto check = [&](const std::string& name, const Trick& t, uint8_t from_posture, bool mirror) {
     const char* problem = trick_problem(t);
     CHECKF(problem == nullptr && !(t.flags & kTrickFallOk), "%s: %s", name.c_str(), problem ? problem : "FALL_OK");
     state::Moment from;
     bool have_from = engine::posture_moment(from_posture, &from);
     static engine::Predictor p;
-    CHECKF(p.ask(m, t, mirror, have_from ? &from : nullptr, t.checks == Checks::Predictor) == engine::PlanState::Planning &&
+    CHECKF(p.ask(m, t, mirror, have_from ? &from : nullptr) == engine::PlanState::Planning &&
                p.plan(engine::kAllSteps) == engine::PlanState::Ready,
            "%s: no prediction", name.c_str());
     const engine::Prediction& r = p.result();
     CHECKF(r.n == t.n_frames, "%s: %d frames predicted of %d", name.c_str(), r.n, t.n_frames);
-    if (r.tips && t.checks == Checks::Predictor) {  // refused by the player: no key goes out
-      refused += " " + name;
-      return;
-    }
+    if (r.tips && r.tip.model == 0) tips += " " + name;
     moves++;
     std::string none;
     for (int f = 0; f < r.n; f++) {
@@ -1026,7 +1023,7 @@ void test_every_move_says_what_he_stands_on() {
   for (int i = 0; i < engine::kSkillCount; i++)
     for (uint8_t at : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
       static engine::Skills sk;
-      if (!sk.build(m, engine::kSkills[i].name, engine::Use::Laptop, at)) continue;  // (not made from there)
+      if (!sk.build(m, engine::kSkills[i].name, at)) continue;  // (not made from there)
       check(std::string(engine::kSkills[i].name) + "@" + engine::posture_word(at), sk.trick(), at, false);
     }
   {
@@ -1100,17 +1097,17 @@ void test_every_move_says_what_he_stands_on() {
   }
   CHECK(moves > 80);
   // lying by the model, nothing that can push: the original's play dead (on his side) and hug (the model rolls
-  // him onto his back), both risky (only from the laptop)
+  // him onto his back)
   CHECKF(lying.find("play_dead") != std::string::npos && lying.find("hug") != std::string::npos &&
              lying.find("sniff") == std::string::npos,
          "%s", lying.c_str());
   std::printf("every move says what he stands on: %d moves, %d frames. Nothing that can push: the get-up's wind-up, "
-              "settling and throw (on his back, in flight); lying by the model:%s. Refused by the model, no key:%s\n",
-              moves, frames, lying.c_str(), refused.empty() ? " none" : refused.c_str());
+              "settling and throw (on his back, in flight); lying by the model:%s. Going over by the model:%s\n",
+              moves, frames, lying.c_str(), tips.empty() ? " none" : tips.c_str());
 }
 
-// The one check (engine/check.h): what it finds and what refuses are two things, and a move's maker answers for what its
-// own checks cover.
+// The one check (engine/check.h): what it finds of a move, what it expects of it by the model and by the recorded plays, and
+// that neither refuses it.
 void test_the_one_check() {
   static engine::Predictor p;
   auto check = [&](const Trick& t, uint8_t at, const limits::Evidence& e) {
@@ -1133,27 +1130,28 @@ void test_the_one_check() {
   };
   const limits::Evidence none = {};
   const engine::Checked pee = check(old_pee(), KILO_POSTURE_SIT, none);
-  CHECKF(pee.refused == KILO_MOVE_CHECK_TIPS && (pee.found & KILO_MOVE_FOUND_TIPS) && !pee.over(), "%u %u", pee.refused, pee.found);
-  // the original's: the model has scratch go over with his weight to the left, its margins do not; high five the other way
+  CHECKF(pee.refused == KILO_MOVE_CHECK_NONE && pee.expects == KILO_MOVE_EXPECTS_FAILS && (pee.found & KILO_MOVE_FOUND_TIPS), "%u %u", pee.expects, pee.found);
+  // the model has scratch go over with his weight to the left alone: nobody knows
   const engine::Checked scratch = check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, none);
-  CHECKF(scratch.refused != KILO_MOVE_CHECK_TIPS && (scratch.found & KILO_MOVE_FOUND_CORNER) && scratch.margin == nullptr, "%u %u",
-         scratch.refused, scratch.found);
-  const engine::Checked five = check(test::skill("high_five", KILO_POSTURE_SIT), KILO_POSTURE_SIT, none);
-  CHECKF((five.found & KILO_MOVE_FOUND_MARGINS) && !(five.found & KILO_MOVE_FOUND_TIPS) && five.margin != nullptr, "%u", five.found);
-  // a move the recordings show him fall in is refused, whoever made it and under whatever name it plays; from there
+  CHECKF(scratch.expects == KILO_MOVE_EXPECTS_PROBE && (scratch.found & KILO_MOVE_FOUND_CORNER), "%u %u", scratch.expects, scratch.found);
+  // a move the recordings show him fall in is expected to fail, whoever made it and under whatever name it plays; from there
   static engine::Pee sitting;
   engine::PeeGoal goal;
   goal.from = KILO_POSTURE_SIT;
   CHECK(sitting.build(kBody, goal) && move_of(sitting.trick().name).known);
   const limits::BalanceRow pees[] = {{"pee", KILO_POSTURE_SIT, move_design("pee"), 0, 0, 1}};
-  CHECK(check(sitting.trick(), KILO_POSTURE_SIT, {nullptr, 0, pees, 1}).refused == KILO_MOVE_CHECK_FALLS);
+  const engine::Checked again = check(sitting.trick(), KILO_POSTURE_SIT, {nullptr, 0, pees, 1});
+  CHECK(again.expects == KILO_MOVE_EXPECTS_FAILS && again.refused == KILO_MOVE_CHECK_NONE && again.limit.gave == 1);
   CHECK(check(sitting.trick(), KILO_POSTURE_SIT, none).balance.says == KILO_LIMIT_SAYS_PROBE);
   // a name nobody knows is a finding
   Trick stranger = sitting.trick();
   stranger.name = "a new move";
   CHECK((check(stranger, KILO_POSTURE_SIT, {nullptr, 0, pees, 1}).found & KILO_MOVE_FOUND_NO_DESIGN) && !(pee.found & KILO_MOVE_FOUND_NO_DESIGN));
   const limits::BalanceRow fell[] = {{"scratch", KILO_POSTURE_STAND, move_design("scratch"), 1, 0, 2}};
-  CHECK(check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, {nullptr, 0, fell, 1}).refused == KILO_MOVE_CHECK_FALLS);
+  // his plays outweigh the model: held where it has him go over
+  const limits::BalanceRow held[] = {{"scratch", KILO_POSTURE_STAND, move_design("scratch"), 3, 0, 1}};
+  CHECK(check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, {nullptr, 0, held, 1}).balance.says == KILO_LIMIT_SAYS_HELD);
+  CHECK(check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, {nullptr, 0, fell, 1}).expects == KILO_MOVE_EXPECTS_FAILS);
   // a prediction kept is the same prediction
   const engine::Prediction kept = p.result();
   p.hold(kept);

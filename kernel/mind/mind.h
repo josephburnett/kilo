@@ -60,8 +60,7 @@
 //
 // Who has the body is the request path's to say (request/request.h). While the
 // laptop's controller holds it (CONTROL take=1) the remote's keys are refused (the
-// refused signal) and the behaviour runner is paused. The runner runs from the start with
-// MindConfig.behaviour, and the remote's A5 starts it at run time; while it
+// refused signal) and the behaviour runner is paused. The remote's A5 starts the runner; while it
 // runs a trick key plays its trick (the runner paused meanwhile) and every
 // other key but A5 stops it and does its own action (remote/remote.h).
 #ifndef KILO_MIND_MIND_H
@@ -103,7 +102,6 @@ namespace kilo {
 struct MindConfig {
   uint32_t mind_build = 0;      // STATUS.mind_build (the git hash's first 8 hex digits)
   bool remote = false;          // the IR remote's keys act (the kernel turns it on)
-  bool behaviour = false;       // the behaviour runner from the start (the remote's A5 starts it too)
   bool balance = false;         // SET_BALANCE on from the start, with the model's gains
   uint64_t seed = 0;            // the behaviour RNG's seed (logged)
   const behaviour::Personality* personality = nullptr;  // null: behaviour::kPersonality
@@ -353,7 +351,7 @@ class Mind final : public LinkListener,
    private:
     Mind& m_;
   };
-  // the laptop's POSTURE, the end of its hold, the REST before a restart (net/host_server.h PostureHook):
+  // the laptop's POSTURE, the REST before a restart (net/host_server.h PostureHook):
   // through the request path as the laptop's; stand, sit, rest and calib set the wish as B6, A7 and C5 do (the get-up
   // first while he is down), the board's own states go straight to the request path
   class HostPostureHookImpl final : public HostPostureHook {
@@ -523,8 +521,7 @@ class Mind final : public LinkListener,
   // the keys pressed then
   uint64_t idle_since_us_ = 0;
   uint32_t idle_keys_ = 0;
-  bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped)
-  bool lie_left_ = false;           // ... only as nobody had moved him: it is his again once a person has
+  bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped, or no fall: maintenance)
   const char* lie_held_ = nullptr;  // why it waits (logged once a spell, on a change)
   uint32_t auto_rightings_ = 0;     // automatic get-ups started
   void eyes_step();
@@ -577,7 +574,7 @@ class Mind final : public LinkListener,
   uint32_t event_count_ = 0;
 
   uint64_t started_us_ = 0;
-  bool behaviour_on_ = false;     // the runner was started (by the config or by A5)
+  bool behaviour_on_ = false;     // the runner was started (by A5, or by the guard: sit_and_behave())
   uint64_t runner_started_us_ = 0;  // ...at this time: the first tick's grace runs from here
   bool stamping_ = true;
   bool paused_ = false;  // the last pass found the UART taken (flasher or update)

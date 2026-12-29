@@ -1347,8 +1347,12 @@ void test_alive_after_a_refusal() {
          "moves %u busy %d state %d", r.a.moves(), (int)r.player.busy(), (int)r.player.result().state);
   static const tricks::Trick pee = test::old_pee();
   CHECK(r.req.ask(request::Request::play(request::Asker::Idle, pee)).accepted);
-  for (int i = 0; i < 2000 / 4 && r.player.busy(); i++) r.pass(behaviour::Alive::Mode::Off, KILO_POSTURE_SIT);
-  CHECKF(r.player.result().state == tricks::PlayState::Failed && r.player.result().check.refused &&
+  r.body.telemetry_on = false;  // the board falls silent before a key goes out: the play fails
+  r.body.clock.advance_ms(5000);
+  for (int i = 0; i < 6000 / 4 && r.player.busy(); i++) r.pass(behaviour::Alive::Mode::Off, KILO_POSTURE_SIT);
+  r.body.telemetry_on = true;
+  for (int i = 0; i < 400 / 4; i++) r.pass(behaviour::Alive::Mode::Off, KILO_POSTURE_SIT);
+  CHECKF(r.player.result().state == tricks::PlayState::Failed &&
              r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,
          "state %d refused %d", (int)r.player.result().state, (int)r.player.result().check.refused);
   // not settled in either: nothing
@@ -1581,41 +1585,7 @@ void test_alive_through_the_mind() {
 // queues the next, a press beyond that is refused; B6 stops the one playing with the runner.
 void test_alive_tricks_through_the_mind() {
   const behaviour::Personality& p = behaviour::kPersonality;
-  CHECK(p.n_alive_tricks >= 3 && p.alive_trick_every_s >= 20 && p.alive_trick_speed > 0 && p.alive_trick_speed <= 1);
-  // every one the engine makes, from SIT and from STAND, ending where it began (no recorded trick left)
-  for (int i = 0; i < p.n_alive_tricks; i++)
-    for (uint8_t from : {KILO_POSTURE_SIT, KILO_POSTURE_STAND}) {
-      const char* name = p.alive_tricks[i];
-      const tricks::Trick* t = nullptr;
-      const char* why = "no engine move of that name";
-      static engine::PawWash w;
-      static engine::Pee e;
-      static engine::Stretch st;
-      static engine::Skills sk;
-      if (std::strcmp(name, "wash_face") == 0) {
-        engine::PawGoal g;
-        g.from = from;
-        if (w.build(planner::BodyModel(), g)) t = &w.trick();
-        else why = w.why();
-      } else if (std::strcmp(name, "pee") == 0) {
-        engine::PeeGoal g;
-        g.from = from;
-        g.tempo = (planner::real)p.alive_trick_speed;
-        if (e.build(planner::BodyModel(), g)) t = &e.trick();
-        else why = e.why();
-      } else if (std::strcmp(name, "stretch") == 0) {
-        engine::StretchGoal g;
-        g.from = from;
-        g.tempo = (planner::real)p.alive_trick_speed;
-        if (st.build(planner::BodyModel(), g)) t = &st.trick();
-        else why = st.why();
-      } else if (engine::find_skill(name) >= 0) {
-        if (sk.build(planner::BodyModel(), name, engine::Use::Random, from)) t = &sk.trick();
-        else why = sk.why();
-      }
-      CHECKF(t != nullptr && tricks::trick_problem(*t) == nullptr && t->end_posture == from, "%s from %u: %s", name,
-             (unsigned)from, t != nullptr ? "ends elsewhere" : why ? why : "?");
-    }
+  CHECK(p.alive_trick_every_s >= 20 && p.alive_trick_speed > 0 && p.alive_trick_speed <= 1);
   const uint8_t q6 = (uint8_t)(p.alive_trick_speed * 64 + 0.5);
   auto plays_at = [](WallRig& r, uint8_t speed) -> uint32_t {  // tricks played at this speed (the small moves: 1x)
     uint32_t k = 0;
@@ -1640,16 +1610,8 @@ void test_alive_tricks_through_the_mind() {
       if (first_at == 0) first_at = (double)r.body.clock.t / 1e6;
       std::string now = r.mind.alive().last_trick();
       if (now == last) repeat = true;
-      const char* variant = r.mind.alive().standing() ? "_stand" : "_sit";  // the tree explores now and then
-      size_t vn = std::strlen(variant);
-      // the engine's own (stretch_sit, pee_sit, paw_wash_sit; standing: stretch_stand, pee_stand, paw_wash)
-      // and the original's tricks as skills (engine/skill.h)
-      bool ok_name = now == "paw_wash" ? variant[1] == 's' && variant[2] == 't'
-                                       : now.size() >= vn && now.compare(now.size() - vn, vn, variant) == 0;
-      if (engine::find_skill(now.c_str()) >= 0)
-        originals++;
-      else if (!ok_name)
-        wrong = true;
+      originals += engine::find_skill(now.c_str()) >= 0;
+      if (engine::find_trick(tricks::move_of(now.c_str()).move) < 0) wrong = true;
       last = now;
     }
   }
@@ -1679,9 +1641,8 @@ void test_alive_tricks_through_the_mind() {
   r.key(A5);  // one plays and one is next already: refused
   CHECK(r.recs().last("A5", KILO_KEY_OUTCOME_REFUSED) && r.mind.remote().last_failed() && r.mind.behaviour_active());
   // the first ends (the rig plays a trick to its end 1 s after its first key): the queued one plays, once
-  // the engine has made it (a slice a pass)
-
-  for (int i = 0; i < 40 && r.mind.alive().tricks_played() < before + 2; i++) r.run_ms(100);
+  // the engine has made it and followed it (a slice a pass)
+  for (int i = 0; i < 200 && r.mind.alive().tricks_played() < before + 2; i++) r.run_ms(100);
 
   CHECKF(r.mind.alive().tricks_played() == before + 2 && !r.mind.alive().trick_waiting() &&
              first != r.mind.alive().last_trick(),
@@ -1766,7 +1727,11 @@ void test_random_mode_on_a_low_battery() {
               (unsigned)low, secs, refused, idle_refused, (unsigned)al.trick_failures(), (unsigned)al.tricks_played(),
               (unsigned)al.moves(), refused * 60.0 / secs,
               al.trick_failures() > 0 ? (double)idle_refused / al.trick_failures() : 0.0);
-  CHECKF(al.tricks_played() == 0 && idle_refused >= 2 && idle_refused == al.trick_failures(),
+  bool of_keys = true;  // (the keys' own moves may play on this pack, and come in the draw as the others do)
+  for (const Records::Ask& x : recs.asks)
+    if (x.r.asker == KILO_REQUEST_ASKER_IDLE && x.r.what == KILO_REQUEST_WHAT_PLAY && x.r.accepted && x.name.rfind("alive_", 0) != 0)
+      of_keys = of_keys && remote::on_a_key(tricks::move_of(x.name.c_str()).move);
+  CHECKF(of_keys && idle_refused >= 2 && idle_refused == al.trick_failures(),
          "%u played, %zu refused, %u failed", (unsigned)al.tricks_played(), idle_refused, (unsigned)al.trick_failures());
   // one a draw, and the draws at most one per half of alive.trick_every_s
   double every = behaviour::kPersonality.alive_trick_every_s;
@@ -1806,45 +1771,33 @@ void test_asked_trick_refused_for_the_battery() {
          (unsigned)(r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery)));
 }
 
-// A trick A5 asked for that the model says tips him (play dead, risky: engine/skill.h): the key's refusal, three
-// purple flashes once. The personality's only trick is play dead and the layer draws none by itself
-// (alive.trick_every_s 0), so only the presses draw: each one asked plays (no refused signal) until play dead
-// is drawn.
-void test_asked_trick_refused_by_the_model() {
-  static behaviour::Personality dead = behaviour::kPersonality;
-  dead.n_alive_tricks = 1;
-  dead.alive_tricks[0] = "play_dead";
-  dead.alive_trick_every_s = 0;
-  MindConfig cfg = WallRig::remote_cfg();
-  cfg.personality = &dead;
-  WallRig r(cfg);
-  r.wall = false;
-  r.key(A5);  // the random mode
-  r.run_ms(3000);
-  bool drawn = false;
-  int presses = 0;
-  for (; presses < 40 && !drawn; presses++) {
-    for (int i = 0; i < 20000 && (r.mind.player().busy() || r.mind.alive().trick_asked()); i++) r.pass();
-    uint32_t played = r.mind.alive().tricks_played();
-    r.key(A5, 200);
-    CHECK(!r.mind.remote().last_failed());
-    drawn = all<kilo_rec_trick_choice_t>(r.records(), KILO_WALK_RECORD_TRICK_CHOICE).back().text.at(0) == "play_dead";
-    if (drawn) break;
-    for (int i = 0; i < 20000 && r.mind.alive().tricks_played() == played; i++) r.pass();
-    CHECKF(r.mind.alive().tricks_played() == played + 1 && r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0, "%u played",
-           (unsigned)r.mind.alive().tricks_played());
+// The random mode's draw is over every trick he has: from standing each one comes, from sitting each but those that begin
+// standing only; never the same twice in a row; one on no key oftener than one on a key, one seldom played oftener than
+// one played often, and one he failed in as any other.
+void test_the_draw_covers_every_trick() {
+  const uint16_t design = tricks::move_design("hi");
+  const limits::BalanceRow played[] = {{"hi", KILO_POSTURE_STAND, design, 20, 0, 0}, {"dig", KILO_POSTURE_STAND, tricks::move_design("dig"), 0, 1, 3},
+                                       {"nod", KILO_POSTURE_STAND, tricks::move_design("nod"), 4, 0, 0}};
+  for (uint8_t from : {KILO_POSTURE_STAND, KILO_POSTURE_SIT}) {
+    AliveRig r;
+    r.player.set_evidence({nullptr, 0, played, 3});
+    std::map<std::string, int> times;
+    int last = -1, repeats = 0;
+    for (int i = 0; i < 20000; i++) {
+      const int k = r.a.pick_trick(last, from);
+      repeats += k == last;
+      last = k;
+      times[engine::trick_name(k)]++;
+    }
+    CHECK(repeats == 0);
+    for (int k = 0; k < engine::kTricks; k++) {
+      const char* name = engine::trick_name(k);
+      CHECKF((times[name] > 0) == engine::Maker::starts_from(name, from), "%s from %u: %d times", name, (unsigned)from, times[name]);
+    }
+    CHECKF(times["kick"] > 3 * times["hi"] && times["sniff"] > 2 * times["kick"], "hi %d kick %d sniff %d", times["hi"], times["kick"], times["sniff"]);
+    CHECKF(times["dig"] > 0 && std::abs(times["dig"] - times["nod"]) < times["nod"] / 3, "failed in %d, held %d", times["dig"], times["nod"]);
   }
-  std::printf("alive: play dead drawn at A5's press %d\n", presses + 1);
-  CHECK(drawn);
-  for (int i = 0; i < 15000 && r.signals(signals::Signal::Refused) == 0; i++) r.pass();
-  r.run_ms(500);
-  CHECK(r.recs().refused(-1, KILO_KEY_REASON_MODEL, "play_dead") >= 1);
-  const auto not_made = all<kilo_rec_made_t>(r.records(), KILO_WALK_RECORD_MADE);  // and why, as a code
-  bool risky = false;
-  for (const auto& m : not_made) risky = risky || (!m.v.ready && m.v.why_not == KILO_NOT_MADE_RISKY && m.text[0] == "play_dead");
-  CHECK(risky);
-  CHECKF(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::RefusedBattery) == 0, "%u refused signals",
-         (unsigned)r.signals(signals::Signal::Refused));
+  CHECK(!engine::Maker::starts_from("come_here", KILO_POSTURE_SIT) && !engine::Maker::starts_from("rear_up", KILO_POSTURE_SIT));
 }
 
 }  // namespace
@@ -1879,6 +1832,6 @@ int main() {
       CASE(test_alive_tricks_through_the_mind),
       CASE(test_random_mode_on_a_low_battery),
       CASE(test_asked_trick_refused_for_the_battery),
-      CASE(test_asked_trick_refused_by_the_model),
+      CASE(test_the_draw_covers_every_trick),
   });
 }

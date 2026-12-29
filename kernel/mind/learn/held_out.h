@@ -109,9 +109,9 @@ struct Judged {
   bool any = false;
   limits::Verdict says;
   bool held = false;  // what he did
-  // The evidence was wrong of it: it let one that failed play as held, or refused one that held.
+  // The evidence was wrong of it: it expected one that failed to hold, or one that held to fail.
   bool failed_allowed() const { return any && !held && says.says == KILO_LIMIT_SAYS_HELD; }
-  bool held_refused() const { return any && held && says.refuses(); }
+  bool held_refused() const { return any && held && says.expects() == KILO_MOVE_EXPECTS_FAILS; }
 };
 std::vector<Judged> loads_judged(const std::vector<Shown>& plays, engine::real step_s);  // his servos: held or gave way
 std::vector<Judged> balance_judged(const std::vector<Shown>& plays);                     // his balance: held or failed

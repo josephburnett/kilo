@@ -784,7 +784,7 @@ void test_rear_up_key() {
     CHECK(r.does_in_full("A1") && std::strcmp(r.player.trick()->name, "rear_up") == 0);
     // the player's first keys, once the model's prediction of the move is made (a slice a pass)
     for (int i = 0; i < 200 && r.body.count(KILO_MSG_POSE) == 0; i++) r.run_ms(4);
-    CHECK(r.body.count(KILO_MSG_POSE) >= 1 && r.player.busy() && r.player.trick()->checks == tricks::Checks::Own);
+    CHECK(r.body.count(KILO_MSG_POSE) >= 1 && r.player.busy() && !r.player.trick()->may_hold);
     CHECK(r.recs.last("A1", KILO_KEY_OUTCOME_DONE));
     r.run_ms(40);
     // pressed again while it plays: one press is one action, the rear-up goes on (a

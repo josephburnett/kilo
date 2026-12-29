@@ -20,7 +20,7 @@ command reads them over every recording it is handed (the files of a boot joined
    refused today). The separation: the largest margin at which a play fell or went off balance, the smallest
    at which one held, and how many of each, over the moves on the one path; a margin that separates them is a
    candidate for one rule for every move, an overlap says there is none. The moves with their own path and
-   checks (the rear-up: kilo.core.recording own_checks) are listed apart: they go over by the servos giving way and
+   checks (the rear-up: kilo.core.recording own_path) are listed apart: they go over by the servos giving way and
    the stand's lean, which their own checks judge, not by the margin. The verdict's count beside it: how many
    that went over it refuses and how many that held.
 3. **charge**: ``[battery] curve_mv/curve_pct`` is an estimate. Per boot (a recording that holds the boot's
@@ -139,7 +139,7 @@ class PlayFact:
     worst_deg: float | None = None    # the largest |measured - model| on either axis
     worst_nose_up: float | None = None  # signed, measured - model
     worst_roll: float | None = None
-    own_path: bool = False             # a move with its own path and checks (kilo.core.recording own_checks)
+    own_path: bool = False             # a move with its own path and checks (kilo.core.recording own_path)
     rule: str = ""                     # the watch's rule that stopped it, or would have (enum watch_rule), and when: s into it
     rule_s: float | None = None
     tips: bool | None = None           # the predictor asked again: he tips (refused today); None: not asked

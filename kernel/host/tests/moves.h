@@ -9,7 +9,7 @@
 namespace kilo {
 namespace test {
 
-// The skill `name` made for the laptop from `at` (SIT by default), the same object for the same pair.
+// The skill `name` made from `at` (SIT by default), the same object for the same pair.
 inline const tricks::Trick& skill(const char* name, uint8_t at = KILO_POSTURE_SIT) {
   struct Made {
     const char* name;
@@ -22,17 +22,16 @@ inline const tricks::Trick& skill(const char* name, uint8_t at = KILO_POSTURE_SI
   for (Made& m : made)
     if (m.s == nullptr) {
       m = {name, at, new engine::Skills()};
-      m.s->build(planner::BodyModel(), name, engine::Use::Laptop, at);
+      m.s->build(planner::BodyModel(), name, at);
       return m.s->trick();
     }
   static engine::Skills spare;  // (more than eight: the last made again)
-  spare.build(planner::BodyModel(), name, engine::Use::Laptop, at);
+  spare.build(planner::BodyModel(), name, at);
   return spare.trick();
 }
 
 // The random mode's pee as a recorded library once played it (kilo.tricks.alive_set from the original
-// Nybble's `pee`: alive_pee_sit, crc 3d86), which tipped him over at every play: the player refuses it
-// (the model says he tips) before a key goes out.
+// Nybble's `pee`: alive_pee_sit, crc 3d86), which tipped him over at every play: the model says so.
 inline const tricks::Keyframe kOldPee[] = {
     {25, 0, 1, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
     {29, 0, 1, {30, 20, 0, 40, 40, 85, -45, 10, 60, 15, -45}},

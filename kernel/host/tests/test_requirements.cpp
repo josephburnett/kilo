@@ -58,7 +58,7 @@ void requirement_every_key_move_is_made() {
       continue;
     }
     for (uint8_t at : {(uint8_t)KILO_POSTURE_STAND, (uint8_t)KILO_POSTURE_SIT}) {
-      PlanState s = key.ask(kLive, k.name, Use::Key, at);
+      PlanState s = key.ask(kLive, k.name, at);
       if (s == PlanState::Planning) s = key.plan(kLive, kAllSteps);
       CHECKF(s == PlanState::Ready, "%s %s from %s: refused: %s", k.grid, k.name,
              at == KILO_POSTURE_STAND ? "standing" : "sitting", key.why() ? key.why() : "");

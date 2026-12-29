@@ -5,7 +5,6 @@
 // stops the build instead of reading as 0 in an #if.
 //
 //   KILO_PLANNER_BENCH  time the walking planner once at boot
-//   KILO_BEHAVIOUR      the behaviour runner from boot
 //   KILO_LIGHT_SLEEP    light sleep: the servos off 3 s after A7, the Pi's
 //                       idle loop after 30 s of nothing (mind/power/
 //                       sleep.h; 0: A7 is plain rest)
@@ -19,8 +18,7 @@
 #ifndef KILO_SRC_OPTIONS_H
 #define KILO_SRC_OPTIONS_H
 
-#if !defined(KILO_PLANNER_BENCH) || !defined(KILO_BEHAVIOUR) || \
-	!defined(KILO_LIGHT_SLEEP) || !defined(KILO_SOUND) || \
+#if !defined(KILO_PLANNER_BENCH) || !defined(KILO_LIGHT_SLEEP) || !defined(KILO_SOUND) || \
 	!defined(KILO_MDNS) || !defined(KILO_BOOT_PROBE)
 #error "a KILO_ build switch is missing: kernel/Makefile defines them all (KILO_DEFS)"
 #endif

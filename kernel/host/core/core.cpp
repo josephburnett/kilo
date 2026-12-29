@@ -189,7 +189,7 @@ int kc_replay_owner(const kc_replay* r, kc_owner* o) {
   const kilo_now_activity_t a = w.now();
   *o = {};
   o->holder = a.holder, o->asker = a.asker, o->flags = a.flags;
-  o->left_lying = w.left_lying(), o->turns = r->run.turns(), o->ruled = r->run.ruled();
+  o->started = w.started(), o->turns = r->run.turns(), o->ruled = r->run.ruled();
   o->reason = w.ruling().reason;
   snprintf(o->name, sizeof o->name, "%s", w.name());
   snprintf(o->why, sizeof o->why, "%s", w.ruling().why != nullptr ? w.ruling().why : "");
@@ -427,7 +427,7 @@ int kc_rear(const kc_body* b, float tempo, float pitch_max, int paw, kc_trick* t
 }
 int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[160]) {
   auto s = std::make_unique<Skills>();
-  bool made = s->build(*b, name, Use::Laptop, at < 0 ? kOwnPosture : (uint8_t)at);
+  bool made = s->build(*b, name, at < 0 ? kOwnPosture : (uint8_t)at);
   snprintf(why, 160, "%s", !made && s->why() != nullptr ? s->why() : "");
   if (made) put(s->trick(), t);
   return made;

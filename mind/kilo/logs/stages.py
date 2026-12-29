@@ -233,7 +233,7 @@ def watched(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | 
 
 
 def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unsaid_down": 0, "unwatched": 0, "doubts": Counter()}
+    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unwatched": 0, "doubts": Counter()}
     at = 0
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
@@ -323,7 +323,6 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
                 comes["acted_on"], comes["hourly"] = comes["acted_on"] or rush, comes["hourly"] or bool(a.hourly)
             else:
                 comes = None
-            out["unsaid_down"] += bool(d.would and not d.down)
             if says.has_pack:
                 e = P.RecPackExpected.unpack(bytes(says.pack_expected))
                 off = P.RecPackResidual.unpack(bytes(says.pack_residual)).off_mv
@@ -451,8 +450,6 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
     if r["percepts"]:
         out.append("percepts    " + ", ".join(f"{k.lower()} {v}" for k, v in r["percepts"].most_common()) + ("" if r["feels"] else
                    ": worked out here (the recording is from before OWN_MOVE: his own moves are taken from his postures and looks)"))
-    if r["unsaid_down"]:
-        out.append(f"down        the board had him down in {r['unsaid_down']} readings of a low pack or a lost link in which the mind did not")
     for load, x in r["pack"].items():
         out.append(f"pack        {load}: {x['readings']} readings, off what the model expects by {x['sum'] / x['readings']:+.0f} mV "
                    f"on average, {(x['squares'] / x['readings']) ** 0.5:.0f} rms, {x['worst']:+d} at most")

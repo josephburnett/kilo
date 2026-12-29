@@ -269,7 +269,7 @@ void test_the_attitude_never_settles() {
   // on his side: left lying, for as long as nobody asks
   r.body.roll = -89 * 16;
   run(kSpec.loops.righting.boot_ms + 3 * kSpec.loops.righting.lie_ms);
-  CHECK(he.now.sensed.down() && !he.now.owner.left_lying() && !he.now.owner.getting_up());
+  CHECK(he.now.sensed.down() && he.now.owner.started() && !he.now.owner.getting_up());
   press("B1");
   bool up = false;
   for (int i = 0; i < 1000 && !up; i++) run(4), up = he.now.owner.getting_up();
@@ -668,7 +668,8 @@ void test_a_silence_of_the_mind() {
   CHECKF(said.size() == 1 && said[0].v.why == KILO_SILENCE_WHY_PASS && said[0].v.ms >= 3 * wait && said[0].v.ms < 4 * wait, "%zu said", said.size());
 }
 
-// The board's word that he is down on a low pack is recorded with what would follow from it, and nothing follows.
+// The board's word that he went over as it lays him down on a low pack: he is down at once, not once he lies still, stays so
+// while he comes to rest, and nothing is started into it: no key, nothing by himself.
 void test_what_the_board_says_of_him_down() {
   Rig r;
   r.start();
@@ -679,9 +680,17 @@ void test_what_the_board_says_of_him_down() {
   r.body.mode = KILO_MODE_LOW_BATT;
   r.body.flags |= KILO_TELEMETRY_FLAGS_DOWN;
   r.run_ms(100);
-  CHECK(s.board_says.would && s.board_says.lies == intent::State::OnLeftSide && !s.down());  // (the attitude alone, once he is still)
-  r.run_ms(1500);
-  CHECK(s.down());
+  CHECK(s.board_says.would && s.board_says.lies == intent::State::OnLeftSide && s.down() && s.down_words() != nullptr);
+  CHECK(state::posture_now(r.mind.kilo().now).down == 1);
+  request::Requests& req = r.mind.requests();
+  for (int what = 0; what < 2; what++) {
+    const request::Answer a = what == 0 ? req.ask(request::Request::walking(request::Asker::Key, engine::WalkGoal()))
+                                        : req.posture(request::Asker::Key, "stand", -1, "test");
+    CHECKF(!a.accepted && a.reason == (what == 0 ? KILO_KEY_REASON_BOARD : KILO_KEY_REASON_FALLEN), "%d: %d %u", what, a.accepted, a.reason);
+  }
+  r.run_ms(3 * kSpec.loops.righting.lie_ms);
+  CHECK(s.down() && !r.mind.kilo().now.owner.getting_up());
+  CHECK(!req.get_up(request::Asker::Key, "test").accepted && req.last().reason == KILO_KEY_REASON_BOARD);
   r.body.mode = KILO_MODE_STREAM;  // a roll is past those angles by design
   r.run_ms(100);
   CHECK(s.board_says.down && !s.board_says.would);
@@ -693,7 +702,7 @@ void test_what_the_board_says_of_him_down() {
     said.push_back(fields<kilo_rec_board_down_t>(x));
     CHECKF(same(state::board_down_record(run->reading(), run->sensed()), x.payload), "BOARD_DOWN of tick %u", said.back().tick);
   }
-  CHECKF(said.size() >= 3 && !said[0].says && said[1].would && !said[1].down && said[2].down, "%zu records", said.size());
+  CHECKF(said.size() >= 2 && !said[0].says && said[1].would && said[1].down, "%zu records", said.size());
 }
 
 }  // namespace

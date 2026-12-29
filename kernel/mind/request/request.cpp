@@ -430,10 +430,15 @@ void Requests::record(const Request& r, const Answer& a, const char* name) {
                    (uint8_t)r.check, r.what == What::Posture ? r.posture : (uint8_t)255, a.id, name, a.detail);
 }
 
+namespace {
+constexpr const char* kBoardHasHim = "his board lays him down on a low battery or a lost link, and he fell";
+}  // namespace
+
 Answer Requests::ask(const Request& r) {
   Answer a;
   const state::Ruling by = ruled(r);
   if (by.why != nullptr) a = refuse(by.reason, by.why);
+  else if (board_has_him() && (r.what == What::Play || r.what == What::Walk)) a = refuse(KILO_KEY_REASON_BOARD, kBoardHasHim);
   else switch (r.what) {
     case What::Play: a = start_play(r); break;
     case What::Walk: a = start_walk(r); break;
@@ -512,6 +517,8 @@ Answer Requests::get_up(Asker who, const char* words) {
     a = refuse(by.reason, by.why);
   } else if (reading_.failed()) {
     a = unbelieved(false);
+  } else if (board_has_him()) {
+    a = refuse(KILO_KEY_REASON_BOARD, kBoardHasHim);
   } else {
     a = pose(r, intent::State::Standing, -1, words, 1, true);
   }

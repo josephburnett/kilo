@@ -634,10 +634,10 @@ fields = [
 # send CONTROL take=1. POSTURE and REBOOT need control
 # (others get NOT_CONTROLLER). When the controller lets go (CONTROL take=0),
 # closes its socket, or asked for keepalive and was silent for
-# host.keepalive_timeout_ms, the mind latches SET_POSTURE REST.
+# host.keepalive_timeout_ms, he stays as he is, as after a key.
 #
 # Reboot: REBOOT restarts the mind without pulling the Pi's power. The mind latches REST
-# on the link (as when the controller lets go), answers RESULT OK, sends it,
+# on the link, answers RESULT OK, sends it,
 # then reboots (the Circle kernel: within about 200 ms; kilo-mind-host exits
 # with its own status instead). The client sees OK, then the connection drop.
 #
@@ -756,7 +756,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 33               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; bump on any change
+walk_format = 34               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; bump on any change; 34: how a move is expected to end (CHECK expects), which refuses nothing, and he is down by the board's word (BOARD_DOWN)
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1169,13 +1169,13 @@ HIND_SHOULDER = 1
 FRONT_KNEE = 2
 HIND_KNEE = 3
 
-[enums.move_check]             # rec_verdict.refused: the check on the model that refused a move
+[enums.move_check]             # rec_verdict.refused: the check on the model that refused a move (from host.walk_format 34 on only NO_PREDICTION does: what the model and his plays say against a move is in rec_check.expects)
 NONE = 0                       # not refused
 NO_PREDICTION = 1              # the model gives no attitude for it
 TIPS = 2                       # he goes over in it
 SERVO_LOAD = 3                 # leg servos asked so much gave way in the recordings (before host.walk_format 16: past a typed limit)
 UNTRIED = 4                    # more of a leg servo than a step past anything he has been shown to hold
-MARGINS = 6                    # one of the original's, from a key or the random mode: past the margins it keeps ([loops.check])
+MARGINS = 6                    # one of the original's, from a key or the random mode: past typed margins (before host.walk_format 34)
 FALLS = 5                      # he fell or was stopped off balance in as many of its recorded plays, on this body, of this design and from this posture, as he held, or more (before host.walk_format 33: fell, from any posture)
 
 [enums.move_maker]             # rec_make.maker: which of the makers makes it (kernel/mind/engine/make.h)
@@ -1183,6 +1183,12 @@ TRICK = 0                      # a trick by its name (kernel/mind/engine/maker.h
 WAY = 1                        # the way from one posture to another (kernel/mind/engine/posture.h)
 SMALL = 2                      # one of the idle layer's small moves (kernel/mind/behaviour/alive.h)
 GET_UP = 3                     # the get-up (kernel/mind/engine/pop.h)
+
+[enums.move_expects]           # rec_check.expects: how a move is to end, by the model and by his recorded plays; its play tests it (kernel/mind/engine/check.h)
+NOT_SAID = 0                   # a recording from before host.walk_format 34
+HOLDS = 1                      # his plays held as much
+PROBE = 2                      # nothing recorded says, on his balance or on what it asks of his servos
+FAILS = 3                      # his plays say he does not hold it; or none does, and the model has him go over
 
 [enums.limit_says]             # rec_verdict.limit: what the evidence says of a move (kernel/mind/limits/limits.h)
 NONE = 0                       # not asked, or it asks nothing a limit is about
@@ -1286,7 +1292,7 @@ REPLACED = 12                  # RELEASE: another request took the body
 STOPPED = 13                   # RELEASE: stopped as asked (B6, C7, the guard)
 BOARD = 14                     # RELEASE: the board ended it (its reflex, a posture, a restart, an epoch bump); a play or a walk refused: it has just started, and his attitude is not to be believed yet (SETTLED)
 MAINTENANCE = 15               # Kilo is in maintenance: nothing may move him
-LEFT_LYING = 16                # the get-up he starts by himself: nobody has moved him since the start, or since maintenance ended
+LEFT_LYING = 16                # the get-up he starts by himself: nobody has moved him since the start (older builds: or since maintenance ended)
 NOT_DOWN = 17                  # the get-up: he does not lie on a side or his back
 NOT_STANDING = 18              # the self-measurement: he does not stand still on the board's own
 NOT_LEVEL = 19                 # the self-measurement: not level and still (picked up, on a slope, still settling)
@@ -1302,7 +1308,7 @@ EDGE = 5                       # the stretch: too close to the edge of his feet,
 FRAMES = 6                     # too many frames
 BAD_TRICK = 7                  # what was made is no trick the player takes (tricks/model.h trick_problem)
 NO_WAY = 8                     # the posture planner found no way there
-RISKY = 9                      # the model tips him in it: from the laptop only
+RISKY = 9                      # the model tips him in it: from the laptop only (before host.walk_format 34)
 NO_CROUCH = 10                 # the rear-up's steps from here on: no crouch with the hind feet under the knees ...
 NO_SETTLE = 11                 # ... none that puts the tail's tip down with him on four feet
 SETTLE_FALLS = 12              # ... none he gets to without a fall
@@ -1512,7 +1518,7 @@ KEPT = 3                       # the same was predicted before: not followed aga
 TIPS = 0                       # he goes over in it, in one of the models the predictor follows
 CORNER = 1                     # ... only with his centre of mass off by what it may be
 ROCKS = 2                      # a topple, or another stance within what the model does not know
-MARGINS = 3                    # the nominal model takes him past [loops.check]
+MARGINS = 3                    # the nominal model took him past typed margins (before host.walk_format 34)
 NO_DESIGN = 4                  # its name is no move's (kernel/mind/tricks/model.h move_of): no recorded play could be held against it
 
 [flags.judged_flags]           # rec_judged.flags
@@ -2331,7 +2337,7 @@ texts = []
 fields = [
   { name = "run", type = "u32" },
   { name = "frames", type = "u8", note = "0: the model gives none of it" },
-  { name = "found", type = "u8", flags = "move_found", note = "without MARGINS" },
+  { name = "found", type = "u8", flags = "move_found" },
   { name = "tip_frame", type = "u8", note = "TIPS: in the way into this frame" },
   { name = "tip_point", type = "u8", note = "TIPS: what of him comes on the floor (kernel/mind/engine/rest.h Point)" },
   { name = "tip_shift", type = "u8", enum = "com_shift", note = "TIPS: with his centre of mass off that way" },
@@ -2344,7 +2350,7 @@ fields = [
   { name = "passes", type = "u16", note = "slices it took; 0: kept from before" },
 ]
 
-[structs.rec_check]            # 14 B: CHECK, after its FORESEEN
+[structs.rec_check]            # 15 B: CHECK, after its FORESEEN
 record = "CHECK"
 texts = ["margin"]
 fields = [
@@ -2354,9 +2360,10 @@ fields = [
   { name = "balance", type = "u8", enum = "limit_says", note = "what his recorded plays say of his balance in it" },
   { name = "load", type = "u8", enum = "limit_says", note = "... of what it asks of his servos" },
   { name = "group", type = "u8", enum = "servo_group", note = "the servos that is about" },
-  { name = "over", type = "u8", note = "1: a finding that refuses other moves did not refuse this one (its maker answers for it)" },
+  { name = "over", type = "u8", note = "0 (before host.walk_format 34: 1: a finding that refused other moves did not refuse this one)" },
   { name = "held", type = "u16", note = "plays that held as much" },
   { name = "gave", type = "u16", note = "plays that gave way under no more" },
+  { name = "expects", type = "u8", enum = "move_expects" },
 ]
 
 [structs.rec_stop_ways]        # 24 B: STOP_WAYS, once all are followed
@@ -2957,7 +2964,7 @@ fields = [
   { name = "mode", type = "u8", enum = "mode", note = "while it says so, the mode it names; else 0" },
   { name = "lies", type = "u8", enum = "estimate_state", note = "while it says so, what the attitude alone makes of him; UNKNOWN: upright, or not known" },
   { name = "down", type = "u8", note = "1: the mind has him down (state/sensed.h down())" },
-  { name = "would", type = "u8", note = "1: it would have him down by the board's word, in a mode that hides the fall reflex (LOW_BATT, LINK_LOST). Nothing goes by this" },
+  { name = "would", type = "u8", note = "1: he is down by the board's word, in a mode that hides the fall reflex (LOW_BATT, LINK_LOST); from host.walk_format 34 on `down` goes by it" },
 ]
 
 [structs.rec_touch_expected]   # 7 B: TOUCH_EXPECTED, with the first reading and when it changes
@@ -3205,7 +3212,7 @@ name = "CONTROL"
 id = 0x02
 dir = "client_to_mind"
 kind = "command"
-doc = "Take (1) or give up (0) control. BUSY when another client has it. Giving it up latches REST. keepalive 1: lose control after host.keepalive_timeout_ms without any message from this client."
+doc = "Take (1) or give up (0) control. BUSY when another client has it. He stays as he is when it is given up. keepalive 1: lose control after host.keepalive_timeout_ms without any message from this client."
 fields = [
   { name = "take", type = "u8", range = [0, 1] },
   { name = "keepalive", type = "u8", range = [0, 1] },

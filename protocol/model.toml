@@ -520,15 +520,6 @@ offset_agree_dps = 2.0         # deg/s: readings refused as turns that lie withi
 offset_seed_readings = 25      # still readings in a row whose mean is the first offset
 offset_reseed_readings = 50    # refused readings in a row that agree and replace the offset
 
-# The one check of a move on the model (engine/check.h): the margins one of the original's tricks keeps to play from a
-# key or in the random mode, on the nominal model. Chosen, not measured. They are stricter than the verdict every other
-# move has (he tips: he comes to rest on what he only touches once he has gone over), and pass what it refuses.
-[loops.check]
-margin_roll_deg = 30.0         # deg: rolled further, he is on his side
-margin_nose_down_deg = 45.0    # deg: the body's nose down further, he is on his nose
-margin_nose_up_deg = 60.0      # deg: the body's nose up further, he goes over backward (the board's fall detector: 75)
-margin_drop_mm = 15.0          # mm: a topple that drops a point of him further, he falls over on the way
-
 # The pose feed (engine/walker.h, tricks/player.h, measure/measure.h): the estimate of the board's tick the
 # keys are sent against, and how long each part of a stream waits. How far ahead and how many: [link] pose_*.
 [loops.feed]
@@ -683,8 +674,8 @@ run_min_readings = 3           # ...with this many readings
 # of is learn/play.h's, and whose it is [[bodies]]' and [designs]'. How a move stands by it: limits/limits.h. How a number
 # is put to the boots it was not learned from: learn/held_out.h. All chosen: no recording says how much is enough.
 [loops.evidence]
-held_min = 1                   # plays that held let a move play again: this many at least ...
-fell_share = 1.0               # ...and more than this many times those that failed (he fell, the watch stopped him off balance, his legs gave way); else it is refused
+held_min = 1                   # a move is expected to hold on this many plays that held at least ...
+fell_share = 1.0               # ...and more than this many times those that failed (he fell, the watch stopped him off balance, his legs gave way); else to fail
 thin_plays = 3                 # a limit that rests on fewer plays than this is told as thin; it is a limit all the same
 boots_min = 2                  # a number over the boots is written from this many boots on
 worse_sds = 1.0                # what it leaves of the boots left out may be this many of its own spreads over what it left when last written: further, it is told and not written
@@ -1369,6 +1360,8 @@ stand_look_tilt_hi_deg = 20    # deg: ...to this far up (STAND's head: level)
 tail_side_deg = 40             # deg: standing tail moves: this far to each side
 idle_stand_s = 4               # s: he has stood idle this long before the standing moves begin by themselves
 trick_every_s = 40.0           # s: the mean wait between two tricks (drawn from 0.5 to 1.5 times it)
+trick_no_key_weight = 4.0      # the draw of the next trick is over all he has: one on no key counts this many times one on a key ...
+trick_plays_halve = 2.0        # ...and each counts half once it has been played this many times on this body and of its design, a third after twice as many ...
 trick_speed = 0.75             # the engine's tricks at this tempo (1.0: their own pace)
 trick_wait_s = 10              # s: a trick asked for waits this long for him to sit or stand ...
 trick_settle_s = 0.6           # s: ...and starts no sooner than this after he does

@@ -828,7 +828,7 @@ void test_the_rear_up() {
   static Rear whole, sliced, quick;
   CHECKF(whole.build(m, RearGoal()), "%s", whole.why() ? whole.why() : "");
   const tricks::Trick& t = whole.trick();
-  CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.checks == tricks::Checks::Own &&
+  CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.nominal_band && !t.may_hold &&
         t.land_to != nullptr && t.frame_names != nullptr);
   const RearStand& st = whole.stand();
   // the stand: near 70 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo

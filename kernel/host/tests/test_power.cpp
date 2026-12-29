@@ -930,7 +930,6 @@ void test_the_pis_supply_flag() {
 // the calibration (kilo cal show) while the pose is held.
 void test_calibration_hold_over_the_host() {
   MindConfig c = sleep_cfg();
-  c.behaviour = true;
   uint32_t nkeys;
   c.authorized_keys = test_keys(&nkeys);
   c.authorized_key_count = nkeys;
@@ -938,6 +937,7 @@ void test_calibration_hold_over_the_host() {
   c.random = &rnd;
   Rig r(c, true);
   r.start();
+  r.key(0xE0);  // A5: the behaviour on
   FakeConn& a = r.listener.connect(0);
   FakeConn& b = r.listener.connect(1);
   for (int k = 0; k < 40 && !(a.established && b.established); k++) {

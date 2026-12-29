@@ -24,7 +24,8 @@
 //   five sixths of the way through and he rolls onto his right; a straight line between the frame ends
 //   would put him off the model all through the move;
 //   per frame, how much wider the watch's band must be there: the most the corners' attitude (those that
-//   do not go over) or the nominal path departs from the line the watch draws (through the knot);
+//   do not go over; not for a move whose band is the nominal's: tricks/model.h nominal_band) or the nominal path departs from
+//   the line the watch draws (through the knot);
 //   per frame, whether the nominal model has him on his four feet and nothing else (the board may
 //   correct there: its joint-space balance is made for four feet), or on the two hind feet and the tail's
 //   tip and nothing else (the tripod: the board corrects the roll there through the hind legs);
@@ -32,8 +33,7 @@
 //   whole move, which joint and frame, and how long, at the move's own pace, each group of servos carries more
 //   than each level (moves and holds, a loop counted as often as it plays): what the player holds against
 //   the recorded plays before the move starts (limits/limits.h);
-//   the verdict: he TIPS (a move without its own path is refused before it is played) when, in any of the
-//   models, he comes to rest on something he does not rest on without having gone over (engine/rest.h
+//   he TIPS (what the one check then expects of it: engine/check.h) when, in any of the models, he comes to rest on something he does not rest on without having gone over (engine/rest.h
 //   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). The
 //   corners are there because what the model does not know can tip him: with the centre of mass 3 mm to
 //   the right, the pee's lift rolls him onto his right knee and on over onto his right shoulders. The trick
@@ -101,7 +101,7 @@ struct Prediction {
   uint8_t knot_u[tricks::kMaxFrames] = {};
   int16_t knot_pitch[tricks::kMaxFrames] = {};
   int16_t knot_roll[tricks::kMaxFrames] = {};
-  bool tips = false;                             // the model says he goes over: refuse it
+  bool tips = false;                             // the model says he goes over
   Tip tip;                                       // ...where, and in which model
   const char* why = nullptr;                     // tips: why, in words
   // he rocks (reported, not refused): a topple drops a point more than change.drop_max_mm, or a corner stands more than
@@ -123,7 +123,7 @@ struct Prediction {
   ServoLoad load;                                // how long each group of servos carries how much, at its own pace (1x)
   // How far the nominal takes him along it (how he was set down before it is not in it): the body's nose up at the
   // start, at the least and the most, degrees; the largest roll, either side; the largest topple, mm; and all that
-  // touched the floor (engine/rest.h Point bits). What the margins of engine/check.h are held against.
+  // touched the floor (engine/rest.h Point bits).
   real nose_start = 0, nose_lo = 1e9f, nose_hi = -1e9f, roll_most = 0, topple = 0;
   uint32_t touched = 0;
   // A get-up's (engine/pop.h, which works its own out): the measured attitude more than this off `at` stops it (a16,
@@ -155,8 +155,7 @@ class Predictor {
   uint16_t slices() const { return slices_; }
   // Begin predicting trick t (mirrored as it will play) from where he is, `from` (null: not known, frame 0's own rest
   // from level); then plan() a slice at a time until Ready.
-  // corners = false: the nominal model alone (a move planned on the model with its own checks, the
-  // rear-up: its attitude path only, a fifth of the work; no verdict from the corners). off_mm: how far off
+  // corners = false: the nominal model alone (a maker's own path: a fifth of the work; nothing said of the corners). off_mm: how far off
   // the corners' centre of mass is (the tests' wider uncertainty; every move on Kilo watch.com_uncertain_mm). poses: the
   // frames' joints in place of the trick's own (as its maker worked them out, before whole degrees), and no rooms, which only the watch
   // of the move as it plays asks for; the caller keeps them.

@@ -86,7 +86,6 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 
 # ---- the mind's loops ----
 "loops.heading" = "CHOSEN: by hand; to measure it: HEADING's residual over the recorded walks, a score per number (item 75)"
-"loops.check" = "CHOSEN: to measure it: how far the recorded plays leaned and dropped, held and fell (item 170)"
 "loops.feed" = "CHOSEN: to measure it: how late the board, the link and the mind ever were in the recordings (item 75)"
 "loops.watch" = "CHOSEN: to measure it: RESIDUAL of the plays that held against those that did not (item 75)"
 "loops.watch.com_uncertain_mm" = "CHOSEN: what the get-ups and the verdicts near the edge leave open; to measure it: the kitchen scale (item 1)"
@@ -202,7 +201,6 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 "loops.battery" = "the recorded boots' PACK_RESIDUAL"
 "loops.cross" = "the recorded checks of his sources against each other"
 "loops.watch" = "the recorded plays that held against those that did not"
-"loops.check" = "the recorded plays that held against those that did not"
 "loops.foresee" = "the recorded plays made again against how they ended"
 "model.servo.hold_kgcm" = "the recorded plays that held and that gave way"
 

@@ -44,9 +44,7 @@ bool tail_move(AliveMove m) {
 Alive::Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64_t seed, const Personality& personality)
     : link_(link), req_(requests), owner_(requests.owner()), player_(requests.player()), maker_(requests.maker()), log_(log), rng_(seed ^ 0xA11FEull), n_(requests.body().numbers.loops.alive), pers_(personality),
       trick_rng_(seed ^ 0x7121CC5ull) {
-  // the personality's stretch made ahead (the maker, a slice a pass), from STAND and from SIT
-  for (int k = 0; k < pers_.n_alive_tricks; k++)
-    if (str_eq(pers_.alive_tricks[k], "stretch")) maker_.warm_stretch((planner::real)trick_speed());
+  maker_.warm_stretch((planner::real)trick_speed());  // the stretch made ahead (a slice a pass), from STAND and from SIT
 }
 
 intent::State Alive::moves_from() const {
@@ -86,7 +84,7 @@ void Alive::enter(intent::State v, double now) {
   held_ = v;
   entered_ = now;
   next_at_ = now + n_.settle_s + draw_from(rng_, n_.first_pause_s);
-  if (trick_at_ == 0 && pers_.n_alive_tricks > 0 && pers_.alive_trick_every_s > 0)
+  if (trick_at_ == 0 && pers_.alive_trick_every_s > 0)
     trick_at_ = now + pers_.alive_trick_every_s * trick_rng_.uniform(n_.trick_every_spread[0], n_.trick_every_spread[1]);
   if (v == intent::State::Standing) {
     logf(log_, LogLevel::Info, "alive: standing (%s)", mode_ == Mode::Random ? "the random mode" : "idle");
@@ -106,53 +104,45 @@ void Alive::stop() {
   held_ = intent::State::Unknown;
 }
 
-// ---- the tricks: every one the engine's, from the pose he holds and back to it -------------------
+// ---- the tricks: every one he has, from the pose he holds and back to it -------------------
 
 bool Alive::trick_playing() const {
   return lib_ != nullptr && owner_.plays(lib_play_);
 }
 
-const char* Alive::trick_name(int k) const {
-  if (k < 0) return "";
-  return k < pers_.n_alive_tricks ? pers_.alive_tricks[k] : engine::kSkills[k - pers_.n_alive_tricks].name;
+// Of all the tricks he has that begin in the posture `from` (one that begins standing only: engine/maker.h starts_from),
+// one drawn by its weight, never `avoid` (the one before it): one on no key counts trick_no_key_weight times one on a key,
+// and each less the more it has been played (the recorded plays the check goes by, and those of this boot), so that the
+// recordings come to say something of every one. What the check expects of it keeps none out.
+int Alive::pick_trick(int avoid, uint8_t from) {
+  double w[engine::kTricks], total = 0;
+  for (int k = 0; k < engine::kTricks; k++) {
+    const char* name = engine::trick_name(k);
+    w[k] = 0;
+    if (k == avoid || !engine::Maker::starts_from(name, from)) continue;
+    const tricks::MoveId is = tricks::move_of(name);
+    const limits::Verdict shown = limits::balance(player_.evidence(), is.move, is.design, limits::kAnyPosture, false, false);
+    w[k] = (remote::on_a_key(name) ? 1.0 : n_.trick_no_key_weight) / (1 + (shown.held + shown.gave + drawn_plays_[k]) / n_.trick_plays_halve);
+    total += w[k];
+  }
+  double r = trick_rng_.uniform(0, total);
+  int last = -1;
+  for (int k = 0; k < engine::kTricks; k++) {
+    if (w[k] <= 0) continue;
+    last = k;
+    if (r < w[k]) break;
+    r -= w[k];
+  }
+  return last;
 }
 
-// The original firmware's tricks the random mode draws from: every one the model passes
-// (engine/skill.h Skills::allowed, the maker's screen), but those on a key and those the personality has its
-// own version of. Each is made from the posture he holds (sitting or standing) and comes back to it.
-bool Alive::in_pool(int skill) const {
-  if (!maker_.skills().allowed(skill)) return false;
-  const char* name = engine::kSkills[skill].name;
-  if (remote::on_a_key(name)) return false;
-  for (int k = 0; k < pers_.n_alive_tricks; k++)
-    if (str_eq(pers_.alive_tricks[k], name)) return false;
-  return true;
-}
+// (Not up, he is sat up for it.)
+uint8_t Alive::posture_for_trick() const { return held_ == intent::State::Standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT; }
 
-// One of the personality's tricks or of the original's in the pool, never `avoid` (the one before it) when
-// there are two or more.
-int Alive::pick_trick(int avoid) {
-  int n = pers_.n_alive_tricks;
-  if (n <= 0) return -1;
-  int cand[Personality::kMaxAliveTricks + engine::kSkillCount];
-  int m = 0;
-  for (int k = 0; k < n; k++) cand[m++] = k;
-  for (int s = 0; s < engine::kSkillCount; s++)
-    if (in_pool(s)) cand[m++] = n + s;
-  int at = -1;
-  for (int i = 0; i < m; i++)
-    if (cand[i] == avoid) at = i;
-  if (m == 1 || at < 0) return cand[(int)(trick_rng_.random() * m) % m];
-  int k = (int)(trick_rng_.random() * (m - 1)) % (m - 1);
-  return cand[k >= at ? k + 1 : k];
-}
-
-bool Alive::trick_due(double now) const {
-  return pending_ || (trick_at_ > 0 && now >= trick_at_ && pers_.n_alive_tricks > 0);
-}
+bool Alive::trick_due(double now) const { return pending_ || (trick_at_ > 0 && now >= trick_at_); }
 
 void Alive::chose(uint8_t event, bool asked, int k, const char* why) {
-  if (events_ != nullptr && k >= 0) events_->trick_choice(event, asked, trick_name(k), why);
+  if (events_ != nullptr && k >= 0) events_->trick_choice(event, asked, engine::trick_name(k), why);
 }
 
 // refused: the asked tricks' end is a refusal the key gives (not the random mode ended).
@@ -160,7 +150,7 @@ void Alive::drop_asked(const char* why, bool refused) {
   if (!pending_ && !queued_) return;
   if (pending_) chose(KILO_TRICK_CHOICE_DROPPED, true, pending_k_, why);
   if (queued_) chose(KILO_TRICK_CHOICE_DROPPED, true, queued_k_, why);
-  if (refused) refuse_asked(trick_name(pending_k_), why, KILO_KEY_REASON_OTHER);  // (it waited in vain for him to sit or stand)
+  if (refused) refuse_asked(engine::trick_name(pending_k_), why, KILO_KEY_REASON_OTHER);  // (it waited in vain for him to sit or stand)
   pending_ = queued_ = false;
 }
 
@@ -181,31 +171,27 @@ const char* Alive::asked_refused(uint8_t* reason) {
 
 // One trick per press: one under way (playing, or waiting while he gets up or a move ends) and one next.
 bool Alive::request_trick(double now, const char** what) {
-  if (pers_.n_alive_tricks == 0) {
-    *what = "random mode: no tricks in the personality (alive.tricks)";
-    return false;
-  }
   bool playing = trick_playing();
   if (queued_ || (pending_ && playing)) {
     format(what_, sizeof what_, "random mode: %s is next already (one trick under way and one next at most)",
-           trick_name(queued_ ? queued_k_ : pending_k_));
+           engine::trick_name(queued_ ? queued_k_ : pending_k_));
     *what = what_;
     return false;
   }
   if (pending_) {  // the one asked before is not playing yet (he is getting up, or a move ends): this one after it
-    queued_k_ = pick_trick(pending_k_);
+    queued_k_ = pick_trick(pending_k_, posture_for_trick());
     queued_ = true;
     chose(KILO_TRICK_CHOICE_QUEUED, true, queued_k_);
-    format(what_, sizeof what_, "random mode: %s after the %s asked for", trick_name(queued_k_),
-           trick_name(pending_k_));
+    format(what_, sizeof what_, "random mode: %s after the %s asked for", engine::trick_name(queued_k_),
+           engine::trick_name(pending_k_));
     *what = what_;
     return true;
   }
-  pending_k_ = pick_trick(last_trick_);
+  pending_k_ = pick_trick(last_trick_, posture_for_trick());
   pending_ = true;
   pending_at_ = now;
   chose(KILO_TRICK_CHOICE_DRAWN, true, pending_k_);
-  const char* name = trick_name(pending_k_);
+  const char* name = engine::trick_name(pending_k_);
   if (playing)
     format(what_, sizeof what_, "random mode: %s after the %s playing", name, last_trick());
   else if (owner_.playing())
@@ -226,25 +212,31 @@ double Alive::trick_speed() const {
 // Plays the trick asked for or due: its variant for the pose held. False: none played (or, making_k_ set,
 // it is still being made).
 bool Alive::play_trick(double now) {
-  const bool drawn = !pending_ && making_k_ < 0;
-  int k = pending_ ? pending_k_ : drawn ? pick_trick(last_trick_) : making_k_;
-  if (drawn) chose(KILO_TRICK_CHOICE_DRAWN, false, k);
+  const uint8_t from = posture_for_trick();
+  int k = pending_ ? pending_k_ : making_k_;
+  if (k < 0 || !engine::Maker::starts_from(engine::trick_name(k), from)) {  // none drawn yet, or he has sat down since
+    k = pick_trick(last_trick_, posture_for_trick());
+    if (pending_) pending_k_ = k;
+    chose(KILO_TRICK_CHOICE_DRAWN, pending_, k);
+  }
   making_k_ = -1;
-  // every one the maker's (engine/maker.h), from the pose he holds and back to it, at the personality's pace
+  const char* name = engine::trick_name(k);
+  // every one the maker's (engine/maker.h), from the pose he holds and back to it, at the personality's pace; the face
+  // wash's strokes and the pee's twitches drawn, and the side of either
   engine::MakeAsk a;
-  a.name = trick_name(k);
-  // from the pose he holds: the layer's posture (standing or sitting)
-  a.from = held_ == intent::State::Standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
+  a.name = name;
+  a.from = from;
   a.tempo = (planner::real)trick_speed();
-  // the original's (engine/skill.h; the personality's sniff and check_around too) and the stretch take
-  // passes to make: asked now, made a slice a loop pass; the trick stays due, and nothing else starts meanwhile
-  const bool skill = k >= pers_.n_alive_tricks || (k >= 0 && engine::find_skill(trick_name(k)) >= 0);
-  if (skill || (k >= 0 && str_eq(trick_name(k), "stretch"))) {
-    ticket_ = req_.ask(request::Request::making(request::Asker::Idle, a)).id;
-    if (maker_.state(ticket_) == engine::PlanState::Planning) {
-      making_k_ = k;
-      return false;
-    }
+  bool mirror = false;
+  const bool wash = str_eq(name, "wash_face");
+  if (wash || str_eq(name, "pee")) {
+    a.count = (wash ? n_.wash_strokes_min : n_.pee_twitches_min) + (int)(trick_rng_.random() * 3) % 3;
+    mirror = trick_rng_.random() < 0.5;
+  }
+  ticket_ = req_.ask(request::Request::making(request::Asker::Idle, a)).id;
+  if (maker_.state(ticket_) == engine::PlanState::Planning) {  // made a slice a pass: it stays due, and nothing else starts meanwhile
+    making_k_ = k;
+    return false;
   }
   bool asked = pending_;
   pending_ = false;
@@ -256,22 +248,7 @@ bool Alive::play_trick(double now) {
   }
   asked_playing_ = asked;
   double every = pers_.alive_trick_every_s > 0 ? pers_.alive_trick_every_s : 0;
-  if (k < 0) return false;
-  const char* name = trick_name(k);
   bool standing = held_ == intent::State::Standing;
-  bool mirror = false;
-  if (str_eq(name, "wash_face")) {
-    // the face wash (engine/paw.h): a front paw lifted on three feet, the side and the strokes drawn; sitting,
-    // he stands up for it first and sits back down after
-    a.count = n_.wash_strokes_min + (int)(trick_rng_.random() * 3) % 3;
-    mirror = trick_rng_.random() < 0.5;
-  } else if (str_eq(name, "pee")) {
-    // the pee (engine/pee.h): the weight onto three feet first, then a hind leg lifted, held, the tail
-    // twitching, back; from the pose he holds (sitting: up to standing and back), the leg and the twitches drawn
-    a.count = n_.pee_twitches_min + (int)(trick_rng_.random() * 3) % 3;
-    mirror = trick_rng_.random() < 0.5;
-  }
-  if (!skill && !str_eq(name, "stretch")) ticket_ = req_.ask(request::Request::making(request::Asker::Idle, a)).id;  // made at once
   const engine::Made* made = maker_.ready(ticket_);
   const tricks::Trick* t = made != nullptr ? made->trick : nullptr;
   const char* why = t != nullptr ? nullptr : maker_.why(ticket_);
@@ -297,13 +274,14 @@ bool Alive::play_trick(double now) {
   lib_name_ = t->name;
   lib_play_ = play;
   tricks_++;
+  drawn_plays_[k]++;
   uint32_t ticks = 0;
   tricks::total_ticks(*t, q6, &ticks);
   double end = now + ticks * kTickS;
   trick_at_ = every > 0 ? end + every * trick_rng_.uniform(n_.trick_every_spread[0], n_.trick_every_spread[1]) : 0;
   next_at_ = end + (standing ? trick_rng_.uniform(n_.stand_pause_min_s, n_.stand_pause_max_s)
                               : trick_rng_.uniform(n_.sit_pause_min_s, n_.sit_pause_max_s));
-  logf(log_.status(), LogLevel::Info, "alive: trick %s (%s, %u ticks at %u/64%s)", trick_name(k),
+  logf(log_.status(), LogLevel::Info, "alive: trick %s (%s, %u ticks at %u/64%s)", engine::trick_name(k),
        standing ? "standing" : "sitting", (unsigned)ticks, (unsigned)q6, asked ? ", asked for" : "");
   return true;
 }

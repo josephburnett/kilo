@@ -199,15 +199,7 @@ void HostServer::lose_control(const char* why) {
   if (receiving_) drop_image("the controller let go");
   if (updater_ != nullptr && updater_->receiving()) drop_update("the controller let go");
   stats_.control_lost++;
-  // A client's hold ends with REST (the engine's move there); in maintenance he lies limp already.
-  kilo_host_maintenance_status_t m = {};
-  if (posture_hook_ != nullptr && posture_hook_->maintenance(2, &m) == nullptr && m.on) {
-    logf(log_, LogLevel::Info, "host: client %d no longer has control (%s): maintenance goes on", (int)was, why);
-    return;
-  }
-  bool ok = posture(KILO_POSTURE_REST, 0);
-  logf(log_, LogLevel::Info, "host: client %d gave up control (%s): %s", (int)was, why,
-       ok ? "REST latched" : "REST refused by the link");
+  logf(log_, LogLevel::Info, "host: client %d no longer has control (%s): he stays as he is", (int)was, why);
 }
 
 // ---- requests -------------------------------------------------------------------
@@ -261,7 +253,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       if (take == 0) {
         if (!is_controller) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "not the controller");
         lose_control("released");
-        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK, "released: REST");
+        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK, "released: he stays as he is");
       }
       if (controller_ >= 0 && !is_controller)
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BUSY, "another client has control");
@@ -480,7 +472,7 @@ void HostServer::sound_list(uint32_t i, uint8_t seq, uint8_t index) {
 
 // ---- reboot -------------------------------------------------------------------------
 
-// REST to the body (as when the controller lets go), OK to the client, sent
+// REST to the body, OK to the client, sent
 // now, then the flag the platform polls. A flash is not cut off: the body
 // would be left half written.
 void HostServer::reboot(uint32_t i, uint8_t seq) {

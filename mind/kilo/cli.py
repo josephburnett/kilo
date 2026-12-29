@@ -90,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true",
                    help="JSON lines instead of the table (the default when stdout is not a terminal)")
 
-    s = sub.add_parser("posture", help="hold a posture (until Ctrl-C or --for); the mind latches REST after")
+    s = sub.add_parser("posture", help="hold a posture (until Ctrl-C or --for); he stays in it after")
     s.add_argument("name", choices=[n.lower() for n in P.Posture.__members__])
     s.add_argument("--transition", type=int, default=0, metavar="TICKS",
                    help="transition length in 20 ms ticks (0 = body default, 25)")
@@ -131,7 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
                        "the mind kernel; the mind reboots into the new kernel, then both builds are checked",
         usage="kilo update [--host IP[:PORT]] [NAME=VALUE ...] [--no-build] [--kernel IMG] "
               "[--image BIN [--manifest JSON]] [--no-kernel] [--no-body] [--force] [--as-he-is] [--wait S]",
-        description="Build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. KILO_BEHAVIOUR=1) and "
+        description="Build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. KILO_SOUND=0) and "
                     "the body firmware (as kilo flash does) and check them, as kilo card does. Then, through the "
                     "mind: the body first, unless it runs that build and the card's body.json is that image: "
                     "flashed now and kept on the card as body.bin and body.json (kilo flash --persist), so the "
@@ -147,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "sending, this checks that the kernel has this laptop's public key built in (kilo key show): "
                     "a kernel without it would refuse this laptop afterwards.")
     s.add_argument("make_vars", nargs="*", metavar="NAME=VALUE",
-                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_BEHAVIOUR=1")
+                   help="kernel build options for make -C kernel (kernel/Makefile), e.g. KILO_SOUND=0")
     s.add_argument("--no-build", action="store_true",
                    help="do not build: the last kernel (kernel/build/kernel7.img) and the last body build "
                         "(~/.cache/kilo-build/body.bin)")

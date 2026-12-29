@@ -79,8 +79,6 @@ constexpr Personality made_of(const ModelNumbers& n) {
       // mode runs plays one at once.
       .alive_trick_every_s = n.loops.alive.trick_every_s,
       .alive_trick_speed = n.loops.alive.trick_speed,
-      .n_alive_tricks = 5,
-      .alive_tricks = {"stretch", "wash_face", "pee", "sniff", "check_around"},  // never the same twice in a row
   };
 }
 

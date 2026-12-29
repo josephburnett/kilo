@@ -33,7 +33,7 @@ void arbiter(const Body&, const Turn& turn, const Reading& reading, const kilo_n
 
 void Owner::given(const Turn& turn) {
   const kilo_rec_turn_t& r = turn.r;
-  if (person(r.asker) && !settles(r)) modes_ &= (uint8_t)~kLeftLying;  // a person moves him
+  if (person(r.asker) && !settles(r)) modes_ |= kStarted;  // a person moves him
   if (turn.has(KILO_TURN_FLAGS_NO_GRANT)) return;
   if (r.what == KILO_REQUEST_WHAT_PLAY) {
     play_ = Play();
@@ -75,8 +75,7 @@ uint8_t Owner::mode_bit(uint8_t activity) {
 void Owner::mode(uint8_t activity, bool on, uint8_t asker) {
   const uint8_t bit = mode_bit(activity);
   modes_ = (uint8_t)(on ? modes_ | bit : modes_ & ~bit);
-  if (bit == kMaintenance && !on) modes_ |= kLeftLying;
-  if (bit == kBehaviour && on && person(asker)) modes_ &= (uint8_t)~kLeftLying;
+  if (bit == kBehaviour && on && person(asker)) modes_ |= kStarted;
 }
 
 void Owner::board(const Reading& r, bool connected) {
@@ -104,8 +103,8 @@ bool Owner::settles(const kilo_rec_turn_t& r) {
 
 Ruling Owner::judge(const Turn& asked, const Reading& reading) const {
   const Ruling by = held(asked, reading);
-  if (by.why == nullptr && asked.has(KILO_TURN_FLAGS_GET_UP) && asked.r.asker == KILO_REQUEST_ASKER_MIND && left_lying())
-    return {KILO_KEY_REASON_LEFT_LYING, "nobody has moved him yet: only a person gets him up"};
+  if (by.why == nullptr && asked.has(KILO_TURN_FLAGS_GET_UP) && asked.r.asker == KILO_REQUEST_ASKER_MIND && !started())
+    return {KILO_KEY_REASON_LEFT_LYING, "nobody has moved him since he was switched on: only a person gets him up"};
   return by;
 }
 

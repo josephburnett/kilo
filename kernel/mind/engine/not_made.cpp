@@ -12,7 +12,7 @@ const char* not_made_words(uint8_t why) {
     case KILO_NOT_MADE_EDGE: return "too close to the edge of his feet, or something else on the floor";
     case KILO_NOT_MADE_FRAMES: return "too many frames";
     case KILO_NOT_MADE_NO_WAY: return "no way there keeps the weight inside what carries him";
-    case KILO_NOT_MADE_RISKY: return "risky by the model: only from the laptop";
+    case KILO_NOT_MADE_RISKY: return "risky by the model";
     case KILO_NOT_MADE_NO_CROUCH: return "no crouch with the hind feet under the knees";
     case KILO_NOT_MADE_NO_SETTLE: return "no settle puts the tail's tip down with him on all four feet";
     case KILO_NOT_MADE_SETTLE_FALLS: return "no settle he gets to from the crouch without a fall";

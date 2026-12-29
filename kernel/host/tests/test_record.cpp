@@ -181,12 +181,11 @@ void test_battery_records() {
 void test_choice_and_state_records() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.behaviour = true;
   cfg.seed = 3;
   Rig r(cfg);
   r.start();
-  r.run_ms(4000);
-  const uint32_t ticks = r.mind.runner().ticks(), want = (4000 + 100) / 100;  // (start() ran 100 ms)
+  r.key(0xE0, 4100);  // A5
+  const uint32_t ticks = r.mind.runner().ticks(), want = 4100 / 100;
   CHECKF(ticks + 1 >= want && ticks <= want + 1, "%u ticks of the behaviour in 4.1 s: not 10 a second", (unsigned)ticks);
   std::vector<Rec> rs = r.records();
   size_t choices = 0, states = 0, activities = 0;

@@ -461,9 +461,8 @@ assert len(t) >= 5 and 4.5 <= sum(gaps) / len(gaps) <= 6.5, t
 EOF
     kilo --host "$H" posture stand --for 1 > cli_posture.txt
     kilo log --host "$H" --lines 30 --duration 1 > cli_log.txt
-    # Controller loss -> REST, seen in the body's telemetry by an observer: hold LIMP
-    # (mode LIMP), kill -9 the holder (its socket closes), and the mind latches REST
-    # (mode IDLE, servos powered).
+    # The controller lost, seen in the body's telemetry by an observer: hold LIMP (mode LIMP), kill -9 the
+    # holder (its socket closes), and he stays as he is.
     "$PYTHON" -m kilo.cli --host "$H" monitor --json --rate 20 > cli_watch.jsonl &  # (no function: $! must be python)
     local watch=$! limp
     wait_for cli_watch.jsonl '"mode"'
@@ -472,20 +471,21 @@ EOF
     wait_for cli_watch.jsonl '"mode": "LIMP"'
     kill -9 $limp
     wait $limp 2>/dev/null || true
-    wait_until 60 watched_last IDLE
+    sleep 3  # (long past the socket's end, for a move he should not make)
+    watched_last LIMP || fail "he did not stay as he was"
     kill $watch
     wait $watch 2>/dev/null || true
     stop_mind
     recorded mind.blocks <<'EOF'
 r = Run(sys.argv[1])
 asked = r.all("REQUEST", asker=P.RequestAsker.LAPTOP, what=P.RequestWhat.POSTURE)
-STAND, REST, LIMP = P.Posture.STAND, P.Posture.REST, P.Posture.LIMP
-check([(q["posture"], q["accepted"]) for q in asked] == [(STAND, 1), (REST, 1), (LIMP, 1), (REST, 1)],
-      f"the mind latched STAND, REST as it was let go, LIMP, and REST once its holder died: {asked}")
+STAND, LIMP = P.Posture.STAND, P.Posture.LIMP
+check([(q["posture"], q["accepted"]) for q in asked] == [(STAND, 1), (LIMP, 1)],
+      f"the laptop's STAND and its LIMP, and nothing as it let go or its holder died: {asked}")
 flags = [bool(a["flags"] & P.ActivityFlags.LAPTOP) for a in r.all("ACTIVITY")]
 check(sum(b and not a for a, b in zip([False] + flags, flags)) == 2 and not flags[-1], f"the laptop held him twice: {flags}")
 modes = [json.loads(x)["mode"] for x in open("cli_watch.jsonl") if x.endswith("\n")]
-print(f"   controller killed: modes {modes[0]} -> LIMP x{modes.count('LIMP')} -> {modes[-1]} (REST)")
+print(f"   controller killed: modes {modes[0]} -> LIMP x{modes.count('LIMP')} -> {modes[-1]}")
 r.link_is_clean()
 # kilo log --host brings the mind's own lines: the history, then those written while it listened
 brought("mind.log", "cli_log.txt")
@@ -1102,8 +1102,12 @@ EOF
 }
 
 section_behaviour_idle() {
-    script <<< end
-    twice 5 --behaviour --seed 3
+    script <<'END'
+wait 0.5
+ir 0xE0      # A5
+end
+END
+    twice 9 --remote --seed 3
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
 check([c["chosen"] for c in r.all("CHOICE")] == ["idle"], f"idle, and nothing else: {r.all('CHOICE')}")
@@ -1118,7 +1122,9 @@ EOF
 
 section_behaviour_reacts() {  # perception and the behaviour runner on the virtual body's IMU: a tilt, a fall
     script <<'END'
-wait 2.24     # well into the sit he starts with
+wait 0.5
+ir 0xE0      # A5: he sits down first
+wait 5.5
 att 40 0     # nose down 40 deg: tilted (> 25 for 0.5 s)
 wait 1.5
 att 0 0      # level again
@@ -1128,7 +1134,7 @@ wait 1.5
 att 0 0
 end
 END
-    twice 9 --behaviour --seed 3
+    twice 13 --remote --seed 3
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
 fell = [e for e in r.body_sent(P.Event) if e.code == P.EventCode.FELL]

@@ -59,17 +59,12 @@
 // while sitting": shoulders and knees back, the head pulled up, the tail up,
 // held 0.9 s, back to SIT.
 //
-// The tricks (Random mode only): now and then, sitting or
-// standing, one of the personality's alive.tricks instead of a small move,
-// every one the movement engine's, made by the mind's one maker (engine/maker.h:
-// this layer asks last of all who ask) when drawn, from the pose he holds and
-// back to it: the stretch (engine/stretch.h), the face wash (engine/paw.h,
-// either side, two to four strokes; sitting, he stands up for it first), the
-// pee (engine/pee.h), and sniff and check around (the original's rows,
-// engine/skill.h), with the original's other tricks the model passes (the
-// maker's screen). The engine's own moves at alive.trick_speed x their pace (the stretch made
-// ahead at it); the wait between two
-// is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
+// The tricks (Random mode only): now and then, sitting or standing, one of all the tricks he has (engine/maker.h
+// trick_name) instead of a small move, made by the mind's one maker (this layer asks last of all who ask) from the pose
+// he holds and back to it: drawn by weight (pick_trick()), those on no key and those played least before the others, and
+// whatever the check expects of it: a play is how that is found out. One that begins standing only comes while he
+// stands. The engine's own moves at alive.trick_speed x their pace (the stretch made ahead at it), the original's at
+// theirs; the wait between two is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
 // comes twice in a row. A trick the maker refuses (its battery, as every
 // named move's: Requests::battery_allows) is not played: a TRICK_CHOICE record, no signal (one a
 // key asked for: below), and the next is drawn after the same wait. The small moves are not judged for
@@ -83,7 +78,7 @@
 // trick_asked() (Mind::alive_wake); a posture move under way (moving) is
 // waited for. Not sitting or standing in trick_wait_s, the asked tricks are
 // dropped. A trick a key asked for that does not play (the maker refuses it:
-// its battery, the model says it tips, the planner busy for another asker; the
+// its battery, no way made, the planner busy for another asker; the
 // player refuses it; the wait for sitting or standing runs out) is the key's
 // refusal: asked_refused() hands it to the remote once (remote.h
 // BehaviourHook::trick_refused), which counts it as the key's and the Mind
@@ -204,7 +199,7 @@ class Alive {
   // player is busy or refused it.
   bool flinch(request::Asker who);
   // A5 while the runner runs: one of the tricks, now or after what plays (see above). *what: the
-  // remote's log line. False: refused (one under way and one next already, or the personality has none).
+  // remote's log line. False: refused (one under way and one next already).
   bool request_trick(double now, const char** what);
   // The trick a key asked for that did not play, once: the remote's line ("random mode: hi asked for refused:
   // ..."), *reason (enum key_reason) the maker's or the request path's; null when none is owed.
@@ -237,6 +232,8 @@ class Alive {
   uint32_t moves_of(AliveMove m) const { return counts_[(int)m]; }
   AliveMove last_move() const { return last_; }
   void metrics_line(char* out, uint32_t n) const;
+  // The next trick drawn, one of engine::trick_name's, from this posture: never `avoid`.
+  int pick_trick(int avoid, uint8_t from);
   // For the tests: plan one move as poll() would, nothing sent (the pose drawn into *pose when not null);
   // scale: the body's share (and a sitting move's amplitude) as poll() scales it down after the model said
   // the drawn one tips him (1: as drawn).
@@ -266,9 +263,7 @@ class Alive {
   const char* ask_play(request::Asker who);
   bool play_move(AliveMove m, double now, bool standing);
   bool ready(uint8_t where, uint8_t posture) const;
-  int pick_trick(int avoid);
-  const char* trick_name(int k) const;  // k < the personality's count: its trick; past it, skill k - count
-  bool in_pool(int skill) const;        // a skill the random mode may draw now (engine/skill.h)
+  uint8_t posture_for_trick() const;  // enum posture: the one a trick now begins in
   void drop_asked(const char* why, bool refused);
   void refuse_asked(const char* name, const char* why, uint8_t reason);
   bool play_trick(double now);
@@ -281,7 +276,7 @@ class Alive {
   request::Requests& req_;
   const state::Owner& owner_;  // who has the body
   const tricks::TrickPlayer& player_;
-  engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
+  engine::Maker& maker_;  // makes the tricks, asked through req_ as for every other asker
   LogRing& log_;
   SeededRandom rng_;
   const AliveNumbers& n_;  // this layer's numbers, of Kilo's body (state/kilo.h Body)
@@ -310,6 +305,7 @@ class Alive {
   const tricks::Trick* lib_ = nullptr;  // the last one started
   const char* lib_name_ = "";
   uint32_t lib_play_ = 0;
+  uint16_t drawn_plays_[engine::kTricks] = {};  // of each trick, played by this layer since the start
   int last_trick_ = -1, pending_k_ = -1, queued_k_ = -1;
   bool pending_ = false, queued_ = false, asked_playing_ = false;
   double trick_at_ = 0, pending_at_ = 0;

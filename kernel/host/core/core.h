@@ -335,7 +335,7 @@ int kc_replay_walked(const kc_replay* r, uint8_t* lean, uint8_t* heading, uint8_
 struct kc_owner {
   uint8_t holder, asker;
   uint16_t flags;
-  uint8_t left_lying, turns, ruled, reason;  // turns: the recording says what it was told (TURN)
+  uint8_t started, turns, ruled, reason;  // turns: the recording says what it was told (TURN)
   char name[24], why[80];
 };
 int kc_replay_owner(const kc_replay* r, kc_owner* out);

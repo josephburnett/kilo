@@ -30,7 +30,7 @@ in protocol/wire.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
     hl.trick("hi")                              # one of the original firmware's tricks (TRICK; again: stop)
     hl.bench(count=32)                          # [P.HostBenchResult]: the SD card's write times (controller)
     hl.rec_save(); hl.rec_delete(boot)          # a save to the card now; earlier boots' recordings off the card
-    hl.close()                                  # the mind latches REST if this was the controller
+    hl.close()                                  # he stays as he is
 
 Every command gets exactly one reply carrying its seq (STATUS for
 STATUS_REQ, WALK_INFO for WALK_LIST, RESULT otherwise); ``command()`` raises
@@ -241,8 +241,8 @@ class HostLink:
         return self.request(P.HostStatusReq())
 
     def take_control(self, keepalive: bool = True) -> None:
-        """Become the controller. With keepalive the mind drops control (and
-        latches REST) after host.keepalive_timeout_ms of silence; a thread
+        """Become the controller. With keepalive the mind drops control after
+        host.keepalive_timeout_ms of silence; a thread
         here sends KEEPALIVE every host.keepalive_send_ms until close()."""
         self.command(P.HostControl(take=1, keepalive=int(keepalive)))
         if keepalive and self._keepalive is None:

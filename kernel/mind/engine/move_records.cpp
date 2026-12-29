@@ -124,9 +124,9 @@ kilo_rec_check_t check_record(uint32_t run, const Checked& c) {
   r.balance = c.balance.says;
   r.load = c.load.says;
   r.group = c.load.group;
-  r.over = c.over() ? 1 : 0;
   r.held = c.load.held;
   r.gave = c.load.gave;
+  r.expects = c.expects;
   return r;
 }
 

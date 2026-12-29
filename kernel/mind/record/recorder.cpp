@@ -213,7 +213,7 @@ void Recorder::foreseen(const tricks::TrickPlayer& p, const tricks::PlayResult& 
     const kilo_rec_foreseen_t says = engine::foreseen_record(trick_, p.foreseen());
     typed_at(now, KILO_WALK_RECORD_FORESEEN, &says, sizeof says);
     const kilo_rec_check_t c = engine::check_record(trick_, r.check);
-    typed_at(now, KILO_WALK_RECORD_CHECK, &c, sizeof c, r.check.margin != nullptr ? r.check.margin : "");
+    typed_at(now, KILO_WALK_RECORD_CHECK, &c, sizeof c, "");
   }
   if (p.stops().done && stops_ != r.play && checked_ == r.play) {
     stops_ = r.play;

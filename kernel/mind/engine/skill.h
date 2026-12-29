@@ -37,13 +37,8 @@
 //    it as each pose's expected attitude, logs it against the reading, and
 //    the flight recorder keeps it (`kilo log trick`), so every run is
 //    predicted-against-measured data for the model.
-// 5. Before anything plays, the same prediction is held against the margins of
-//    the one check (engine/check.h past_margins, spec [loops.check]): a trick
-//    past one of them is "risky", played only when the laptop asks
-//    (Use::Laptop), never from a key or the random mode. Trick.checks says that
-//    these are what it is held to, in place of the verdict every other move
-//    has (he goes over in one of the models the predictor follows), which
-//    passes boxing, high five and hands up and refuses scratch.
+// Every one is made for whoever asks, and plays: what the model and his recorded plays expect of it is the one check's
+// to say (engine/check.h), as of every move. The watch's band is the nominal model's (Trick.nominal_band).
 //
 // Nothing here is tuned per skill: what the original wrote is played, and the
 // model's prediction says how it should go. Made a slice at a time
@@ -69,6 +64,7 @@ struct SkillInfo {
   const char* token;   // the original's ("pu")
   const char* words;   // what a cat owner would call it ("push-ups")
   const int8_t* data;  // the original's array, as written in legacy/InstinctNybble.h
+  bool standing_first = false;  // begun standing only: sitting or resting he stands up first (the owner's choice)
 };
 constexpr int kSkillCount = 22;
 extern const SkillInfo kSkills[kSkillCount];  // in the original's order
@@ -95,21 +91,16 @@ bool convert(const BodyModel& m, const SkillInfo& s, Converted* c);
 // A row of the original as Kilo's joints (canonical order), before any clamp: for the tests.
 void original_row(const SkillInfo& s, int row, Joints* j);
 
-// What the model says of a skill played from its posture and back (the rest finder, rigid).
-struct Screen {
-  bool done = false;
-  bool risky = false;
-  const char* why = "";      // risky: why ("on his side", ...); else ""
+// How a skill goes by the model, from its posture and back (the rest finder, rigid): the attitudes for the log's line, and
+// what its ways back keep.
+struct SkillPath {
   real nose_up_lo = 0, nose_up_hi = 0;  // the body's pitch along it, degrees, nose up +
   real roll_most = 0;        // the largest roll, degrees (either side)
   real margin = 0;           // the least margin of the centre of mass inside what carries him, mm
   real drop = 0;             // the largest topple, mm
   real load = 0;             // the most a leg servo holds along it, kg cm (worst_load)
-  uint32_t contacts = 0;     // everything that touched the floor
-  uint8_t from = KILO_POSTURE_STAND;
   real start_pitch = 0;      // nose up in the posture it starts from (sitting: about 28)
-  // The way back to his posture, as made (Skills::finish; the screen of every skill before it is made: the
-  // straight line): the least margin along it (from the last row on), and along the way a stop takes from
+  // The way back to his posture, as made (Skills::finish): the least margin along it (from the last row on), and along the way a stop takes from
   // each row (a landing, else the straight line to the posture), the least of them.
   real back_margin = 1e9f;
   real stop_margin = 1e9f;
@@ -122,8 +113,6 @@ struct Screen {
   }
 };
 
-// Who asks: a key and the random mode get only what the screen passes; the laptop gets all.
-enum class Use : uint8_t { Key, Random, Laptop };
 constexpr uint8_t kOwnPosture = 0xFF;
 
 // A straight move in joint space followed through the rest finder a sample at a time, its least
@@ -146,22 +135,13 @@ class Straight {
 
 class Skills {
  public:
-  // Screen skill i (or every skill: screen_all), at most `steps` rest steps; true when done.
-  bool screen_all(const BodyModel& m, uint32_t steps);
-  bool all_screened() const { return si_ >= kSkillCount; }
-  bool screened(int i) const { return i >= 0 && i < kSkillCount && screens_[i].done; }
-  const Screen& screen(int i) const { return screens_[i]; }
-  // A skill a key or the random mode may play: screened and not risky.
-  bool allowed(int i) const { return screened(i) && !screens_[i].risky; }
-
-  // Ask for skill `name` for `use`: Ready (trick()), Planning (plan() each pass), Failed (why(): no such
-  // skill, risky for a key or the random mode, no way made). Asked again for the same, it goes on.
+  // Ask for skill `name`: Ready (trick()), Planning (plan() each pass), Failed (why(): no such skill, no way made). Asked again for the same, it goes on.
   // at: the posture he is in (STAND, SIT or REST: the trick starts there and comes back to it; another,
   // kOwnPosture: the skill's own, the one nearer its first row).
-  PlanState ask(const BodyModel& m, const char* name, Use use, const Start& at = kOwnPosture);
+  PlanState ask(const BodyModel& m, const char* name, const Start& at = kOwnPosture);
   PlanState plan(const BodyModel& m, uint32_t steps);
   PlanState state() const { return state_; }
-  bool build(const BodyModel& m, const char* name, Use use = Use::Laptop, const Start& at = kOwnPosture);  // tests, tools
+  bool build(const BodyModel& m, const char* name, const Start& at = kOwnPosture);  // tests, tools
 
   const tricks::Trick& trick() const { return made_[cur_].trick; }
   const NotMade& not_made() const { return why_; }
@@ -170,7 +150,7 @@ class Skills {
   int first_row() const { return row0_; }  // the frame the original's first row is (after the way in)
   int trimmed() const { return trimmed_; }  // the original's last rows left out for the engine's way back
   int rows_end() const { return row_end_; }  // ...and the frame after its last row (the way back starts)
-  const Screen& made_screen() const { return made_[cur_].screen; }  // the prediction of the trick as made
+  const SkillPath& path() const { return made_[cur_].path; }  // how the trick as made goes
   // The trick a make must not write: the one the player last started (null: none), playing or ended (the
   // mind reads its end posture after). The tricks made are kept in two places, so a make goes on while one
   // of them plays (engine/maker.h: one Skills for every asker).
@@ -188,22 +168,12 @@ class Skills {
   void finish(const BodyModel& m);
   void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
 
-  // the screen, a skill at a time
-  Screen screens_[kSkillCount];
-  int si_ = 0;
-  Predictor screen_path_;
-  tricks::Trick screen_trick_ = {};
-  tricks::Keyframe screen_frames_[kSkillRows + 2] = {};
-  Joints screen_at_[kSkillRows + 2] = {};
-  bool screen_busy_ = false;
-
   // the trick being made
   PlanState state_ = PlanState::None;
   Step step_ = Step::In;
   int want_ = -1;
   Start want_at_;                       // asked from
   uint8_t home_ = KILO_POSTURE_STAND;   // the posture it starts from and returns to
-  Use use_ = Use::Laptop;
   Converted c_;
   Joints base_ = {};
   PostureMove posture_;
@@ -243,13 +213,12 @@ class Skills {
     const char* names[tricks::kMaxFrames] = {};
     uint8_t land[tricks::kMaxFrames] = {};
     tricks::Trick trick = {};
-    Screen screen;
+    SkillPath path;
   };
   Made made_[2];
   int cur_ = 0;
   const tricks::Trick* keep_ = nullptr;
   NotMade why_;
-  char why_buf_[96] = {};
   // the rows' angles past what each joint reaches (its servo's travel, Kilo's calibration): clamped there
   // when made (butt_up asked the left front leg 17.5 and 27.75 deg past it), logged once a skill
   Log* log_ = nullptr;
