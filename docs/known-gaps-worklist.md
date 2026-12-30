@@ -2731,3 +2731,12 @@ Where the code is not yet one path, one model and one stream.
       one leg. He is safe there and explores nothing.
     - To close: what his floors answer (616, 633); a turn's own pivot (556), so that a turn away from an edge beside him
       is held by less ground.
+
+637. **With his head as near the floor as lying has it, the distance sensor says nothing.**
+    - Gap: on his way down to lying, and in a trick that brings his head to the floor, the sensor read 31 to 80 mm with
+      nothing before him (the lie-downs of boots 51, 52 and 57: the floor, once or twice over, where the beam's rule had
+      its echo end at 50 to 68 mm), and his eyes showed the guard's red for about a second. While the beam's near rim
+      meets the floor nearer than `[loops.posture]` floor_min_mm, every reading is now the floor's, as when he lies
+      (`state/sensed.cpp`). So a thing held before his nose in that second is not seen either; the guard may not act in
+      a posture move or a trick in any case. What the sensor really reads under 4 cm is not measured.
+    - To close: the sensor's readings against a ruler from 10 to 60 mm (item 455's measurement, carried on downward).
