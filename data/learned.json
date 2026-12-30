@@ -2015,7 +2015,7 @@
    {"number":"model.sway.leg_damping_g_s","of":"readings of an axis in a walk","unit":"deg","shortest":false,"at":[18000.0,36000.0,50400.0,72000.0,100800.0,144000.0,288000.0],"square":[2592.148,2412.716,2400.194,2778.465,4912.086,5436.908,164090.7],"n":[2226.0,2226.0,2226.0,2226.0,2226.0,2226.0,2226.0]}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":19,"past":10,"usual":29.44,"most":29.44},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":19,"past":10,"usual":29.5,"most":29.5},
    {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":19,"past":2,"usual":24.62,"most":24.69},
    {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":19,"past":2,"usual":10.03,"most":10.12},
    {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":19,"past":1,"usual":10.03,"most":10.12},
