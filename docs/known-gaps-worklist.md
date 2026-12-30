@@ -2671,8 +2671,8 @@ Where the code is not yet one path, one model and one stream.
       third look between the two (`[loops.explore]` look_down_deg, 40 degrees down), with the head to each side, hears
       up to 7 cm (frozen model) or 10 cm (live) from his middle and 8 to 14 cm ahead: with it the floor holds both
       front feet 65 to 73 mm on, a leg of 33 to 36 mm. On the made tops that answer a beam from 45 degrees, square to
-      him, he went 0.03 to 0.81 m in 4 to 8 minutes on the live model with no foot off (frozen: 0 to 0.03 m, item 636);
-      on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. Which beams
+      him, he went 0.03 to 0.84 m in 4 to 8 minutes on the live model and 0 to 0.80 m on the frozen one, with no foot
+      off; on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. Which beams
       his floors answer nobody has measured (616), so which of these his wood floor is is not known.
     - To close: the three looks' readings on his floors (`RANGE_GRID_RESIDUAL` at each, `FOOTING` ANSWERS). If a floor
       of his answers only the steepest look: a sensor that looks down beside his feet, or the owner's decision what he
@@ -2722,13 +2722,13 @@ Where the code is not yet one path, one model and one stream.
     - To close: the residual of each floor echo against the one before it and his steps between, as a stage; an echo
       that comes nearer by what he walked is a thing.
 
-636. **Beside an edge at a slant he stands, and on the frozen model the middle look holds no walk.**
+636. **Beside an edge at a slant he stands.**
     - Gap: with nothing assumed and the little about a foot no longer counted as floor towards an unheard edge
       (`map/footing.cpp` enclose), the made tops came to this (4 minutes each): an edge 60 mm to his left and 15 to 60
-      degrees off his heading: 0 mm walked on every kind of top that answers, both models (he neither walks along it
-      nor turns from it); a corner straight ahead on the diagonal, 6 cm on the live model. On the frozen model, whose
-      middle look hears 69 mm aside where his own neck's hears 103, the tops that answer from 45 degrees hold at most
-      one leg. He is safe there and explores nothing.
+      degrees off his heading: 0 mm walked on the tops that answer every look and on those that answer only steeply,
+      both models (he neither walks along it nor turns from it), 0 to 0.17 m on those that answer from 45 degrees; a
+      corner straight ahead on the diagonal: 5 to 9 cm. How far he gets on a made top hangs on small things: the same
+      top came to 0 or to 0.8 m as the order of his looks changed. He is safe there and explores little.
     - To close: what his floors answer (616, 633); a turn's own pivot (556), so that a turn away from an edge beside him
       is held by less ground.
 
