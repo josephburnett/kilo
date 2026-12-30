@@ -1001,13 +1001,25 @@ void test_card() {
   check_body_whole(rs);
 }
 
+// The estimator's worker with a hand on its landmarks: standing before a wall he moves the camera nowhere, so no point he
+// follows gets a distance, and keyframes with no landmark placed are no map (nothing of them is saved or loaded). The
+// tests of the map's file need a map: the landmarks he follows are given one distance, as a step aside would give them.
+struct Placing final : map::Worker {
+  using map::Worker::Worker;
+  void picture(const Seen& seen) override {
+    map::Worker::picture(seen);
+    for (map::Landmark& l : estimate_.landmark)
+      if (l.used() && !l.placed() && l.track != map::kNoTrack) l.rho = 1.0f / 800, l.var = l.rho * l.rho / 100, l.flags |= map::Landmark::kPlaced | map::Landmark::kTell;
+  }
+};
+
 // A boot with a card and the estimator, before a wall.
 struct Boot : CardVisionRig {
-  std::unique_ptr<map::Worker> map;
+  std::unique_ptr<Placing> map;
   // (a wall that stands still before him: corners to follow, and a keyframe of them)
   // own_core: nobody steps the estimator's worker but the test (on the Pi: its core).
   explicit Boot(FakeCard& c, bool own_core = false)
-      : CardVisionRig(c, 64u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, 0); }), map(new map::Worker(body.clock, mind.kilo().body)) {
+      : CardVisionRig(c, 64u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, 0); }), map(new Placing(body.clock, mind.kilo().body)) {
     mind.attach_map(*map, own_core);
   }
   std::vector<uint8_t> files() {
