@@ -154,11 +154,11 @@ owed = [3, 4, 5, 20]
 ["kernel/mind/engine/sway.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8, 64]
 
-["kernel/mind/engine/walk_records.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [62, 62]
-
 ["kernel/mind/engine/three_feet.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 8, 60]
+
+["kernel/mind/engine/walk_records.cpp"]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [62, 62]
 
 ["kernel/mind/engine/walker.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [480, 480, 480, 480]
@@ -200,12 +200,21 @@ owed = [3, 4, 5, 20]
 ["kernel/mind/learn/fit.cpp"]
 "constants of statistics, steps of a search, sizes" = [0.0001, 0.1, 0.25, 0.5, 2, 5, 10, 11, 15, 19]
 
+["kernel/mind/learn/gathered.h"]
+"constants of statistics, steps of a search, sizes" = [0.5]
+
 ["kernel/mind/learn/held.cpp"]
 "constants of statistics, steps of a search, sizes" = [480]
 owed = [0.3, 200000, 200000, 300000, 1000000]
 
 ["kernel/mind/learn/lag.cpp"]
-"constants of statistics, steps of a search, sizes" = [0.5, 0.5, 0.8, 5]
+"constants of statistics, steps of a search, sizes" = [0.5, 0.8, 5]
+
+["kernel/mind/learn/neck.cpp"]
+"constants of statistics, steps of a search, sizes" = [0.001, 0.001, 0.001, 0.001, 0.001, 0.02, 0.05, 0.05, 0.5, 3, 6, 8]
+
+["kernel/mind/learn/neck.h"]
+"constants of statistics, steps of a search, sizes" = [6]
 
 ["kernel/mind/learn/pack.cpp"]
 "constants of statistics, steps of a search, sizes" = [0.0001, 0.25, 100, 1000000]
@@ -298,6 +307,9 @@ owed = [10000]
 
 ["kernel/mind/map/store.h"]
 "the file's layout: its header's length, a number's bytes, its version" = [2, 2, 80]
+
+["kernel/mind/measure/head_sweep.h"]
+"counts and sizes: the looks of the sweep, which its script lists" = [12]
 
 ["kernel/mind/measure/measure.cpp"]
 "counts and sizes of the script, POSE's largest attitude" = [480, 480, 1000000]

@@ -132,12 +132,13 @@ struct Made {
   std::unique_ptr<Run> run;
   std::unique_ptr<Scene> scene;
 };
-constexpr const char* kNames[] = {"pan", "walk", "turn", "sway", "table"};
+constexpr const char* kNames[] = {"pan", "walk", "turn", "sway", "table", "sweep"};
 //   pan     he stands and looks about: left, right, up and down
 //   walk    straight past boxes, 8 s
 //   turn    in place, to the left and back
 //   sway    a slow walk with the head held to the side: he rocks and what he sees goes by
 //   table   he stands by the edge of a table and looks down over it
+//   sweep   he stands and his head makes its slow sweep (measure/head_sweep.h): what his neck is learned from
 // off, seeing: null: exact. false: no such name.
 bool named(const std::string& name, uint32_t seed, const kilo::state::Body& body, Made* out, const Off* off = nullptr,
            const Seeing* seeing = nullptr);

@@ -45,6 +45,8 @@ void test_frames() {
   ModelNumbers n;
   const double turned[3] = {4, -3, 2};
   std::copy(turned, turned + 3, n.model.camera.turned_deg);
+  const double tip = 47, lean = -4, pan = 0.9, tilt = 0.8;  // a neck that is not upright, and servos that turn less than told
+  n.model.head.pan_tip_deg = tip, n.model.head.pan_lean_deg = lean, n.model.head.pan_scale = pan, n.model.head.tilt_scale = tilt;
   const state::Body& b = *body_with(n);
   state::Where w;
   w.x = 320, w.y = -150, w.heading = 70, w.height = 82, w.pitch = 6, w.roll = -9;
@@ -55,7 +57,10 @@ void test_frames() {
   const auto& c = n.model.camera;
   P3 p = {900, -100, -50};
   p = about(2, turned[0], about(1, -turned[1], about(0, -turned[2], p))) + P3{c.place_mm[0], c.place_mm[1], c.place_mm[2]};
-  p = about(2, h.pan, about(1, -h.tilt, p)) + P3{(double)b.head.neck_x_mm, 0, (double)b.head.neck_z_mm};
+  // (the tilt first, which rides on the pan; the pan about the neck's axis: into the axis's own frame, about its up, and out)
+  p = about(1, -tilt * h.tilt, p);
+  p = about(1, tip, about(0, -lean, about(2, pan * h.pan, about(0, lean, about(1, -tip, p)))));
+  p = p + P3{(double)b.head.neck_x_mm, 0, (double)b.head.neck_z_mm};
   p = about(2, w.heading, about(1, w.pitch, about(0, -w.roll, p))) + P3{w.x, w.y, w.height};
   const P3 got = cam.out({100, 50, 900});
   CHECKF(apart(got, p) < 1e-6, "%.3f %.3f %.3f, by hand %.3f %.3f %.3f", got.x, got.y, got.z, p.x, p.y, p.z);

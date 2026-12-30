@@ -97,6 +97,10 @@ chin_z_mm = -17.0
 g = 18.0
 com_x_mm = 18.0
 com_z_mm = 8.0
+pan_tip_deg = 0.0
+pan_lean_deg = 0.0
+pan_scale = 1.0
+tilt_scale = 1.0
 
 [model.inertia]
 frame_box_mm = [130, 60, 45]

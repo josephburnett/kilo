@@ -41,6 +41,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       runner_hook_(*this),
       remote_(link_, req_, clock, log_, kilo_.body.numbers),
       measure_(link_, req_, clock, log_, kilo_.body, kilo_.now.sensed.still),
+      sweep_(kilo_.body.numbers, *this),
       measure_hook_(*this),
       intent_(link_, clock, log_, req_, kilo_.now.sensed.estimator, kilo_.body.numbers.loops.intent),
       posture_hook_(*this),
@@ -512,6 +513,10 @@ void Mind::poll() {
   walker_.poll();
   lap("the walker");
   measure_.poll();
+  // the head's sweep goes on only while nothing else moves him (a small idle move aside: the neck's fit leaves its pictures out)
+  const state::Owner& has = kilo_.now.owner;
+  if (sweep_.on() && (has.trick() || has.walking() || has.posing() || has.measuring() || has.limp() || has.maintenance() || has.asleep())) sweep_.stop();
+  sweep_.poll(now);
   lap("the self-measurement");
   player_.poll();
   lap("the trick player");
@@ -1653,7 +1658,22 @@ bool Mind::forward_key(const remote::Key& key) const {
 
 // TRICK over the host channel: any trick he has, through the remote as a trick key (remote.h: made from the model, played,
 // logged and recorded the same).
+bool Mind::sweep_look(const measure::SweepLook& look) {
+  own_move(look.for_s);
+  return req_.ask(request::Request::head(request::Asker::Measure, look.pan, look.tilt, look.dps)).accepted;
+}
+
+bool Mind::sweep_sight(bool on) { return req_.ask(request::Request::seeing(request::Asker::Measure, on)).accepted; }
+
+// (`head_sweep` is no trick: the head's slow sweep, measure/head_sweep.h, asked the same way so that no message is added for it)
 const char* Mind::laptop_trick(const char* name) {
+  if (str_eq(name, "head_sweep")) {
+    if (kilo_.now.owner.maintenance()) return state::Owner::words(KILO_ACTIVITY_MAINTENANCE);
+    if (kilo_.now.owner.limp() || kilo_.now.owner.asleep()) return "he is limp or asleep: the head is not held";
+    if (kilo_.now.owner.trick() || kilo_.now.owner.walking() || kilo_.now.owner.posing() || kilo_.now.owner.measuring()) return "he is moving";
+    if (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) return "the exploring mode has his head: end it first";
+    return sweep_.begin(clock_.now_us());
+  }
   if (kilo_.now.owner.maintenance() && engine::find_trick(name) >= 0) {
     remote_.laptop_trick(name);  // recorded as refused
     return state::Owner::words(KILO_ACTIVITY_MAINTENANCE);

@@ -144,7 +144,8 @@ struct Request {
   static Request looking(Asker who, bool on);  // a sight session
   static Request seeing(Asker who, bool on);   // sight in use for as long as the asker's mode lasts
   double pan = 0, tilt = 0;  // Head: degrees, + left, nose up
-  static Request head(Asker who, double pan_deg, double tilt_deg);
+  double dps = 0;            // ... and how fast it goes there, deg/s; 0: at the rate of his own looks (head_rate()); never faster than [head] speed_dps
+  static Request head(Asker who, double pan_deg, double tilt_deg, double dps = 0);
 };
 
 struct Answer {

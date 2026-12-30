@@ -123,8 +123,21 @@ sign = 1.0
 #             INFERRED, not seen: fitting the lying simulator to the
 #             recorded get-ups of the old firmware, every variant that got
 #             him up from his back as it did on Kilo (13 of 574) has it
+#   The neck, as his pictures show it turn (state/view.h head_in_body, the one place that has it; learned by
+#   [learning] neck_learn from the stretches in which he stands still and only his head moves):
+#   pan_tip_deg   the axis the pan servo turns the head about, its top tipped forward from his body's upright
+#   pan_lean_deg  ...and leaned to his left
+#   pan_scale     the degrees the pan servo turns the head for each degree it is told, as they show by the model's
+#                 lens ([model.camera] focal): the two together say how a picture moves
+#   tilt_scale    the same of the tilt servo, which rides on the pan
+#   The tip is measured against the way the camera looks when the tilt is told 0: a camera pitched in the head
+#   ([model.camera] turned_deg) reads as a tip of the axis, and no picture tells the two apart.
 [model.head]
 pan_sign = 1.0
+pan_tip_deg = 0.0
+pan_lean_deg = 0.0
+pan_scale = 1.0
+tilt_scale = 1.0
 
 # Corrections to the model above for this robot: what a self-measurement
 # finds (`kilo model fit --apply` writes them), or what predicts the floor
@@ -292,6 +305,10 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "MEASUR
 "correction.tripod_lean_deg" = ["on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", "deg", "MEASURED: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"]
 "tail.sign" = ["+1: a positive tail angle swings the tip left, -1 right", "", "CHOSEN: NOT KNOWN; the owner's report (2026-12-04, in SIT at -60 the tip lies on his left) says -1; to measure it: the self-measurement's swings of the tail (item 7)"]
 "head.pan_sign" = ["+1: a positive head turn looks left, -1 right, 0 not known", "", "CHOSEN: inferred from the lying fit to the recorded get-ups (2026-12-01), not seen; to measure it: the self-measurement's turns of the head (item 7)"]
+"head.pan_tip_deg" = ["the axis the head pans about: its top tipped forward from the body's upright", "deg", "CHOSEN: upright until his recordings say; to measure it: the head's slow sweep while he stands still (kilo measure head), by [learning] neck_learn (item 595)"]
+"head.pan_lean_deg" = ["...and leaned to his left", "deg", "CHOSEN: none until his recordings say; to measure it: as pan_tip_deg (item 595)"]
+"head.pan_scale" = ["the degrees the pan servo turns the head for each degree told, by the model's lens", "", "CHOSEN: 1 until his recordings say; to measure it: as pan_tip_deg (item 595)"]
+"head.tilt_scale" = ["the same of the tilt servo", "", "CHOSEN: 1 until his recordings say; to measure it: as pan_tip_deg (item 595)"]
 "travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "MEASURED: kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69), the first of which no longer counts: he had turned 65 degrees (kilo.logs.walks over data/)"]
 "travel.trot_ground_frac" = ["the trot: the same", "", "CHOSEN: assumed: one clean wall measurement of the step clock's trot went 0.71 (the tuned planner's 0.52); to measure it: trots at a wall (kilo log wall) (item 14)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "CHOSEN: assumed: one short crawl toward a wall went 1.06 over 120 mm; to measure it: crawls at a wall (kilo log wall) (item 14)"]

@@ -714,6 +714,23 @@ settle_ticks = 30              # ticks: a diagonal counts this long after its sp
 least = 4                      # a group's tip is read from this many diagonals ...
 draws = 200                    # ...and its spread is over its diagonals drawn again this many times
 
+# The neck learned from his pictures (kernel/mind/learn/neck.h, on the laptop only). Chosen by hand.
+[loops.neck]
+points_min = 8                 # two pictures' turn is read from the points both have when there are this many
+point_off_px = 1.5             # px of the working picture: a point further than this from where the pictures' turn has it is left out of it
+told_min_deg = 0.5             # deg: a pair of pictures counts when the head was told to turn at least this far about the time between them
+steady_pct = 20                # %: the head is told to turn steadily when the halves of the time about a pair differ by no more than this of the turn
+stretch_pairs = 15             # pairs one after the other are one stretch up to this many: a second of pictures
+pairs_min = 40                 # a boot says a neck from this many pairs ...
+span_min_deg = 15.0            # deg: ...in which the pan was told over at least this, and the tilt
+late_most_ms = 120.0           # ms: the head is looked for this much earlier or later than its keys and the servos' model have it, at most
+picture_pm = 0.08              # a servo's share read from the picture's own motion is known no better than this: that motion is the whole picture's, which on made sweeps reads a turn 8 % longer than its middle does
+left_most_pct = 50             # %: a boot says a neck when the fitted one leaves at most this of how its pictures turned
+tip_tol_deg = 1.0              # deg: the model's axis is another than the recordings' from this on
+share_tol = 0.02               # ...and a servo's share, or the lens
+rounds = 30                    # the fit goes round this often at most
+draws = 100                    # its spread is over the stretches drawn again this many times
+
 # The model's numbers found by prediction: what he was sent replayed on the dynamics against what the tilt sensor read
 # (kernel/mind/learn/fit.h, on the laptop only). First each number a fit may change: the step its slope is taken over
 # either side, and the least and the most that is plausible for him. All chosen by hand; block_pm_scale from made-up runs.
@@ -1006,6 +1023,10 @@ tail_swing_deg = 45            # deg: the tail swung this far each way
 turn_ticks = 15                # ticks: ...each turn in this ...
 turn_hold_ticks = 25           # ticks: ...held this long ...
 turn_repeats = 3               # ...each way this many times
+sweep_pan_deg = 60             # deg: the head's slow sweep (measure/head_sweep.h) pans this far each way ...
+sweep_tilt_deg = 20            # deg: ...and nods this far up and down
+sweep_dps = 15                 # deg/s: ...this fast: his pictures then smear under [model.points] blur_px at his longest exposure (16 ms: 22 deg/s), so points are followed all the way
+sweep_hold_s = 1.0             # s: ...and it is still this long at each end
 touch_mm = 0.1                 # mm: a foot this close to the plane of the others stands on it
 crossing_front_mm = 8          # mm: the model's crossing, the feet's x where he tips onto a lifted front foot, flat ...
 crossing_back_mm = 8           # mm: ...onto a lifted back foot ...

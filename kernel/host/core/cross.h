@@ -24,12 +24,44 @@ struct kl_gravity {
   double g, zeroed_g;  // how long it has gravity, the middle one; and with sources.gyro accel_offset_counts taken off
   double accel[3];     // g, the middle one's axes
 };
+// The neck as a recording's pictures show it (kernel/mind/learn/neck.h NeckSeen and NeckFit). A neck is six numbers: the
+// pan's axis tipped forward and leaned to his left (deg), the share of what they are told the pan and the tilt turn, the
+// lens over the model's, and how much later than the model has it the head is where it was told (ms).
+struct kl_neck {
+  int32_t by_points;           // from the points two pictures share (TRACKS); 0: from each picture's own motion (MOTION)
+  int32_t pairs, stretches;    // pairs of pictures with his body still and the head told to turn
+  double pan_deg, tilt_deg;    // how far apart the pan and the tilt were told over them
+  double far_mm;               // how far off what he looked at was, by the distance sensor (as far as it hears when nothing answered)
+  double off_axis;             // the lens's distance from the neck over that: the share near things may add to a turn; it is in each sd
+  int32_t any, rounds;         // any 0: too few of them to say a neck
+  double is[6], sd[6];         // sd NAN: the pairs do not tell that number (it is the plain one), or too few stretches
+  double held[6], held_sd[6];  // the same with the lens held at the model's: each servo's share is then what shows of it by that lens
+  double moved_deg;            // rms of the pictures' turn a pair
+  double left_deg;             // ... of what the fitted neck leaves of it
+  double left_held_deg;        // ... the one with the lens held
+  double left_plain_deg;       // ... a neck upright that turns all it is told, with the model's lens
+  double left_with_deg;        // ... the neck asked about (`with`); NAN: none asked
+  int32_t tied[2];             // the two numbers the pairs tie most to each other (their places in `is`)
+  double tied_by;              // -1 to 1
+};
+// One of its pairs of pictures: what the picture did and what a neck says it should have (deg: to the right, down, clockwise).
+struct kl_neck_pair {
+  double at_s;                 // the later picture's stamp
+  int32_t stretch;
+  double pan[2], tilt[2];      // what the head was told at the two, as the model's servos follow
+  double seen[3], said[3];
+};
 struct kc_replay;
 
 extern "C" {
 int kl_lags(const void* r, kl_lag* o, int cap);      // how many; the first cap of them in o
 int kl_quiets(const void* r, kl_quiet* o, int cap);
 int kl_gravities(const void* r, kl_gravity* o, int cap);
+// motions_only: as if the recording had no points. steady_only: only the pairs about which the head was told to turn
+// steadily. with: null, or six numbers. Always 1.
+int kl_neck_of(const void* r, int motions_only, int steady_only, const double* with, kl_neck* o);
+// The pairs with what the neck `with` (six numbers) says of each; how many, the first cap of them in o.
+int kl_neck_pairs(const void* r, int motions_only, int steady_only, const double* with, kl_neck_pair* o, int cap);
 // The records of the check that ran on the record just fed to a replay (core.h kc_replay_feed), k from 0: its kind (enum
 // walk_record) and its payload's bytes in out; 0: no more. BOARD_CLOCK: once its second is full.
 int kc_replay_checked(const kc_replay* r, int k, uint8_t* out, int cap, int* bytes);

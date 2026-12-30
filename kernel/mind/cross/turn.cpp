@@ -44,15 +44,17 @@ void apart(const Up& read, const Up& expected, double* pitch, double* roll) {
   *pitch = side > 0 ? (expected.y * w.z - expected.z * w.y) / side / kRad : 0;
 }
 
-void picture_turn(const double body[3], double pan0, double tilt0, double pan1, double tilt1, double out[3]) {
-  // the turn about ahead, left and up in his own axes, the head's pan with it
-  const double ahead = -body[1], left = body[0], up = body[2] + (pan1 - pan0);
-  const double pan = (pan0 + pan1) / 2, tilt = (tilt0 + tilt1) / 2;
-  const double cp = cos_deg(pan), sp = sin_deg(pan), ct = cos_deg(tilt), st = sin_deg(tilt);
-  const double f = ahead * cp + left * sp, l = left * cp - ahead * sp - (tilt1 - tilt0);  // the head's, before its tilt
-  out[0] = up * ct - f * st;     // the camera to the left: what it sees goes right
-  out[1] = -l;                   // nose down: up
-  out[2] = -(f * ct + up * st);  // clockwise from behind: anticlockwise
+void picture_turn(const state::Body& model, const double body[3], const state::Head& from, const state::Head& to, double out[3]) {
+  // the body's turn about ahead, left and up in its own axes; then the camera after it, in the camera's axes before
+  const state::Frame3 a = state::camera_in_body(model, from), b = state::turned_about({-body[1], body[0], body[2]}).of(state::camera_in_body(model, to));
+  state::Frame3 back;  // the camera before, in the one after: what it sees turns the other way than it does
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) {
+      back.R[i][j] = 0;
+      for (int k = 0; k < 3; k++) back.R[i][j] += b.R[k][i] * a.R[k][j];
+    }
+  const state::P3 w = state::turn_of(back);  // about the camera's right, down and ahead
+  out[0] = w.y, out[1] = -w.x, out[2] = w.z;
 }
 
 bool picture_place(const double turn[3], double x, double y, double* to_x, double* to_y) {

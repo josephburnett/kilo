@@ -1,9 +1,5 @@
 #include "learn/lag.h"
-#include <algorithm>
-#include <array>
-#include "cross/checks.h"
-#include "perception/approach.h"
-#include "proto/kilo_streams.h"
+#include "learn/gathered.h"
 
 namespace kilo {
 namespace learn {
@@ -120,19 +116,6 @@ Lag lag_of(const Pair& p, const ModelNumbers& n) {
 }
 
 // ---- what a recording has --------------------------------------------------------------------------------------
-namespace {
-
-// Where the keys had the head and his way ahead, as late as the servos follow them, at a reading.
-struct Way {
-  int64_t at_us;
-  double pan, tilt, ahead;
-};
-struct Attitude {
-  int64_t at_us;
-  double pitch, roll;
-  bool stream;
-};
-
 double between(const std::vector<Way>& w, double us, double Way::*v) {
   const auto b = std::upper_bound(w.begin(), w.end(), us, [](double t, const Way& x) { return t < (double)x.at_us; });
   if (b == w.begin() || b == w.end()) return NAN;
@@ -140,108 +123,7 @@ double between(const std::vector<Way>& w, double us, double Way::*v) {
   return p.*v + (us - (double)p.at_us) / (double)(q.at_us - p.at_us) * (q.*v - p.*v);
 }
 
-struct Gathered {
-  const state::Body& body;
-  const Values ls;
-  std::vector<Sample> samples;
-  std::vector<Way> ways;
-  std::vector<Attitude> attitudes;
-  perception::Range range{body.numbers};  // (its judgement of what is a reading; its median would add a lag of its own)
-  std::vector<Way> ranges;  // (ahead: the reading, mm; pan, tilt: where the beam was, his own turn with the head's)
-  std::vector<kilo_rec_motion_t> motions;
-  std::vector<std::pair<uint32_t, int64_t>> frames;
-  Values pack_counts;
-  Values board_s, mind_s, late_ms;  // the board's clock and the mind's at each reading since the board last started, and how late it was read
-  Pair joints{"joints", "board", "the keys sent (POSE, SET_HEAD)", "deg", NAN, {}, {}, {}};
-
-  Gathered(const Recording& r, const state::Body& b) : body(b), ls(lags(b.numbers)) {
-    joints.told_ms = b.numbers.sources.board.lag_ms;
-    joints.said.resize(ls.size());
-    cross::BoardClock clock;
-    state::Sent sent;
-    state::Reading reading;
-    for (const Item& i : r.items()) {
-      if ((i.flags & Item::kOld) && i.msg != KILO_MSG_IMU_RAW) continue;
-      if (i.kind == KILO_WALK_RECORD_TX) {
-        sent.on_sent((uint64_t)i.t_us, i.msg, r.payload(i), (uint8_t)i.len, reading);
-      } else if (i.kind == KILO_WALK_RECORD_MOTION) {
-        motions.push_back(r.as<kilo_rec_motion_t>(i));
-      } else if (i.kind == KILO_WALK_RECORD_FRAME) {
-        const auto f = r.as<kilo_rec_frame_t>(i);
-        frames.push_back({f.seq, (int64_t)((uint64_t)f.t_us_hi << 32 | f.t_us_lo)});
-      } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_TELEMETRY) {
-        reading.heard_us = (uint64_t)i.t_us;
-        reading.count++;
-        reading.t = r.as<kilo_telemetry_t>(i);
-        if (reading.failed()) continue;
-        streams::BoardClock::run(body, reading, &clock);
-        cross::time_reading(clock, &reading);
-        sent.on_reading(reading);
-        read(reading, clock, sent);
-        const double board = (double)clock.clock.tick() * KILO_TICK_MS / 1000;
-        if (!board_s.empty() && board < board_s.back()) board_s.clear(), mind_s.clear(), late_ms.clear();
-        board_s.push_back(board), mind_s.push_back((double)clock.taken_us / 1e6);
-        late_ms.push_back((double)(reading.heard_us - reading.at_us) / 1000);
-      } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_IMU_RAW && reading.count > 0) {
-        Sample s[KILO_IMU_SAMPLES_MAX];
-        const int n = cross::samples_of(body.numbers, r.payload(i), i.len, clock, s);
-        for (int k = 0; k < n; k++) add(s[k]);
-      } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_JOINTS && reading.count > 0) {
-        cross::Joints j;
-        j.m = r.as<kilo_joints_t>(i);
-        joint(j, reading, sent);
-      } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_BATTERY_RAW) {
-        pack_counts.push_back(r.as<kilo_battery_raw_t>(i).pack_counts);
-      }
-    }
-  }
-
-  void add(const Sample& s) {
-    if (s.older) return cross::put_older(&samples, s);
-    if (!samples.empty() && s.at_us <= samples.back().at_us + KILO_TICK_MS * 500) {  // the same tick's, or time went back
-      if (s.raw && s.tick == samples.back().tick) samples.back() = s;
-      return;
-    }
-    samples.push_back(s);
-  }
-
-  void read(const state::Reading& r, const cross::BoardClock& clock, const state::Sent& sent) {
-    const int64_t at = clock.taken_us, tick = clock.clock.tick();
-    add(cross::sample_of(r.t, tick, at));
-    if (!attitudes.empty() && at <= attitudes.back().at_us) return;
-    attitudes.push_back({at, r.t.pitch / 16.0, r.t.roll / 16.0, (r.t.flags & KILO_TELEMETRY_FLAGS_STREAM) != 0});
-    double pan[2], tilt[2];
-    cross::head_turned(body, sent, (double)tick, (double)tick, pan, tilt);
-    const double behind = (body.servo_lag_ms + body.servo_tau_ms) / KILO_TICK_MS;
-    ways.push_back({at, pan[0], tilt[0], sent.at((uint16_t)(tick - (int64_t)(behind + 0.5))).ahead_mm});
-    const double down = r.t.pitch / 16.0 - tilt[0];
-    range.feed((double)at / 1e6, r.t, range.floor_from(down), 0);
-    if (range.reading()) ranges.push_back({at, pan[0], down, (double)range.raw()});
-  }
-
-  // A joint the keys move, where the board adds nothing of its own.
-  void joint(const cross::Joints& j, const state::Reading& r, const state::Sent& sent) {
-    if (r.t.tick != j.m.tick || !(r.t.flags & KILO_TELEMETRY_FLAGS_STREAM) || r.t.limited || r.t.corr_pitch || r.t.corr_roll) return;
-    std::vector<std::array<double, cross::kDriven>> by(ls.size());
-    for (size_t l = 0; l < ls.size(); l++) {
-      const double t = (double)j.m.tick - ls[l] / KILO_TICK_MS;
-      const int64_t t0 = (int64_t)floor(t);
-      double a[cross::kDriven], b[cross::kDriven];
-      const bool any = cross::joints_by_keys(body, sent, (uint16_t)t0, true, a) && cross::joints_by_keys(body, sent, (uint16_t)(t0 + 1), true, b);
-      for (int k = 0; k < cross::kDriven; k++)
-        by[l][(size_t)k] = !any || a[k] == cross::kNoKey || b[k] == cross::kNoKey ? NAN : (a[k] + (t - (double)t0) * (b[k] - a[k])) / 16;
-    }
-    for (int k = 0; k < cross::kDriven; k++) {
-      double lo = INFINITY, hi = -INFINITY;
-      for (size_t l = 0; l < ls.size(); l++)
-        if (fabs(ls[l]) <= body.numbers.loops.cross.gap_ms) lo = std::min(lo, by[l][(size_t)k]), hi = std::max(hi, by[l][(size_t)k]);
-      if (!(hi - lo >= body.numbers.loops.cross.least_deg) || j.m.angle[k] == cross::kNoKey) continue;
-      joints.at_s.push_back((double)r.at_us / 1e6);
-      joints.seen.push_back(j.m.angle[k] / 16.0);
-      for (size_t l = 0; l < ls.size(); l++) joints.said[l].push_back(by[l][(size_t)k]);
-    }
-  }
-};
+namespace {
 
 Pair empty(const char* name, const char* source, const char* against, const char* unit, double told, size_t n_lags) {
   Pair p{name, source, against, unit, told, {}, {}, {}};
@@ -292,8 +174,8 @@ void sights(const Gathered& g, Pair* x, Pair* y, Pair* roll) {
       const bool any = cross::over(g.samples, from, to, c.gap_ms * 1000, [&](double dt, const double* rate) {
         for (int k = 0; k < 3; k++) turned[k] += rate[k] * dt;
       });
-      cross::picture_turn(turned, between(g.ways, from, &Way::pan), between(g.ways, from, &Way::tilt), between(g.ways, to, &Way::pan),
-                          between(g.ways, to, &Way::tilt), way);
+      cross::picture_turn(g.body, turned, {between(g.ways, from, &Way::pan), between(g.ways, from, &Way::tilt)},
+                          {between(g.ways, to, &Way::pan), between(g.ways, to, &Way::tilt)}, way);
       for (size_t k = 0; k < 3; k++) by[l][k] = any ? way[k] : NAN, most = std::max(most, any && isfinite(way[k]) ? fabs(way[k]) : 0);
     }
     if (most < c.least_deg) continue;

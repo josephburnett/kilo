@@ -47,6 +47,29 @@ Frame3 turned_by(double left, double down, double right_up) {
   return f;
 }
 
+Frame3 turned_about(const P3& by) {
+  const double deg = d_sqrt(dot(by, by));
+  Frame3 f;
+  if (deg < 1e-9) return f;
+  const double c = cos_deg(deg), s = sin_deg(deg), k = 1 - c, a[3] = {by.x / deg, by.y / deg, by.z / deg};
+  // (Rodrigues: c I + s [a]x + (1 - c) a a')
+  const double R[3][3] = {{c + k * a[0] * a[0], k * a[0] * a[1] - s * a[2], k * a[0] * a[2] + s * a[1]},
+                          {k * a[1] * a[0] + s * a[2], c + k * a[1] * a[1], k * a[1] * a[2] - s * a[0]},
+                          {k * a[2] * a[0] - s * a[1], k * a[2] * a[1] + s * a[0], c + k * a[2] * a[2]}};
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) f.R[i][j] = R[i][j];
+  return f;
+}
+
+P3 turn_of(const Frame3& f) {
+  // the part of it that is not the same turned over: the axis, as long as the sine; the trace has the cosine
+  const P3 s = {(f.R[2][1] - f.R[1][2]) / 2, (f.R[0][2] - f.R[2][0]) / 2, (f.R[1][0] - f.R[0][1]) / 2};
+  const double sine = d_sqrt(dot(s, s)), cosine = (f.R[0][0] + f.R[1][1] + f.R[2][2] - 1) / 2;
+  if (sine < 1e-12) return {0, 0, 0};  // (none; a half turn has no such part, and nothing here turns so far at once)
+  const double deg = (double)planner::degrees(planner::m_atan2((planner::real)sine, (planner::real)cosine));
+  return s * (deg / sine);
+}
+
 void body_attitude(const planner::BodyModel& m, double telemetry_pitch, double telemetry_roll, Where* w) {
   w->pitch = telemetry_pitch - (double)m.imu_pitch_deg;
   w->roll = telemetry_roll - (double)m.imu_roll_deg;
@@ -69,9 +92,15 @@ Frame3 body_in_world(const Where& w) {
   return f;
 }
 
-Frame3 head_in_body(const planner::BodyModel& m, const Head& h) {
-  Frame3 f = turned_by(h.pan, -h.tilt, 0);
-  f.at = {(double)m.head.neck_x_mm, 0, (double)m.head.neck_z_mm};
+Frame3 head_in_body(const Body& body, const Head& h) {
+  const auto& n = body.numbers.model.head;
+  // the neck's axis is the neck frame's up; the pan is about it, and leaves the head as the body is when it is 0
+  const Frame3 neck = turned_by(0, n.pan_tip_deg, n.pan_lean_deg);
+  Frame3 back;
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) back.R[i][j] = neck.R[j][i];
+  Frame3 f = neck.of(turned_by(n.pan_scale * h.pan, 0, 0)).of(back).of(turned_by(0, -n.tilt_scale * h.tilt, 0));
+  f.at = {(double)n.neck_x_mm, 0, (double)n.neck_z_mm};
   return f;
 }
 
@@ -98,9 +127,10 @@ Hears sensor_hears(const Body& body) {
   return {(double)s.ultrasonic_cone_deg, (double)(s.ultrasonic_floor_tilt_deg + s.ultrasonic_cone_deg)};
 }
 
-Frame3 camera_in_world(const Body& body, const Where& w, const Head& h) {
-  return body_in_world(w).of(head_in_body(body, h)).of(camera_in_head(body));
-}
+Frame3 camera_in_body(const Body& body, const Head& h) { return head_in_body(body, h).of(camera_in_head(body)); }
+Frame3 sensor_in_body(const Body& body, const Head& h) { return head_in_body(body, h).of(sensor_in_head(body)); }
+
+Frame3 camera_in_world(const Body& body, const Where& w, const Head& h) { return body_in_world(w).of(camera_in_body(body, h)); }
 
 double upright_deg(const Frame3& cam) {
   // down in the world, in the camera's axes (x to the right of its picture, y down it): the third row of its axes, turned over
@@ -108,8 +138,13 @@ double upright_deg(const Frame3& cam) {
   return (double)planner::degrees(planner::m_atan2((planner::real)-right, (planner::real)down));
 }
 
-Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h) {
-  return body_in_world(w).of(head_in_body(body, h)).of(sensor_in_head(body));
+Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h) { return body_in_world(w).of(sensor_in_body(body, h)); }
+
+Beam beam_of(const Body& body, double pitch, double roll, const Head& h) {
+  using planner::real;
+  const P3 way = turned_by(0, pitch, roll).of(sensor_in_body(body, h)).turned({1, 0, 0});
+  return {(double)planner::degrees(planner::m_atan2((real)-way.z, (real)d_sqrt(way.x * way.x + way.y * way.y))),
+          (double)planner::degrees(planner::m_atan2((real)way.y, (real)way.x))};
 }
 
 namespace {

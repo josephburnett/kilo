@@ -98,6 +98,7 @@ def derive(folder: Path, learned: str, cache: bool = True, accept: tuple[str, ..
     learner = learning.Learner(learned, made_at.read_text() if cache and made_at.exists() else "", tried)
     kept = learning.over_boots([folder], learned, learner=learner, was=was)
     new, shows, held = learning.over_all(kept, learned, accept=accept, learner=learner)
+    held = kept.not_run + held
     d = Derived(ix, kept.text(), new, held, shows, learner.report())
     if cache and not tried:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
