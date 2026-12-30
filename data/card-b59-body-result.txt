@@ -1,0 +1,50 @@
+kilo-body-result 1
+outcome: flashed
+image: build f256cb4e size 26508 crc32 ac83d65e
+error: NONE
+why: flashed build f256cb4e; the body's HELLO after it reports build f256cb4e reset FLASHED
+body before: build 052de66b
+body after: build f256cb4e reset FLASHED
+battery: 8378 mV at rest
+mind: build f256cb4e, 9305 ms after the link came up
+log:
+  0.671 I SD: FAT partition mounted in 538 ms (card 537 ms; the main loop waited)
+  0.685 I boot flash check: the body runs build 052de66b, the card has build f256cb4e (26508 bytes), battery 8378 mV at rest: flashing
+  0.685 I emmc: Found a valid version 4.xx SD card
+  0.688 I event WATCHDOG arg=0 epoch=7
+  0.691 I camera: the first frame at 0.914 s, 72 ms after its start: 640x480, seq 10
+  0.693 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+  0.707 I card: kilorec/ has 0 files (0 KB) of earlier boots; this is boot 58
+  0.707 I card: room for 16384 MB of recordings; 0% of it is boots nobody has fetched (after boot 57)
+  0.708 I event LINK_RESTORED arg=0 epoch=7
+  0.715 I card: MAP_NEXT why=NONE what="kilomap/map.kmap" waited=0s waiting=36KB took=0ms first=0 count=0
+  0.839 I flash: build f256cb4e, 26508 bytes, 208 pages; the body ran 052de66b
+  0.840 D flash: resetting (attempt 1)
+  1.040 D flash: syncing (attempt 1)
+  1.119 W PL011 line errors: break 2 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1648 of 2047
+  1.446 I flash: optiboot in sync 506 ms after release (attempt 1)
+  1.450 D flash: programming (attempt 1)
+  5.638 I flash: programmed 208 pages in 4191 ms
+  5.638 D flash: verifying (attempt 1)
+  8.833 I flash: verified 208 pages, 7387 ms in all
+  8.885 I link disconnected
+  8.886 I link connected
+  8.886 D flash: booting (attempt 1)
+  8.886 I body lost (no telemetry for 300 ms)
+  8.936 D PARAM_GET seq=244: no answer, retry 1
+  8.987 D PARAM_GET seq=245: no answer, retry 2
+  9.040 D PARAM_GET seq=246: no answer, retry 3
+  9.091 W PARAM_GET: no answer after 4 tries
+  9.091 W board ask: PARAM_GET param=6 answered=0 status=OK
+  9.120 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1648 of 2047
+  9.142 D PARAM_GET seq=249: no answer, retry 1
+  9.193 D PARAM_GET seq=250: no answer, retry 2
+  9.244 D PARAM_GET seq=251: no answer, retry 3
+  9.294 W PARAM_GET: no answer after 4 tries
+  9.294 W board ask: PARAM_GET param=7 answered=0 status=OK
+  9.345 D PARAM_GET seq=254: no answer, retry 1
+  9.396 D PARAM_GET seq=255: no answer, retry 2
+  9.409 W body rebooted: new HELLO (reset cause FLASHED)
+  9.409 I HELLO proto 3.9 build f256cb4e reset FLASHED caps 0x1f epoch 6
+  9.410 I flash: done in 8571 ms: HELLO build f256cb4e reset FLASHED
+  9.410 I body flashed from the SD card (boot): build f256cb4e, HELLO build f256cb4e reset FLASHED
