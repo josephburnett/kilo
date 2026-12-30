@@ -363,7 +363,7 @@ void on_a_table(const Table& t) {
   say_ends(t.name, rs);
   say_choices(t.name, rs, r.mind.kilo().body.numbers.loops.explore.leg_least_mm);
   say_footing(t.name, r);
-  // (his steps off by more than any recorded walk's were, [loops.map] share_off_most: reported as it came out, and not held to)
+  // (his steps off by more than any recorded walk's were, [loops.map] share_off_most: said, and held to as the others are)
   const auto& num = r.mind.kilo().body.numbers;
   // (the made walk goes the walk's own share of his feet's push times this; the floor about his feet steps by the middle of the gaits' shares)
   const double carries = t.ground * num.model.travel.walk_ground_frac / map::model_share(num) - 1;
@@ -387,7 +387,8 @@ void on_a_table(const Table& t) {
     // (with marks on the top he may go by those and need no assumption)
     CHECKF((assumed > 0 || !t.bare) && answered == 0 && heard_then == 0, "%s: ground on assumption in %d FOOTING, heard beside it in %d, the floor said to answer in %d", t.name, assumed, heard_then, answered);
     CHECKF(r.gone_mm > 0, "%s: on a floor that gives no echo he went %.0f mm", t.name, r.gone_mm);
-  } else if (!beyond) {
+  } else {
+    // (whatever his steps carry him: beyond the recorded spread as well, since nothing but what he hears lets a foot go)
     CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
     CHECKF(assumed == 0, "%s: ground taken on assumption %d times on a top that answers", t.name, assumed);
   }
