@@ -50,7 +50,7 @@ class Mapped final : stream::Recorded {
       waiting_.clear();
       if (!begun_) begin_with(nullptr, 0);
     }
-    if (begun_ && worker_->began() == 0xFF) step();
+    if (worker_->began() == 0xFF) step();  // (before his first word too: what the body said meanwhile is taken in, as his core does)
     if (kind == KILO_WALK_RECORD_FRAME && n >= sizeof(kilo_rec_frame_t)) {
       kilo_rec_frame_t f;
       memcpy(&f, data, sizeof f);
@@ -80,7 +80,7 @@ class Mapped final : stream::Recorded {
       if (f.event == KILO_MAP_FILE_EVENT_CLEARED) worker_->clear();
     }
     while (unrecorded_ && !waiting_.empty()) picture(waiting_.front().frame);
-    if (begun_ && waiting_.empty()) step();  // (nothing waits for its turn: what the body said is taken in as it comes)
+    if (waiting_.empty() || !begun_) step();  // (nothing waits for its turn: what the body said is taken in as it comes)
   }
   void finish() {
     made_.clear();

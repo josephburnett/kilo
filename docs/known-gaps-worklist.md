@@ -2375,18 +2375,27 @@ Where the code is not yet one path, one model and one stream.
     - To close: item 500's hand-over, then a made run of a still camera with a gyro whose rest reading shifts, and boot 57's
       116.7 to 121.7 s.
 
-581. **The laptop's replay of the estimator still begins before Kilo's did.**
-    - Gap: `core/mapped.h` runs pictures as they come when 16 have come without a word of the estimator; on Kilo none is taken
-      before `MAP_FILE` (boot 57: 52 pictures). So records made again differ from the first picture on, and why the
-      estimator's worker had nothing of the body for 1.5 s there (item 572) cannot be read from a replay.
-    - To close: no picture run before the recording's `MAP_FILE` when it has one; then boot 57's records made again, alike.
+581. **Over boot 57 the laptop's replay of the estimator has nothing of the body at any picture.**
+    - Gap: the replay now begins where Kilo did (no picture is run before the recording's first `MAP_FILE`: 2702 `WHERE` made
+      again for the 2702 recorded, the same frames, where it made 2722 from picture 2 on). But every picture after the first is
+      made again with `WHERE` NO_BODY, where Kilo had it in 23 (frames 55 to 77), so the estimate made again runs off by
+      metres (150 mm of uncertainty a picture). It was so before this change as well. In a made room's recording the replay
+      gives every record again (12620 of 12620): the difference is in a real recording's body streams (two motion samples a
+      tick, the board's clock after the start-up wait).
+    - Why: until it is found, nothing the estimator would make of a real boot can be read on the laptop, and "the same code
+      over a recording" does not hold for the estimator on Kilo's own boots.
+    - To close: `take_body()` and `cross::over()` followed through boot 57's frames 78 to 90 in `core/mapped.h`: which sample
+      the worker waits for and what the replay has told it by then.
 
-582. **Nothing of this has been shown on boot 57's own tracks.**
-    - Gap: not lost with no landmark placed, nothing added to his uncertainty before the first keyframe, a step when nothing is
-      placed, no map saved or loaded without landmarks: shown in made rooms only. The estimator has not been run again over
-      boot 57's `TRACKS`.
-    - To close: item 581, then `kilo.logs stages` over boot 57: lost in how many pictures, keyframes, landmarks, where he
-      holds himself to be.
+582. **Nothing of this has been shown on boot 57's own tracks, and why the worker had no body there is an inference.**
+    - Gap: not lost with no landmark placed, nothing added to his uncertainty before the first keyframe (made again over boot
+      57: 0.1 to 0.4 mm at frames 55 to 77 where Kilo had 150 to 719 mm; LOST not said there), a step when nothing is placed,
+      no map saved or loaded without landmarks: shown in made rooms. What he would then make of boot 57 waits for item 581.
+      Why the estimator's worker had nothing of the body for 1.5 s (item 572): `BOARD_CLOCK` says the readings heard from
+      4.06 to 5.10 s came up to 2.1 s late, 16 of them together: the mind had waited 2.17 s at the start. The inference: the
+      samples' times lay behind the pictures' until the backlog was through, and the worker waits 100 ms for a sample at or
+      after the picture, then goes on without. Not shown.
+    - To close: item 581, then `kilo.logs stages` over boot 57.
 
 583. **The estimator works on while sight is not in use.**
     - Gap: after A7 in boot 57 it took 30 keyframes while he lay limp. Also "alive: standing" was logged once a pass for 41
