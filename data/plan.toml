@@ -439,7 +439,7 @@ what = "how big he is where he may touch the floor, and where his head is"
 do = "With a ruler, switched off and lying on his feet: how far his back end, his nose and the back of the box on him are from the middle between his four shoulders; how high his belly, his back and his nose are; how wide his body is; on his head, how far the neck's joint, the ears, the chin and the muzzle's end are, and how wide it is; standing, how high the two round eyes are above the floor. Write each down."
 minutes = 15
 with = "tools"
-sets = ["model.outline.*_mm", "model.head.neck_x_mm", "model.head.len_mm", "model.head.half_width_mm", "model.head.ear_x_mm", "model.head.chin_z_mm", "model.sensor.ultrasonic_height_mm"]
+sets = ["model.outline.*_mm", "model.head.neck_x_mm", "model.head.len_mm", "model.head.half_width_mm", "model.head.ear_x_mm", "model.head.chin_z_mm"]
 tool = "a number to type"
 
 [parts_weighed]
