@@ -166,21 +166,27 @@ extern "C" {
 
 // ---- the corners of one whole frame
 int kc_frame_points(const char* const* names, const double* values, int n, char why[160], const uint16_t* px, int width, int height,
-                    uint32_t seq, uint16_t* x, uint16_t* y, uint16_t* score, int* say, int* level, uint8_t* working_out) {
+                    uint32_t seq, double gain, uint16_t* x, uint16_t* y, uint16_t* score, int* say, int* level, double* least, uint8_t* working_out) {
   kilo::ModelNumbers numbers;
   why[0] = 0;
   if (!kilo::set_numbers(&numbers, names, values, n, *(char(*)[160])why)) return -1;
   const kilo::state::Body body(kilo::power::spec_moves(), numbers);
   kilo::camera::Frame f = {};
   f.pixels = px, f.stride = (uint32_t)width, f.width = (uint16_t)width, f.height = (uint16_t)height, f.seq = seq;
-  // (no tracks yet, nothing heard of the body, the sensor silent: the picture as it is)
+  // (no tracks yet, nothing heard of the body: the picture as it is, at the gain the sensor had)
   static kilo::vision::Working working;
   static kilo::vision::PointsWork work;
   static const kilo::vision::Followed none = kilo::vision::Followed();
   kilo::vision::Points points;
   kilo::vision::half(body, f, &working);
-  kilo::vision::points(body, working, none, kilo::cross::Samples(), kilo::state::Sent(), kilo::camera::Exposure(), work, &points);
+  kilo::vision::Light light;
+  static const kilo::vision::Working no_picture = {};
+  kilo::camera::Exposure registers;
+  if (gain > 0) registers.lines_q4 = 16, registers.gain_q4 = (uint16_t)(gain * 16 + 0.5), registers.line_ns = kilo::vision::line_ns(body);
+  kilo::vision::light(body, working, no_picture, kilo::cross::Samples(), kilo::state::Sent(), registers, &light);
+  kilo::vision::points(body, working, none, kilo::cross::Samples(), kilo::state::Sent(), light, work, &points);
   *say = (int)points.say, *level = points.level;
+  if (least != nullptr) *least = kilo::vision::corner_least(body, light);
   if (points.say == kilo::vision::TracksSay::NO_PICTURE) return -1;
   if (working_out != nullptr) memcpy(working_out, working.px, sizeof working.px);
   for (int i = 0; i < points.n; i++) x[i] = points.of[i].x, y[i] = points.of[i].y, score[i] = points.of[i].score;
@@ -234,10 +240,16 @@ int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks) {
   return 1;
 }
 
-int kc_replay_tracked(const kc_replay* r, uint8_t* points, uint8_t* tracks, uint8_t* residual) {
+int kc_replay_tracked(const kc_replay* r, uint8_t* points, uint8_t* tracks, uint8_t* residual, uint8_t* light, uint8_t* expose) {
   const kilo::vision::Followed* f = r->run.tracked();
   if (f == nullptr) return 0;
   const kilo::vision::Points& p = r->run.pointed();
+  kilo_rec_sight_light_t lit;
+  kilo_rec_expose_t ask;
+  record_of(r->run.lit(), &lit);
+  record_of(r->run.lit(), &ask);
+  memcpy(light, &lit, sizeof lit);
+  memcpy(expose, &ask, sizeof ask);
   const kilo_rec_points_t said = {p.seq, (uint8_t)p.say, p.n, p.level, p.blur};
   kilo_rec_tracks_t t;
   record_of(*f, &t);

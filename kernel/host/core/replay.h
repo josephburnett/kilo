@@ -146,6 +146,7 @@ class Replay {
   // The tracks, when the last record fed made a working picture or a raw one whole; else null. pointed(), tracks_off(): its.
   const vision::Followed* tracked() const { return tracked_ ? front_->followed.get() : nullptr; }
   const vision::Points& pointed() const { return front_->points; }
+  const vision::Light& lit() const { return front_->light; }
   const vision::TracksOff& tracks_off() const { return front_->off; }
 
   // What the watch's stages made of the reading of the last record fed, an EXPECTED; null: it was none, or its path
@@ -413,6 +414,12 @@ class Replay {
       exposed_.lines_q4 = e.lines, exposed_.gain_q4 = e.gain, exposed_.line_ns = e.line_ns;
       return false;
     }
+    if (kind == KILO_WALK_RECORD_EXPOSURE_SET && n >= sizeof(kilo_rec_exposure_set_t)) {  // (the rest of the registers as read back)
+      kilo_rec_exposure_set_t e;
+      memcpy(&e, data, sizeof e);
+      if (e.frame_lines != 0) exposed_.frame_lines = e.frame_lines, exposed_.by_hand = e.by_hand;
+      return false;
+    }
     if (kind == KILO_WALK_RECORD_OFF_FEET && n >= sizeof(kilo_rec_off_feet_t)) {  // (the mind's word, told on as it told it)
       off_feet_.by = data[0];
       if (off_feet_.moves()) off_feet_.count++;
@@ -576,7 +583,9 @@ class Replay {
     }
     const vision::SelfMotionResult none = {};
     const vision::SelfMotionResult& m = motion_.motion.seq == h.seq ? motion_ : none;
-    streams::Points::run(body_, s.working, *s.followed, samples_, sent_, exposed_, s.points_work, &s.points);
+    streams::Light::run(body_, s.working, *s.before, samples_, sent_, exposed_, &s.light);
+    streams::Points::run(body_, s.working, *s.followed, samples_, sent_, s.light, s.points_work, &s.points);
+    *s.before = s.working;
     streams::Follow::run(body_, s.working, s.points, m, samples_, waiting_ ? next_ : reading_, sent_, s.follow_work, s.followed.get());
     streams::TracksCheck::run(body_, *s.followed, m, &s.off);
     tracked_ = true;
@@ -643,6 +652,8 @@ class Replay {
     uint8_t half[sizeof(vision::Working::px)] = {};
     uint32_t got[2] = {};  // of a working picture, of a raw one
     vision::Points points = {};
+    vision::Light light;
+    std::unique_ptr<vision::Working> before = std::make_unique<vision::Working>();  // the working picture before, for the light's noise
     std::unique_ptr<vision::Followed> followed = std::make_unique<vision::Followed>();
     vision::TracksOff off;
     vision::PointsWork points_work;

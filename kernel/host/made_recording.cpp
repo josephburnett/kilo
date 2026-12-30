@@ -63,9 +63,22 @@ std::vector<uint8_t> recording_of(Made& m, const std::string& mark, const state:
   MadeCamera camera(clock, true, [&scene, &how](uint32_t x, uint32_t y, uint32_t seq) {
     return seq >= how.dark_from && seq <= how.dark_to && how.dark_to != 0 ? (uint16_t)0 : scene.pixels(seq)[y * kilo::camera::kWidth + x];
   });
-  const uint32_t line_ns = (uint32_t)lround(body.numbers.model.camera.rows_ms * 1e6 / kilo::camera::kHeight);
-  const double exposed_ns = scene.seeing().exposure_ms * 1e6;
-  camera.exposes = [=](uint32_t) { return kilo::camera::Exposure{(uint32_t)lround(16 * exposed_ns / line_ns) + 1, 16, (uint16_t)line_ns}; };
+  // (its registers are read only: its pictures are the scene's, exposed as the scene says, whatever is asked)
+  const double exposed_lines = scene.seeing().exposure_ms * 1000 / body.numbers.model.camera.line_us;
+  const double own_gain = how.own_gain;
+  camera.own = [=](uint32_t) {
+    kilo::camera::Exposure e;
+    e.lines_q4 = (uint32_t)lround(16 * exposed_lines) + 1, e.gain_q4 = (uint16_t)lround(16 * own_gain);
+    return e;
+  };
+  if (how.sets) {
+    camera.takes = true;
+    const double line_ms = body.numbers.model.camera.line_us / 1000;
+    scene.shot_by([&camera, line_ms](uint32_t seq) {
+      const kilo::camera::Exposure e = camera.made(seq);
+      return Shot{camera.end_us(seq), e.lines_q4 / 16.0 * line_ms, e.gain_q4 / 16.0};
+    });
+  }
   const auto vision = std::make_unique<vision::Worker>(clock, camera, body);
   const auto map = std::make_unique<map::Worker>(clock, body);
   const auto body_said = std::make_unique<Replay>(body.numbers);  // the board's clock and what follows of it, as the mind has them

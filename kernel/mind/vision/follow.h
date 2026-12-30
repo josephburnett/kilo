@@ -5,7 +5,8 @@
 // For each track, once a picture:
 //   1. Predict. Where the camera's turn puts the place it had (cross/checks.h picture_turned, the piece sight_check
 //      holds the whole picture to; cross/turn.h picture_place and the lens of state/view.h for one pixel), and on
-//      from there by what the track itself did beyond the turn in the picture before: a near thing he walks past
+//      from there by what the track itself did beyond the turn in the picture before, for as long as this picture
+//      came after it (the pictures come less often while the camera's frame is long): a near thing he walks past
 //      goes on as it went. When the gyro or the head's keys do not say how he turned (none heard, a gap), the
 //      picture's own motion stands in (MOTION of the same two pictures); when that cannot be used either, the place
 //      it had. A track that is not found where the gyro has it is looked for once more where the picture's own
@@ -82,6 +83,7 @@ struct Kept {
 struct Followed {
   Tracks tracks = {};
   uint64_t t_us = 0;      // the picture's; 0: none yet
+  uint32_t period_us = 0; // from the picture before to it; 0: not known
   uint32_t seq = 0;
   bool turn_known = false;  // the gyro and the head said how the camera turned since the picture before
   bool by_motion = false;   // they did not, and the tracks were looked for where the picture's own motion (MOTION) has them
@@ -106,6 +108,9 @@ struct FollowWork {
 // How fast the camera may turn (deg/s, sideways or up and down) while the sensor gathers light for gathered_us, for a
 // picture to be smeared no further than `blur_px`: the rate at which a look still shows its tracks.
 double follow_dps(const state::Body& body, double gathered_us);
+// The other way: how long the sensor may gather light (us) while the picture moves at px_s (px of the working picture a
+// second: points.h smeared_px over the time) for it to be smeared no further than that.
+double follow_us(const state::Body& body, double px_s);
 
 void follow(const state::Body& body, const Working& picture, const Points& points, const SelfMotionResult& motion,
             const cross::Samples& imu_raw, const state::Reading& telemetry, const state::Sent& sent, FollowWork& work, Followed* io);

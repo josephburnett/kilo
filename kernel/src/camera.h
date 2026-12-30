@@ -14,17 +14,21 @@
 // What it takes from the SoC, none of it used by anything else here:
 //   GPIO28, 29   SDA, SCL to the sensor (BSC0, ALT0), on the CSI connector
 //   GPIO41       the sensor's power-down line, on the CSI connector (high: on)
-//   BSC0         the I2C controller (the header's GPIO2/3 are BSC1): the start's, then core 2's, which asks the
-//                sensor how it exposes once a frame (mind/vision/worker.h)
+//   BSC0         the I2C controller (the header's GPIO2/3 are BSC1): the start's, then core 2's, which sets the
+//                sensor's exposure, gain and frame length and reads them back (mind/vision/worker.h, mind/camera/sensor.h)
 //   GPIO32       the camera's light: never switched on
 //   CAM1 clock   its own clock generator, 100 MHz (the sound's PWM clock is another)
 //   Unicam 1     with its own DMA: no channel of the DMA controller is used
 //   IRQ CAM1     on core 0 like every other: about 5 a frame
 //
 // The format: 640x480, the smallest the driver has (the whole field of
-// view, binned), 10-bit Bayer, FramesPerSecond of them. A frame is
-// 614400 B in memory (a word a pixel). Each is read out in 15 ms; the
-// sensor then waits, so its automatic exposure may be up to 66 ms.
+// view, binned), 10-bit Bayer, one every [model.camera] frame_lines of
+// line_us (61.7 ms). A frame is 614400 B in memory (a word a pixel). Each
+// is read out in 14 ms; the sensor then waits, so it may gather light
+// for nearly the whole frame. The start leaves the sensor's own automatic
+// exposure and gain on; the mind takes them over once its first setting
+// has been read back (mind/vision/light.h), and makes the frame longer
+// for more light while he is still.
 //
 #ifndef KILO_SRC_CAMERA_H
 #define KILO_SRC_CAMERA_H
@@ -43,7 +47,6 @@ class CKiloCamera final : public kilo::camera::Camera
 public:
 	static const unsigned Width = kilo::camera::kWidth;
 	static const unsigned Height = kilo::camera::kHeight;
-	static const unsigned FramesPerSecond = 15;
 	static const unsigned BytesPerLine = Width * 2;
 	static const unsigned FrameBytes = BytesPerLine * Height;
 
@@ -61,13 +64,15 @@ public:
 	void counters (kilo::camera::Counters *pOut) override;
 	bool hold (uint32_t nAfter, kilo::camera::Frame *pOut) override;
 	void release (const kilo::camera::Frame &rFrame) override;
-	bool exposure (uint32_t nLimitUs, kilo::camera::Exposure *pOut) override;
+	bool reg_read (uint16_t usRegister, uint8_t *pValue, uint32_t *pLeftUs) override;
+	bool reg_write (uint16_t usRegister, uint8_t uchValue, uint32_t *pLeftUs) override;
 
 private:
 	bool Find (void);		// the sensor answers with its chip id
 	bool Setup (void);		// the format, the buffers, the interrupt, frames on
 	void Fail (uint8_t uchState, uint8_t uchError);
-	bool ReadRegister (u16 usRegister, u8 *pValue, unsigned nStart, unsigned nLimitUs);
+	bool Transfer (u16 usRegister, u8 *pRead, u8 uchWrite, unsigned nLimitUs);	// pRead 0: a write
+	bool Register (u16 usRegister, u8 *pRead, u8 uchWrite, uint32_t *pLeftUs);
 
 	void InterruptHandler (void);
 	static void InterruptStub (void *pParam);

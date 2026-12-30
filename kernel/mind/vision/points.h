@@ -9,8 +9,14 @@
 // in one direction only, a corner in both. It is also the matrix the alignment by gradients (match.h align) solves
 // with: a place scores high exactly when a patch there can be put back to a fraction of a pixel. The picture is cut
 // into squares `cell_px` a side. Of each square the place with the highest score counts, if that is at least
-// `corner_min` and no place beside it scores higher, so one bright thing does not take them all; of those the best
+// the bound and no place beside it scores higher, so one bright thing does not take them all; of those the best
 // Tracks::kMost. Its place is the score's top among its neighbours, to a fraction of a pixel.
+//
+// The bound is the picture's own (corner_least): `corner_min` in a picture whose levels spread over `corner_spread` grey
+// levels or more (from the level a hundredth is darker than to the bright level, light.h), less in a flatter one by the
+// square of its spread, since every gradient of a dim picture is as much smaller; and never under `corner_noise`
+// times what the sensor's noise alone scores at the gain and level in force ([model.camera] noise_read, noise_shot),
+// so a dim scene gives its corners and a noisy black picture gives none.
 //
 // Only the squares that hold no track of the picture before are asked (follow would begin none there), and of those
 // at most `cells_most` a picture, each in its turn by the picture's number: what the stage costs is so many squares'
@@ -25,9 +31,10 @@
 // better, and its time goes with what the picture holds: on a wall busy all over it passed most pixels and took twice
 // the whole matrix's time. The matrix costs the same for every square.
 //
-// A picture gives none, and says why: too dark to hold any (its mean level under `dark_level`), or smeared by his own
-// turning: how far the gyro and the head's keys say the picture turned in the time the sensor gathered light for it
-// (cross/checks.h picture_turned), by the lens, is more than `blur_px`.
+// A picture gives none, and says why: too dark to hold any (its levels spread over less than `dark_spread` times the
+// sensor's noise: nothing in it but noise), or smeared by his own turning: how far the gyro and the head's keys say the
+// picture turned in the time the sensor gathered light for it (cross/checks.h picture_turned; smeared_px), by the lens,
+// is more than `blur_px`.
 //
 // Places are in 1/16 of a pixel from the picture's top left corner (a pixel's middle is half a pixel in). Whole
 // numbers only past the settings; the same picture gives the same points on the Pi and on the laptop.
@@ -39,6 +46,7 @@
 #include "proto/kilo_model.h"
 #include "cross/samples.h"
 #include "state/pose.h"
+#include "vision/light.h"
 #include "vision/tracks.h"
 #include "vision/working.h"
 
@@ -79,9 +87,17 @@ struct PointsWork {
   int32_t sum[3][kAsked * kAsked];    // ... summed over the patch about each of its places
 };
 
-// before: the tracks of the picture before (follow's output as it stands).
+// before: the tracks of the picture before (follow's output as it stands). light: of this picture.
 void points(const state::Body& body, const Working& picture, const Followed& before, const cross::Samples& imu_raw,
-            const state::Sent& sent, const camera::Exposure& exposure, PointsWork& work, Points* out);
+            const state::Sent& sent, const Light& light, PointsWork& work, Points* out);
+
+// How far a turn of the picture (deg: to the right, down, clockwise, cross/turn.h picture_turn) takes it, in pixels of
+// the working picture: across by the lens, a roll as far as it takes the picture's corner. The one measure of smear.
+double smeared_px(const state::Body& body, const double way[3]);
+// The least score a corner has in a picture of this light, (grey levels a pixel)^2: the bound described above.
+double corner_least(const state::Body& body, const Light& light);
+// The picture holds nothing but noise.
+bool too_dark(const state::Body& body, const Light& light);
 
 }  // namespace vision
 }  // namespace kilo

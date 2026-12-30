@@ -599,15 +599,15 @@ Where the code is not yet one path, one model and one stream.
       boot with it and one without; then decide when it runs.
 
 53. **The camera's picture is as the sensor makes it.**
-    - Gap: exposure, gain (both recorded, item 62) and white balance (not) are
-      the sensor's own, within the limits the driver writes; the colours are not corrected; the
+    - Gap: the white balance is the sensor's own and is not recorded (the exposure and the gain are the
+      mind's, items 639 to 641); the colours are not corrected; the
       time of a frame has not been compared with the body's readings.
     - Why: code that sees needs to know the light and where he was looking.
     - To close: when the first use of the pictures says what it needs.
 
 54. **A camera that hangs its bus could stop the boot.**
-    - Gap: the start uses Circle's I2C calls, which have no timeout (asking for
-      the exposure afterwards has its own, `CKiloCamera::ReadRegister`). The start looks first
+    - Gap: the start uses Circle's I2C calls, which have no timeout (reading and writing
+      the sensor's registers afterwards has its own, `CKiloCamera::Transfer`). The start looks first
       whether the lines idle high and sends nothing if they do not, but a
       line that is pulled low in the middle of a transfer would hold it.
     - Why: a camera must never keep Kilo from starting.
@@ -768,16 +768,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: those lines go, or are made from their record.
 
 62. **Which picture an exposure belongs to is not measured.**
-    - Gap: the sensor's exposure and gain are recorded (`EXPOSURE`) after the
-      frame they were asked for in, but the sensor applies what it chooses
-      some frames later (two is usual for such a sensor), and the model has no such
-      lag. Asking has not run on Kilo: it should take about 0.8 ms of the
-      5 ms it may (`[loops.sight] exposure_us`), worked out from the bus's
-      clock.
+    - Gap: the model has the sensor's lag now (`[loops.light] lag_pictures`, 2, from memory of what Linux's camera
+      stack takes for this sensor), and the loop that sets the camera holds each picture against the setting in force
+      by it. No recording says what it is: the sensor's own automatics changed the gain in trains of 6 % steps
+      every second picture (boots 51 to 59), which do not show a lag. Reading the registers took 1.02 ms of the 5 ms
+      it may (`EXPOSURE` took_us, six registers); writing eight and reading nine is not measured.
     - Why: a brighter picture cannot be told from a brighter room, nor a blur
-      put to its shutter time, while the frame is not known.
-    - To close: `took_us` and the changes in the first boot with the camera;
-      the lag that best explains the pictures' brightness, in the model.
+      put to its shutter time, while the frame is not known. A wrong lag makes the loop slower, not wild (it waits
+      for each large step to show), but puts the smear of the pictures at a change to the wrong exposure.
+    - To close: item 640.
 
 63. **The reduced picture's size is not set from what was measured.**
     - Gap: the reduced picture's 80x60 was chosen from the card's speed on its bench, not with pictures going to it. (The
@@ -1845,14 +1844,16 @@ Where the code is not yet one path, one model and one stream.
       picture; what the gyro's turn leaves (its `turn_x`, `turn_y`: the lens's scale and the camera's delay, both
       unmeasured); and how many pictures are said smeared.
 
-473. **His camera gathers light for 16 ms, and what he sees while he trots is smeared past following.**
-    - Gap: the sensor sets its own exposure and indoors sits at its longest, 15.94 ms (boot 52, every picture). A turn of
-      56 degrees a second smears the picture 5 px in that time, `follow`'s bound, and 22 a second 2 px, `points`'. In boot 51's walks
-      half the gyro's readings are under 11 degrees a second and nine in ten under 33; in boot 52's trot half are over 48.
-      On made pictures a steady smear of 5 px still leaves 96 % of tracks right to half a pixel; past it nothing is followed.
+473. **What he sees while he trots has not been seen with the mind setting the camera.**
+    - Gap: the sensor's own automatics sat at 14.76 ms indoors (boots 51 to 59, every picture; 15.94 by the line time
+      the driver gave). A turn of 60 degrees a second smears the picture 5 px in that time, `follow`'s bound. In boot
+      51's walks half the gyro's readings are under 11 degrees a second and nine in ten under 33; in boot 52's trot
+      half are over 48. The mind now cuts the exposure to what the fastest turn of the last half second allows and
+      raises the gain for it (`[loops.light]`): on made walks no picture is smeared past the bound, and a dim room's
+      pictures are then dark and noisy. Not run on Kilo.
     - Why: where he most needs to know how he moves, he sees least.
-    - To close: the owner's decision (shorter exposure and more gain, so more noise; or tracks only between the trot's
-      beats), then the exposure set by the mind and a sight session in a trot.
+    - To close: a sight session in a trot with the loop on: the share of pictures said BLURRED and DARK, the tracks a
+      picture, `SIGHT_LIGHT`'s exposure and level while he goes.
 
 475. **A track that leaves the picture is a new one when it comes back.**
     - Gap: he rocks, the picture swings by some tens of pixels, and the tracks at its edge end; the same corners begin new
@@ -1902,11 +1903,11 @@ Where the code is not yet one path, one model and one stream.
       both kinds.
 
 481. **When a picture is too dark for points is chosen.**
-    - Gap: `[model.points]` dark_level, a mean brightness of 12 of 255, with nothing of his own behind it. In dim light
-      the sensor raises its gain first (1.3 to 15.5 in boot 52), so the noise grows long before the picture is dark.
+    - Gap: a picture is too dark when its levels spread over less than `[model.points]` dark_spread times the sensor's
+      noise, and a corner needs corner_noise times what that noise alone scores (item 643): both by the model's noise
+      at the gain in force, which is measured at one gain only (item 642).
     - Why: corners of noise begin tracks that die at once.
-    - To close: the noise of two whole frames taken while he is still, against `EXPOSURE`'s gain; `corner_min` set
-      from it.
+    - To close: items 642 and 643.
 
 485. **The estimator's own numbers are chosen on made rooms.**
     - Gap: every number of `[loops.map]` (how far off a track may be, when a keyframe is taken, how unsure a step leaves him, when a
@@ -2343,8 +2344,9 @@ Where the code is not yet one path, one model and one stream.
       floor and on a table's top.
 
 576. **The share of the blur bound a look turns at is chosen.**
-    - Gap: `[loops.explore] look_blur_share` 0.75 of `vision::follow_dps`: 42 deg/s at the 15.94 ms the sensor gathered light for
-      in boot 57. Whether points then live through a look on Kilo is not seen; the neck's tipped axis rolls the picture as well.
+    - Gap: `[loops.explore] look_blur_share` 0.75 of `vision::follow_dps` of what the camera's loop says a picture needs
+      while he turns (`SIGHT_LIGHT` needs): 45 deg/s in a lit room (it was 42 by the line time the driver gave), down to 11 in
+      a dim one. Whether points then live through a look on Kilo is not seen; the neck's tipped axis rolls the picture as well.
       The chooser still costs a look at the head's own 120 deg/s.
     - To close: a run with sight: the share of pictures said BLURRED and of tracks that live through each look; the look's rate
       handed to the chooser.
@@ -2755,6 +2757,136 @@ Where the code is not yet one path, one model and one stream.
     - To close: the first boot recorded by this build with an hour of sleep: `python -m kilo.logs refresh`, each learning
       stage's rows against the boots before; `kilo.logs stages` told which stretches were kept thin (the block's
       `skipped`) so that it does not hold them against the recorded beliefs; then the log's status lines as records.
+
+639. **The mind setting the camera has not run on Kilo.**
+    - Gap: the mind writes the sensor's exposure, gain and frame length and switches its automatics off
+      (`kernel/mind/camera/sensor.h`, `vision/light.h`). On Kilo only reading has run, of the exposure and the gain. The
+      switch (0x3503) and the frame's length (0x380E/F) are taken from the third-party driver's code, which writes them
+      at the start; the mind has never written a register of this sensor, nor read those two. Whether a write in the
+      middle of a frame is taken whole, and whether the sensor's white balance or anything else of its own goes on
+      changing the picture's brightness with the automatics off, is not known.
+    - Why: a register that is not what the code takes it for gives a black or a white picture, or a picture rate that
+      stands still.
+    - To close: the first boot with it: `EXPOSURE_SET` all SET with the frame's length read back as 2099, 4198 or
+      8396 and by hand 3; `EXPOSURE` equal to what `EXPOSE` asked; `SIGHT_LIGHT`'s brightness near 90 in a lit room;
+      the frames' times (`FRAME`) 61.7, 123.4 and 246.8 ms apart as the frame's length says; `EXPOSURE_SET` took_us
+      under 5000. A GAVE_UP in it says which of these failed (`python -m kilo.logs sight`).
+
+640. **The sensor's lag is from memory.**
+    - Gap: `[loops.light] lag_pictures` 2: a setting written after picture n is taken to be in force from picture n + 3 on.
+      From memory of what Linux's camera stack takes for this sensor (two frames for exposure, gain and frame length
+      alike), checked against nothing. The exposure, the gain and the frame's length may each have their own.
+    - Why: with the lag wrong by one the smear of the pictures at each change is put to the wrong exposure, and a
+      picture exposed long while he already turns is taken for sharp, or a sharp one for smeared.
+    - To close: `LIGHT_RESIDUAL` lag of the first boot in which the mind sets the camera (`python -m kilo.logs sight`
+      counts the steps by the pictures they took to show); the number into the model; then a learning stage that keeps
+      it (item 648).
+
+641. **The numbers of the camera's loop are chosen.**
+    - Gap: every number of `[loops.light]`: the brightness steered to (90), the brightness a picture needs while he
+      turns (30), how much of a picture may clip (5 %), the dead band, the step, when a longer frame is worth it and how
+      long it may be (four times), how long he must be still for it (a second and a half). Chosen on a made room and sensor
+      (`kernel/host/tests/test_light.cpp`); the two levels from boots 57 and 59 under the sensor's own automatics (38
+      points a picture at a level of 74; 14 at 20 to 30, 28 at 30 to 50).
+    - Why: the trade between light, smear and how often a picture comes decides how much he sees.
+    - To close: a run in a dim room and one in a lit one with the loop on: points a picture against `SIGHT_LIGHT`'s
+      level and exposure, standing, looking and walking; the pictures said BLURRED at the start of each look.
+
+642. **The sensor's noise is measured at one gain.**
+    - Gap: `[model.camera]` noise_read and noise_shot are from pairs of still working pictures at a gain of 15.5 (boots
+      57 and 58, through the picture store); that the noise goes with the gain as the model has it is taken. The gain
+      above 15.5 (the register takes up to 63.9) is not used: what it does to a picture has not been seen. `points`
+      holds a corner against the model's noise times how the noise measured on Kilo has stood to it (`SIGHT_LIGHT`
+      noise, `LIGHT_RESIDUAL`), within a factor of four, so a wrong model is caught there for now.
+    - Why: the bound that keeps corners of noise out, and the one for "too dark", stand on it.
+    - To close: `SIGHT_LIGHT`'s noise against its gain and level over a run in which the loop used many gains; the two
+      numbers fitted from it by a learning stage (item 648); a short run at gains of 16 to 32 to see whether they give
+      more than noise.
+
+643. **How strong a corner must be in a dim picture is chosen.**
+    - Gap: `[model.points]` corner_spread (128: the spread of levels from which the full bound holds), corner_noise
+      (ten times the noise's own score) and dark_spread (eight times the noise). On boot 58's 565 working pictures
+      (level 10, gain 15.5; every square asked, no tracks) the old absolute bounds gave 2.4 points a picture and called
+      393 too dark; these give 16.3 and call 2 too dark. Of a picture's points 28 % are found again within 1.5 px a
+      second later with the gyro still (36 % of the old bound's few; his head may have turned between the two, which
+      the pictures a second apart cannot tell). With corner_noise 5 it is 23.5 points and 25 %, with 3, 28.3 and 23 %:
+      what the lower bounds add is found again half as often.
+    - Why: too low and tracks begin on noise and die; too high and a dim room gives nothing, as in boot 58.
+    - To close: `python -m kilo.logs corners` on a sight session in a dim room: points a picture and the share found
+      again, for corner_noise of 5, 10 and 20; pictures with the lens covered (they must give none).
+
+644. **A line's time is worked out, not read.**
+    - Gap: `[model.camera]` line_us 29.397: a picture every 61.704 ms (every boot) over the 2099 lines the start writes as
+      the frame's length. The third-party driver's own clocking has a line at 31.749 us, which would be a picture every
+      66.64 ms: one of the two is off by 8 %, and the frame's length has never been read back. If the sensor held another
+      length than 2099, the line's time, every exposure in ms and rows_ms would be off by as much. Recordings before
+      format 41 carry the driver's figure in `EXPOSURE` line_ns: their exposures read 15.94 ms where 14.76 is meant, and a
+      replay of them takes the smear 8 % long.
+    - Why: the smear of a picture and the row a point was read at both go by it.
+    - To close: `EXPOSURE_SET` frame_lines of the first boot (2099: the line's time stands); then the frames' times at
+      twice and four times the length, which give it again.
+
+645. **The frame's own length comes back late when he begins to move.**
+    - Gap: still in the dark for a second and a half (`slow_after_ms`, longer than a look rests) the frame is two or
+      four times as long (123 or 247 ms). When he or his head begins to
+      move the worker asks for the frame's own length between two pictures (`vision::light_moves`), but the frame
+      under way ends first and the sensor is `lag_pictures` late: by the model up to 0.37 s (twice) or 0.74 s (four
+      times) of pictures exposed too long for the turn. `points` says them BLURRED; `follow` drops a track not seen
+      in more than `lost_pictures` in a row, so the tracks of the still picture do not live into the move.
+    - Why: a move after a pause in a dim room begins with no points followed.
+    - To close: the run of item 641: BLURRED pictures and tracks dropped at the first move after each pause; then
+      either the mode asks for the frame's own length before it moves (the request path knows the move is coming),
+      or slow_most 2.
+
+646. **Lamps that flicker with the mains are not in the model.**
+    - Gap: the loop takes any exposure. One that is not a whole number of the lamp's half periods (10 ms at 50 Hz, 8.3
+      at 60) gives bands across the picture that move from one picture to the next, since the rows are read one after
+      another. The sensor's own automatics had 14.76 ms, which is neither, so whatever bands there are were there
+      before. Not looked for in the recorded pictures.
+    - Why: bands that move are followed as if they were the room, and read as noise between two still pictures.
+    - To close: the row means of two still working pictures under the room's lamps (through the picture store): a
+      stripe pattern that shifts; if there is one, exposures in whole half periods when the light allows.
+
+647. **What is counted in pictures takes longer while the frame is long.**
+    - Gap: with the frame two or four times as long a picture comes every 123 or 247 ms, only while he is still. Counted
+      in pictures, and so slower then: `[model.follow]` lost_pictures, `[loops.map]` lost_pictures, stray_pictures and
+      key_gap, `[loops.grid]` floor_every, `[loops.explore]` choose_every (a choice every 1.5 s where it was 0.37),
+      `[loops.light]` settle_pictures. `follow` marks a track as moving otherwise than the turn by `own_px` a picture,
+      whatever the time between two. Taken by the time: the estimator's steps, `self_motion`'s and `follow`'s turn,
+      `follow`'s prediction of what a track does beyond the turn, the stages' deadline, the smear. The deadline was
+      a fifteenth of a second after a picture, 5 ms later than the next one really comes (61.7 ms): with the true
+      time `map_adjust`, whose budget is 30 ms, would have been left out in 258 more of its 3543 runs of boot 58
+      (`where_now` and `grid_now` in one more each), by the recorded times of its runs.
+    - Why: a mode that waits for so many pictures waits four times as long in the dark.
+    - To close: each of them as a time, or shown harmless, by whoever owns it.
+
+648. **Nothing learns the camera's numbers from the recordings.**
+    - Gap: the loop measures the sensor's lag (`LIGHT_RESIDUAL` lag) and its noise (`SIGHT_LIGHT` noise) on Kilo, and
+      `python -m kilo.logs sight` prints both; no row of `[learning]` takes them over the boots and tells or sets
+      `[loops.light] lag_pictures`, `[model.camera]` noise_read, noise_shot, black_level and line_us.
+    - Why: a number a person must copy from a report goes stale.
+    - To close: two learning stages over `SIGHT_LIGHT`, `LIGHT_RESIDUAL`, `EXPOSE` and `FRAME`, in the form of
+      `neck_turns` and `neck_learn`, once a boot with the loop on is in `data/`.
+
+649. **The loop's replay over a recording is whole only in a sight session.**
+    - Gap: the stage `light` runs again over a recording's whole working pictures (`kilo.logs stages`), and what it
+      measures of a picture is held one to one against `SIGHT_LIGHT`. What it asks goes by the pictures before as
+      well, and outside a sight session a recording keeps one working picture a second: the asks are counted, not
+      held. A working picture's last part is also recorded some passes after the registers were read again, so the
+      replay hands the stage registers a picture or two newer than he had. The writes to the sensor (`EXPOSURE_SET`)
+      are hardware and cannot be made again.
+    - Why: a loop that cannot be played again cannot be tuned on what he recorded.
+    - To close: the level, the turn and the registers of every picture are in `SIGHT_LIGHT` and `EXPOSURE`: the act
+      alone made again from those records, picture by picture, and held against `EXPOSE`.
+
+650. **A lamp or a window in the picture darkens the room around it.**
+    - Gap: the loop holds the level that 5 % of the picture are brighter than under 235 (`clip_pct`, `bright_most`). In
+      boot 57's lit room the brightest hundredth was clipped in more than half the pictures at a mean of 71 under the
+      sensor's own automatics, which look at the mean alone. How much of a picture his lamps and windows take is not
+      measured; where it is more than 5 % the loop will hold the room darker than the automatics did.
+    - Why: the points are in the room, not in the lamp.
+    - To close: `SIGHT_LIGHT`'s level, bright level and clipped share over a lit run with the loop on, and the points a
+      picture against boot 57's 38.
 
 651. **What the floor reads is learned from one boot, and the stage's own numbers are chosen.**
     - Gap: `[model.sensor]` floor_answer_deg, floor_late_mm, floor_under_mm and floor_over_mm are from boot 58 alone: 262

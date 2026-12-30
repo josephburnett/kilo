@@ -2,6 +2,8 @@
 // camera.cpp: see camera.h.
 //
 #include "camera.h"
+#include "camera/sensor.h"
+#include "proto/kilo_model.h"
 #include "util/log.h"
 #include <camera/cameramodule1.h>
 #include <circle/bcm2835.h>
@@ -23,22 +25,18 @@ static const unsigned PinPower = 41;
 static const unsigned I2CDevice = 0;	// BSC0 ...
 static const unsigned I2CConfig = 1;	// ... on GPIO28/29
 
-static const u8 SensorAddress = 0x36;	// the OV5647's
-static const u16 RegChipId = 0x300A;	// ... and 0x300B
-static const u16 OV5647Id = 0x5647;
-// How long a line gathers light, 20 bits in 1/16 lines, and the analogue gain, 10 bits in 1/16: its automatics write
-// here what they chose.
-static const u16 RegExposure = 0x3500;	// ... to 0x3502
-static const u16 RegGain = 0x350A;	// ... and 0x350B
+// The sensor's registers: camera/sensor.h, the one place that knows them.
+static const u8 SensorAddress = kilo::camera::sensor::kAddress;
+static const u16 RegChipId = kilo::camera::sensor::kChipId;
+static const u16 OV5647Id = kilo::camera::sensor::kOv5647;
 static const unsigned WakeMs = 20;	// from its power-down line to its first answer
 static const unsigned Tries = 3;	// ... tried this often, WakeMs apart
 
-// The sensor's clocking in the driver's 640x480 mode: lines a second. The
-// frame rate is set by the lines in a frame, most of them blank.
-static const unsigned PixelsPerSecond = 58333000;
-static const unsigned PixelsPerLine = 1852;
-static const unsigned LinesPerSecond = PixelsPerSecond / PixelsPerLine;
-static const unsigned LineNs = PixelsPerLine * 1000000ull * 1000 / PixelsPerSecond;
+// The frame's own length in lines, most of them blank, and a line's time: the model's ([model.camera] frame_lines,
+// line_us, which his recordings measured: the driver's own clocking would have a line 8 % longer). Together: how
+// often a picture comes.
+static const unsigned FrameLines = (unsigned) kilo::Numbers<float> ().model.camera.frame_lines;
+static const unsigned LineNs = (unsigned) (kilo::Numbers<float> ().model.camera.line_us * 1000 + 0.5f);
 
 // A 10-bit pixel is at most 0x3FF.
 static const u16 MarkValue = 0xFFFF;
@@ -200,14 +198,14 @@ bool CKiloCamera::Setup (void)
 
 		return false;
 	}
-	bool bControls =    m_pModule->SetControlValue (CCameraDevice::ControlVBlank,
-						       LinesPerSecond / FramesPerSecond - Height)
+	bool bControls =    m_pModule->SetControlValue (CCameraDevice::ControlVBlank, FrameLines - Height)
 			 && m_pModule->SetControlValue (CCameraDevice::ControlAutoExposure, 1)
 			 && m_pModule->SetControlValue (CCameraDevice::ControlAutoGain, 1)
 			 && m_pModule->SetControlValue (CCameraDevice::ControlAutoWhiteBalance, 1);
 	logf (*m_pLog, bControls ? LogLevel::Info : LogLevel::Warn,
-	      "camera: format %ux%u, 10-bit Bayer GBRG, %u frames/s; exposure, gain and white balance %s", Width, Height,
-	      FramesPerSecond, bControls ? "the sensor's own" : "NOT set");
+	      "camera: format %ux%u, 10-bit Bayer GBRG, a frame of %u lines (%u us); exposure and gain the sensor's own until the "
+	      "mind sets them, white balance %s", Width, Height, FrameLines, FrameLines * LineNs / 1000,
+	      bControls ? "the sensor's own" : "NOT set");
 
 	// The buffers: written by the receiver behind the cache's back. No line of
 	// theirs may be dirty (it would be written over a frame later), so they
@@ -226,7 +224,7 @@ bool CKiloCamera::Setup (void)
 
 	m_Found.state = KILO_CAMERA_STATE_STARTING;
 	m_Found.format = KILO_CAMERA_FORMAT_GBRG10P;
-	m_Found.fps = FramesPerSecond;
+	m_Found.fps = (u8) ((1000000000u + FrameLines * LineNs / 2) / (FrameLines * LineNs));
 	m_Found.width = Width;
 	m_Found.height = Height;
 
@@ -310,22 +308,27 @@ void CKiloCamera::release (const camera::Frame &rFrame)
 	m_Lock.Release ();
 }
 
-// One of the sensor's registers, at the clock the driver left the bus at (400 kHz). With a limit, which Circle's I2C
-// does not have: a line held low must not hold core 2 for ever. False: no answer by then.
-bool CKiloCamera::ReadRegister (u16 usRegister, u8 *pValue, unsigned nStart, unsigned nLimitUs)
+// One of the sensor's registers read (pRead) or written, at the clock the driver left the bus at (400 kHz). With a
+// limit, which Circle's I2C does not have: a line held low must not hold core 2 for ever. False: no answer by then.
+bool CKiloCamera::Transfer (u16 usRegister, u8 *pRead, u8 uchWrite, unsigned nLimitUs)
 {
+	unsigned nStart = CTimer::GetClockTicks ();
 	PeripheralEntry ();
 	bool bOK = true;
-	for (unsigned nPart = 0; bOK && nPart < 2; nPart++)	// which register; then its byte
+	for (unsigned nPart = 0; bOK && nPart < (pRead != 0 ? 2u : 1u); nPart++)	// which register (and its new value); then its byte
 	{
 		write32 (I2CBase + ARM_BSC_A__OFFSET, SensorAddress);
 		write32 (I2CBase + ARM_BSC_C__OFFSET, I2CClear);
 		write32 (I2CBase + ARM_BSC_S__OFFSET, I2CStretched | I2CNoAnswer | I2CDone);
-		write32 (I2CBase + ARM_BSC_DLEN__OFFSET, nPart == 0 ? 2 : 1);
+		write32 (I2CBase + ARM_BSC_DLEN__OFFSET, nPart == 1 ? 1 : pRead != 0 ? 2 : 3);
 		if (nPart == 0)
 		{
 			write32 (I2CBase + ARM_BSC_FIFO__OFFSET, usRegister >> 8);
 			write32 (I2CBase + ARM_BSC_FIFO__OFFSET, usRegister & 0xFF);
+			if (pRead == 0)
+			{
+				write32 (I2CBase + ARM_BSC_FIFO__OFFSET, uchWrite);
+			}
 		}
 		write32 (I2CBase + ARM_BSC_C__OFFSET, I2COn | I2CStart | (nPart == 0 ? 0 : I2CRead));
 
@@ -340,7 +343,7 @@ bool CKiloCamera::ReadRegister (u16 usRegister, u8 *pValue, unsigned nStart, uns
 		if (bOK && nPart == 1)
 		{
 			bOK = nStatus & I2CHasByte;
-			*pValue = (u8) read32 (I2CBase + ARM_BSC_FIFO__OFFSET);
+			*pRead = (u8) read32 (I2CBase + ARM_BSC_FIFO__OFFSET);
 		}
 	}
 	if (!bOK)
@@ -353,34 +356,29 @@ bool CKiloCamera::ReadRegister (u16 usRegister, u8 *pValue, unsigned nStart, uns
 	return bOK;
 }
 
-bool CKiloCamera::exposure (uint32_t nLimitUs, camera::Exposure *pOut)
+// (what the transfer took comes off the time there is: at least 1 us, so that a sensor that never answers ends it)
+bool CKiloCamera::Register (u16 usRegister, u8 *pRead, u8 uchWrite, uint32_t *pLeftUs)
 {
-	*pOut = camera::Exposure ();
-	if (!m_bOn)
+	if (!m_bOn || *pLeftUs == 0)
 	{
 		return false;
 	}
-
-	// The exposure's middle byte twice: another one the second time, and the sensor changed it in between: again.
-	static const u16 Registers[] = {RegExposure, RegExposure + 1, RegExposure + 2, RegGain, RegGain + 1, RegExposure + 1};
-	u8 Value[sizeof Registers / sizeof Registers[0]];
 	unsigned nStart = CTimer::GetClockTicks ();
-	do
-	{
-		for (unsigned i = 0; i < sizeof Value; i++)
-		{
-			if (!ReadRegister (Registers[i], &Value[i], nStart, nLimitUs))
-			{
-				return false;
-			}
-		}
-	}
-	while (Value[5] != Value[1]);
-	pOut->lines_q4 = (u32) (Value[0] & 0xF) << 16 | (u32) Value[1] << 8 | Value[2];
-	pOut->gain_q4 = (u16) ((Value[3] & 3) << 8 | Value[4]);
-	pOut->line_ns = (u16) LineNs;
+	bool bOK = Transfer (usRegister, pRead, uchWrite, *pLeftUs);
+	unsigned nTook = CTimer::GetClockTicks () - nStart;
+	*pLeftUs = nTook + 1 < *pLeftUs ? *pLeftUs - nTook - 1 : 0;
 
-	return true;
+	return bOK;
+}
+
+bool CKiloCamera::reg_read (uint16_t usRegister, uint8_t *pValue, uint32_t *pLeftUs)
+{
+	return Register (usRegister, pValue, 0, pLeftUs);
+}
+
+bool CKiloCamera::reg_write (uint16_t usRegister, uint8_t uchValue, uint32_t *pLeftUs)
+{
+	return Register (usRegister, 0, uchValue, pLeftUs);
 }
 
 void CKiloCamera::Mark (int nBuffer)

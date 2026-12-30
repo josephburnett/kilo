@@ -66,7 +66,8 @@ controller, or a table, is enough. A controller is a stage: a residual
 stream in, a command stream out, its gains named numbers in the model,
 recorded and replayable like any other. Loops differ in layer and speed: the
 board's balance in milliseconds, the mind's watch on a move every tick,
-vision against the gyro per picture, the planner over seconds, and the
+vision against the gyro per picture, the camera's light per picture, the
+planner over seconds, and the
 laptop over a whole run, adjusting the model's numbers. Trying new numbers
 for a stage that only observes needs only a recording; anything that changes
 what he does feeds back through the world and needs the model of his body in
@@ -1000,7 +1001,9 @@ behaviour, then the idle moves.
   recording and says whether the walks predict better with them; `--apply`
   writes them to `protocol/learned.toml`.
 - **Camera** (`camera/`, `kernel/src/camera.h`). The ribbon camera sends
-  640x480 frames, 15 a second, into the Pi's memory by itself. The mind
+  640x480 frames into the Pi's memory by itself, one every 61.7 ms (a frame
+  of `[model.camera] frame_lines` lines of `line_us` each), fewer while the
+  mind has the frame longer for more light. The mind
   keeps the newest whole one with its number and the time its last pixel
   arrived; code on the Pi holds it, reads it where it lies and lets it go,
   and a held frame never changes. The laptop asks for a frame, or for the next one after a number, over
@@ -1019,13 +1022,46 @@ behaviour, then the idle moves.
   nothing else. In a sight session (`kilo sight session on --host`) every working
   picture is recorded, 1.2 MB a second, for a minute; it ends by itself, when it is
   ended and when maintenance begins, goes through the one request path (`SIGHT` in
-  `REQUEST`) and moves nothing. What the card is behind with then waits in the RAM. How the sensor exposes, which it chooses by itself, is a
-  reading of its own (`EXPOSURE`): once a frame, after the stages, the same
-  core asks the sensor over its control bus, for at most 5 ms and only when the
-  next frame is further off than that, and records the answer when it changed.
+  `REQUEST`) and moves nothing. What the card is behind with then waits in the RAM.
   Which way the head pointed is in the body's streams, at the
   same time. `kilo.logs pictures` says how the stages kept to their time and
   what was left out, and `--export` writes the pictures as PNG files.
+- **The camera's light** (`vision/light.h`, `camera/sensor.h`, `[loops.light]`).
+  How long the sensor gathers light for a picture (the exposure), how much
+  it amplifies it (the gain) and how long a frame lasts are the mind's to
+  set, and a loop like any other sets them, a picture at a time. It
+  observes each working picture's brightness and its noise (`SIGHT_LIGHT`),
+  predicts the brightness from the picture before and the change of the
+  setting (`LIGHT_EXPECTED`), records what is left (`LIGHT_RESIDUAL`), and
+  asks the sensor for the next setting (`EXPOSE`). The trade is between
+  light and smear, and it is made from what he is doing: at the rate the
+  gyro and the head's keys say the picture moves now, the exposure is the
+  longest that smears a picture no further than `points` takes new corners
+  from (`[model.points] blur_px`) while there is light enough for that, and
+  with less light as much longer as a picture needs to be followed at all,
+  up to what `follow` still follows through (`[model.follow] blur_px`); the
+  gain makes up the rest, to its ceiling; and only once neither he nor his head has turned for a second
+  and a half, longer than a look rests, is the frame itself made twice or
+  four times as long, for a half or a quarter of the pictures. As soon as anything moves the frame's own
+  length is asked for again, between two pictures if need be. Standing
+  still in a dim room he sees with up to 247 ms of light; turning, with
+  what the turn allows; walking, with a short exposure and all the gain.
+  The same core writes the setting to the sensor's registers over its
+  control bus after the stages, for at most 5 ms and only when the next
+  frame is further off than that, reads every register back, and records
+  what came of it (`EXPOSURE_SET`) and what the registers hold (`EXPOSURE`).
+  `camera/sensor.h` is the one place that knows the registers. The start
+  leaves the sensor's own automatics on. They are switched off by the first
+  write that reads back as asked; writes that are refused or read back
+  otherwise, or pictures that do not answer the settings, and the mind
+  switches them on again and leaves them on (`GAVE_UP`): the camera never
+  keeps him from starting or from seeing as he did before. The sensor
+  answers a setting a few frames late (`lag_pictures`); the loop holds each
+  picture against the setting that was in force for it, waits for a large
+  step to show before it asks for another, and records after how many
+  pictures each step showed, which is how the lag is measured. What the eye
+  can do is said for whoever turns it: how long it must gather light for a
+  picture that can be followed while it turns, and so how fast it may turn.
 - **What stays out of the repository.** The repository is public. It keeps
   no picture, and nothing from which the room he lives in could be drawn: no
   point he follows, no look of one, no keyframe, no landmark, no cell of a
@@ -1123,10 +1159,15 @@ once a picture.
   cut into squares and the best corner of a square counts, so they are
   spread evenly and one bright thing does not take them all. Only squares
   that hold no track are asked, a fixed number of them a picture, each in
-  its turn: the stage costs the same whatever the picture holds. A picture
-  too dark, or smeared by his own turning (how far the gyro and the head's
-  keys say it turned while the sensor gathered light), gives none, and
-  says why.
+  its turn: the stage costs the same whatever the picture holds. How strong
+  a corner must be is the picture's own bound: the full one in a picture
+  whose levels spread over half the range or more, less in a flatter, dimmer
+  one by the square of its spread, and never under ten times what the
+  sensor's noise alone scores at the gain in force. So a dim room gives its
+  corners and a noisy black picture gives none. A picture that holds nothing
+  but noise (too dark), or one smeared by his own turning (how far the gyro
+  and the head's keys say it turned while the sensor gathered light), gives
+  none, and says why.
 - `follow` keeps for each track its look: a small patch from the picture
   it began in. In every new picture it looks where the gyro and the head's
   keys say the point should now be, and on from there by what the track
@@ -1552,8 +1593,10 @@ then stand on another floor.
 
 A look's rate: while sight follows points the head turns no faster than a
 share (`[loops.explore] look_blur_share`) of the rate at which a picture is
-smeared as far as `[model.follow] blur_px` in the time the sensor gathers
-light (`vision::follow_dps`); in a dim room about 40 degrees a second. Every
+smeared as far as `[model.follow] blur_px` in the time the sensor must
+gather light for a picture that can be followed, in the light there is
+(`vision::follow_dps` of what the camera's loop says it needs): in a lit
+room about 45 degrees a second, in a dim one down to 11. Every
 `SET_HEAD` of the mind is asked of the request path, and the head has one
 owner at a time (`request/request.h` `head_asked`, `head_release`). A look
 asked is in force until another replaces it or its asker lets go (the mode

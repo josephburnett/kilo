@@ -11,10 +11,17 @@
 //   made::Hit h = scene.hit(seq, u, v);             // the point of the world that place in the picture shows
 //   made::Seen s = scene.sees(seq, h.at, &u, &v);   // where another picture has that point
 //
+// The room has light: as made, each frame is exposed as Seeing says, every one alike. With shot_by() each frame is exposed as
+// a sensor says (made_pictures.h MadeCamera::made, which the mind sets): a frame's brightness is the room's times how long the
+// light was gathered and the gain, over Seeing's own exposure at gain 1; its noise is the model's for that gain and level
+// ([model.camera] noise_read, noise_shot); its smear is the camera's turn over the time the light was gathered; and it comes
+// when the sensor's frame ends, so a longer frame is a later picture.
+//
 // A place in a picture is as state/view.h has it: shares of its width and height.
 #ifndef KILO_HOST_MADE_SCENE_H
 #define KILO_HOST_MADE_SCENE_H
 #include <stdint.h>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -63,10 +70,12 @@ struct Seeing {
   int exposure_steps = 8;   // ... as the mean of so many moments
   double rows_ms = 0;       // from the first row's reading to the last's ([model.camera] rows_ms: his own camera's); 0: all at once
   double noise = 0;         // each pixel's own, rms, in the sensor's counts (of 1023)
-  double light = 1;         // the brightness, times
+  double light = 1;         // the room's brightness, times: 1 is a lit room at exposure_ms and no gain; his dim one (b58) is kDim
   bool face = true;         // his own face is in the picture's corner ([model.camera] hidden_*)
   double fps = 15;
   uint32_t seed = 1;        // of the noise
+  // His dim room: 8 grey levels of 255 above black at 14.76 ms and a gain of 15.5 (b58), where the made rooms' middle grey is 120.
+  static constexpr double kDim = 8.0 / 15.5 / 120;
   // About as his own camera is: its rows' time the model's, its exposure as it was in bright rooms (EXPOSURE, b51: 8 to 16 ms),
   // the noise a guess: nobody has measured it.
   static Seeing his(const kilo::state::Body& body) {
@@ -101,9 +110,18 @@ double echo_mm(const Room& room, const kilo::state::Body& body, const Where& whe
 constexpr double kWaveMm = 4.3;  // half a wave of the sensor's sound: the echo goes there and back
 double late_waves(double share, double most_mm, bool of_floor, double even);
 
+// How one frame is taken: when its last pixel is there, how long the light was gathered, the gain.
+struct Shot {
+  uint64_t t_us = 0;
+  double exposure_ms = 0, gain = 1;
+};
+
 class Scene {
  public:
   Scene(const Room& room, const Run& run, const Seeing& seeing = Seeing());
+  // Each frame as a sensor says it is taken (null: as Seeing says, every one alike).
+  void shot_by(std::function<Shot(uint32_t seq)> by) { by_ = std::move(by), painted_ = 0; }
+  Shot shot(uint32_t seq) const;
   const Room& room() const { return room_; }
   const Run& run() const { return run_; }
   const Seeing& seeing() const { return see_; }
@@ -142,6 +160,7 @@ class Scene {
   std::vector<Span> row_, column_;
   std::vector<uint16_t> px_;
   uint32_t painted_ = 0;
+  std::function<Shot(uint32_t seq)> by_;
 };
 
 // The made runs that have a name, for the tests and for recordings of them (made_recording.h).

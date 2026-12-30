@@ -10,6 +10,8 @@ struct kl_tracks {
   int32_t blurred, dark, no_picture;
   double tracks, begun, dropped;  // a picture that has points: how many it has, new ones, and those lost since the one before
   int32_t fewest;
+  int32_t used;                // pictures that could be used (said OK): what `tracks` is the mean over
+  double tracks_all;           // ... and over every picture, the dark and the smeared ones counted with none
   int32_t lives;               // how many points were followed at all, and over how many pictures each:
   double life, life_long;      // the middle one, and what one in ten passes
   int32_t longest;

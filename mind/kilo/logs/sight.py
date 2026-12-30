@@ -216,7 +216,7 @@ def report(path: Path) -> dict[str, Any]:
     s = private.load_room(path)  # (the points and the map are not in the repository: whole where the store has them)
     p = pictures.report(s)
     return {"file": path.name, "apart": private.apart(s.rec), "frames": p["frames"], "missed": p["missed"], "pictures": p["pictures"], "shed": p["shed"],
-            "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s), "where": where(s),
+            "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s), "light": p["light"], "unused": p["unused"], "where": where(s),
             "grid": grid(s), "footing": footing(s), "acts": acts(s),
             "in_use": [{"by": [f.name for f in P.SightUse if r["by"] & f], "why": P.SightSessionEvent(r["why"]).name} for r in s.records("SIGHT_USE")],
             "sessions": [{"event": P.SightSessionEvent(r["event"]).name, "for_s": r["for_s"], "pictures": r["pictures"]}
@@ -239,14 +239,15 @@ def text(r: dict[str, Any]) -> str:
         out.append(f"  points     {private.apart_text(r['apart'])}" if "TRACKS" in r["apart"] else "  points     none recorded (TRACKS)")
     else:
         none = ", ".join(f"{t[k]} {k.replace('_', ' ')}" for k in ("blurred", "dark", "no_picture") if t[k])
-        out.append(f"  points     {_n(t['tracks'])} a picture, {t['fewest']} at least; {_n(t['begun'])} new and {_n(t['dropped'])} lost in each; "
-                   f"{t['pictures']} pictures looked at" + (f", without any: {none}" if none else ""))
+        out.append(f"  points     {_n(t['tracks_all'])} a picture over all {t['pictures']} pictures; {_n(t['tracks'])} over the {t['used']} that could be "
+                   f"used, {t['fewest']} at least, {_n(t['begun'])} new and {_n(t['dropped'])} lost in each" + (f"; not used: {none}" if none else ""))
         out.append(f"  followed   {t['lives']} points, the middle one over {_n(t['life'], 0)} pictures, one in ten over more than {_n(t['life_long'], 0)}, "
                    f"the longest over {t['longest']}")
         if t["made"]:
             out.append(f"  truth      the made run '{t['made']}': {t['held']} places, the middle one {_n(t['off_px'], 2)} px off, one in twenty over "
                        f"{_n(t['off_most_px'], 2)}; {t['strayed']} points of {t['lives']} strayed over {_n(t['strayed_px'], 0)} px; {t['unseen']} places "
                        "said of what could not be seen")
+    out += pictures.light_text(r["light"], r["unused"], "  light      ")
     for e in r["in_use"]:
         out.append("  in use     " + (f"by {' and '.join(b.lower() for b in e['by'])}" if e["by"] else "no longer") + f" ({e['why'].lower()})")
     if (w := r["where"]) is None:

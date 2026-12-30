@@ -519,7 +519,7 @@ void test_while_the_board_is_flashed() {
     frames++;
   }
   size_t raw = pictures(rs, KILO_WALK_RECORD_RAW).size(), small = pictures(rs, KILO_WALK_RECORD_REDUCED).size();
-  CHECKF(frames >= 175 && timings == 7 * frames - 3 + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
+  CHECKF(frames >= 175 && timings == 8 * frames - 3 + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
          (unsigned)frames, (unsigned)timings, small, raw);
 }
 

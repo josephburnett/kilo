@@ -48,7 +48,7 @@ const Followed no_tracks = Followed();
 
 Points found(const state::Body& b, const Working& w, const Followed& tracks = no_tracks, const cross::Samples& s = no_samples, double exposure_ms = 0) {
   Points p;
-  kilo::vision::points(b, w, tracks, s, unsent, sight::exposed(exposure_ms), work, &p);
+  kilo::vision::points(b, w, tracks, s, unsent, sight::lit(b, w, exposure_ms), work, &p);
   return p;
 }
 
@@ -121,7 +121,7 @@ void test_spread() {
     const Working w = picture(*m.scene, 30);
     const Points p = found(every(), w);
     std::set<int> cells;
-    const int least = (int)(16 * every().numbers.model.points.corner_min);
+    const int least = (int)(16 * kilo::vision::corner_least(every(), sight::lit(every(), w, 0)));  // (the picture's own bound)
     bool ordered = true, inside = true, strong = true, clear = true;
     for (int i = 0; i < p.n; i++) {
       cells.insert(cell_of(every(), p.of[i]));
@@ -206,12 +206,56 @@ void test_says() {
   // samples from long ago say nothing of this picture
   CHECK(found(every(), w, no_tracks, turning(w.t_us - 500000, 120), 16).blur == 0xFFFF);
 
+  // The same room at a tenth of the light: its corners are still there, where the lit room has them.
+  const Points lit = found(every(), w);
+  const auto near = [&lit](const Points& p) {
+    int n = 0;
+    for (int i = 0; i < p.n; i++) {
+      bool any = false;
+      for (int k = 0; k < lit.n && !any; k++) any = std::hypot((p.of[i].x - lit.of[k].x) / 16.0, (p.of[i].y - lit.of[k].y) / 16.0) <= 1.5;
+      n += any;
+    }
+    return n;
+  };
   made::Seeing dim;
-  dim.light = 0.04;
+  dim.light = 0.1;
   made::Made dark;
   CHECK(made::named("pan", 3, body(), &dark, nullptr, &dim));
   const Points d = found(every(), picture(*dark.scene, 30));
-  CHECKF(d.say == Say::DARK && d.n == 0 && d.level < body().numbers.model.points.dark_level, "dark: say %d, level %d", (int)d.say, d.level);
+  CHECKF(d.say == Say::OK && d.level < 14 && d.n * 2 >= lit.n && near(d) * 10 >= d.n * 7, "dim: say %d, level %d, %d points (%d lit), %d where the lit room's are",
+         (int)d.say, d.level, d.n, lit.n, near(d));
+  // ... and his own dim room (b58) as his sensor has it with the frame's whole length of light: a gain of 15.5 and its noise.
+  // Fewer, and still the room's.
+  const double gain = body().numbers.model.camera.gain_most;
+  camera::Exposure registers = sight::exposed(15);
+  registers.gain_q4 = (uint16_t)(16 * gain);
+  const auto found_at_gain = [&](const Working& p) {
+    Points out;
+    kilo::vision::points(every(), p, no_tracks, no_samples, unsent, sight::lit(every(), p, registers), work, &out);
+    return out;
+  };
+  made::Seeing his_dim;
+  const double longer = 61.6 / body().numbers.loops.light.turn_least_ms;  // (than the sensor's automatics gave it)
+  his_dim.light = made::Seeing::kDim * gain * longer, his_dim.noise = 8 * kilo::vision::noise_at(body(), gain, 30);
+  made::Made noisy;
+  CHECK(made::named("pan", 3, body(), &noisy, nullptr, &his_dim));
+  const Points n = found_at_gain(picture(*noisy.scene, 30));
+  CHECKF(n.say == Say::OK && n.level < 40 && n.n >= 20 && near(n) * 10 >= n.n * 7, "his dim room: say %d, level %d, %d points, %d where the lit room's are", (int)n.say,
+         n.level, n.n, near(n));
+  // Nothing but that noise (a covered lens): too dark, and no corner of noise.
+  made::Seeing covered = his_dim;
+  covered.light = 0;
+  made::Made black;
+  CHECK(made::named("pan", 3, body(), &black, nullptr, &covered));
+  const Points none_there = found_at_gain(picture(*black.scene, 30));
+  CHECKF(none_there.say == Say::DARK && none_there.n == 0, "covered: say %d, %d points", (int)none_there.say, none_there.n);
+  // ... nor when the bound for too dark is taken away: the corner's own bound keeps the noise out
+  ModelNumbers loose = every().numbers;
+  loose.model.points.dark_spread = 0;
+  Points still_none;
+  const Working blackness = picture(*black.scene, 30);
+  kilo::vision::points(*body_with(loose), blackness, no_tracks, no_samples, unsent, sight::lit(*body_with(loose), blackness, registers), work, &still_none);
+  CHECKF(still_none.say == Say::OK && still_none.n <= 2, "noise alone: %d points", still_none.n);
 
   Working small = w;
   small.width = 160, small.height = 120;

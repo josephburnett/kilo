@@ -27,6 +27,10 @@ struct Which {
 struct How {
   bool session = false;                 // a sight session is on from its first picture: every working picture is in it
   uint32_t dark_from = 0, dark_to = 0;  // the frames from the one to the other show nothing: a hand over the lens
+  // The camera's sensor takes the mind's settings, and the scene is lit by them (made_scene.h shot_by): the loop of
+  // [loops.light] is in the run. false: its registers are read only, and every frame is exposed as the scene's Seeing says.
+  bool sets = false;
+  double own_gain = 1;                  // the gain its own automatics have it at (and Seeing's exposure), until the mind sets it
   const std::vector<uint8_t>* map = nullptr;  // the map he begins with, as the card's file has it (map/store.h); null: none
   std::vector<uint8_t>* map_after = nullptr;  // takes the map as he would save it at the end
   bool blind = false;                   // no camera: only what the link carried is recorded (for whoever reads the board's streams alone)

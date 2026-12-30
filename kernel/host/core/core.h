@@ -312,10 +312,12 @@ float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h hea
 // ---- the corners of one whole frame (vision/points.h): a frame taken out of a recording through the stages half and points,
 // with the model's numbers but the n named. px: the sensor's 10-bit pixels, row after row. seq: the frame's (whose turn each
 // square has goes by it). x, y (1/16 px of the working picture), score: room for 160 of each. How many points; -1: no such
-// frame, or a name is not one of the model's (why). say (enum tracks_say), level: Points'. working: the working picture
-// itself, 320 x 240 grey, where it is asked for (not null).
+// frame, or a name is not one of the model's (why). gain: the sensor's when it took the frame (EXPOSURE; 0: not known, the
+// noise is then taken as at gain 1). say (enum tracks_say), level: Points'. least: the bound a corner's score had in this
+// picture (points.h corner_least), where asked for. working: the working picture itself, 320 x 240 grey, where it is asked
+// for (not null).
 int kc_frame_points(const char* const* names, const double* values, int n, char why[160], const uint16_t* px, int width, int height,
-                    uint32_t seq, uint16_t* x, uint16_t* y, uint16_t* score, int* say, int* level, uint8_t* working);
+                    uint32_t seq, double gain, uint16_t* x, uint16_t* y, uint16_t* score, int* say, int* level, double* least, uint8_t* working);
 
 // ---- a recording through the stages (replay.h)
 struct kc_replay;
@@ -331,8 +333,9 @@ int kc_replay_finish(kc_replay* r, kc_stages_says* says);
 // and the BLOCKS record of it (rec_motion, rec_blocks of the spec).
 int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
 // 1: the record just fed made a working picture or a whole frame whole: what points, follow and tracks_check make of it, as
-// the payloads of the POINTS, TRACKS and TRACKS_RESIDUAL records (rec_points, rec_tracks, rec_tracks_residual).
-int kc_replay_tracked(const kc_replay* r, uint8_t* points, uint8_t* tracks, uint8_t* residual);
+// the payloads of the POINTS, TRACKS and TRACKS_RESIDUAL records (rec_points, rec_tracks, rec_tracks_residual); and what the
+// stage light made of the picture before them: SIGHT_LIGHT and what it would ask of the sensor, EXPOSE (rec_sight_light, rec_expose).
+int kc_replay_tracked(const kc_replay* r, uint8_t* points, uint8_t* tracks, uint8_t* residual, uint8_t* light, uint8_t* expose);
 // The estimator of where he is and the map (kernel/mind/map/, by core/mapped.h) runs with this replay from here on: asked
 // before the first record is fed. file, n: the map he began the boot with, as the card's file had it (n 0: none); 0: it
 // is no map he would load. The records its stages made of the record just fed, k from 0: its kind (enum walk_record) and
