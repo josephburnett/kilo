@@ -19,6 +19,8 @@ namespace kilo {
 // end: what goes past it is written into the stack of the core before. No object the size of the map is built on it
 // (util/mem.h renew()); the Pi's build bounds each frame, and the host's tests measure how deep the workers go.
 constexpr uint32_t kCoreStackBytes = 0x20000;
+// Which core each worker of sight has on the Pi (the control loop has core 0, the card core 1): CORE_FAULT says it.
+constexpr uint8_t kSightCore = 2, kEstimatorCore = 3;
 
 // A byte stream (the body link's UART).
 class Serial {

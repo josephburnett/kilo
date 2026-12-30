@@ -110,7 +110,9 @@ class MapStore {
   // Where the card's file is read to at the start (most: its room), and that it is there: n bytes (0: the card has none, or
   // one too large to be his).
   virtual uint8_t* map_room(uint32_t* most) = 0;
-  virtual void map_read(uint32_t n) = 0;
+  // unread: the card has a file and it could not be opened or read whole (n 0): its keeper sets it aside, as it does one
+  // he does not load, so that no map of this boot is saved over a file nobody has read.
+  virtual void map_read(uint32_t n, bool unread = false) = 0;
   // The file is not to be read into that room yet (its keeper still has the bytes): asked again at the next pass.
   virtual bool map_wait() { return false; }
   // A map to save (null: none): it stays as it is until map_saved() says how that went (false: the card did not take
@@ -266,7 +268,7 @@ class Saver {
   void failure(const char* what);
   void step_scan();
   void map_read_done(const CardCall& c, RecordCard::Result r);
-  void map_done(uint32_t n);
+  void map_done(uint32_t n, bool unread = false);
   void issue_save();
   void complete_save();
   bool hand_over(CardCall::Op op, const char* path, const char* path2, uint32_t len, const char* what);
@@ -301,6 +303,7 @@ class Saver {
   bool map_part() const;
   enum class New : uint8_t { NotAsked, ToName, Named };  // the scan, with no map there: whether a new one is that was not yet given its name
   New map_new_ = New::NotAsked;
+  bool map_unread_ = false;    // a read of the map's file failed: it is there, and not read whole
   bool map_due_ = false;       // the scan is over and the map's file not read yet: it waits for the first save
   uint64_t map_due_us_ = 0;    // ... since when
   uint32_t saves_ = 0;         // saves that came to their end

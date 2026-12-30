@@ -1432,7 +1432,7 @@ PLACING = 1                    # the estimator's (core 3): where he is is not wo
 NONE = 0                       # the card has no map: he begins with none
 LOADED = 1                     # the card's map is his; he is somewhere in it (WHERE LOST until FOUND)
 OTHER_VERSION = 2              # the card's file is of another version of the map: set aside, he begins with none
-DAMAGED = 3                    # ... it is not whole, or says what cannot be: set aside
+DAMAGED = 3                    # ... it is not whole, or says what cannot be, or the card did not open it or read it whole (bytes 0): set aside
 SAVED = 4                      # the map is on the card as it is now
 SAVE_FAILED = 5                # the card did not take it: the file there is the one before
 CLEARED = 6                    # asked to forget it: no map, and none on the card
@@ -1581,7 +1581,7 @@ POSED = 5                      # he sits, or is on his way between standing and 
 ANY = 0                        # there is floor he knows from where he stands
 CLEARED = 1                    # what he knew was let go at this picture: something his steps do not explain moved him, or nothing said how he went
 ANSWERS = 2                    # the floor he is on has answered the steepest look down since a hand last had him: a foot goes only where it was heard, and where it stops answering it ends
-ASSUMED = 3                    # it rests on ground nothing has heard. Without ANSWERS: the floor here gives the distance sensor no echo, and he walks on assumption (the ground about his feet after a silent steep look, and where a mark on the floor is seen). With ANSWERS: the floor answers the steepest look alone, whose beam meets it between his front feet's ways: the ground beside what was heard, as wide as his feet stand, is assumed
+ASSUMED = 3                    # it rests on ground nothing has heard. Without ANSWERS: the floor here gives the distance sensor no echo, and he walks on assumption (the ground about his feet after a silent steep look, and where a mark on the floor is seen). Never with ANSWERS: on a floor that has answered nothing is assumed
 
 [enums.act]                    # rec_act_choice.act, rec_act.act (kernel/mind/map/choose.h)
 NONE = 0                       # nothing is worth its cost now
@@ -1610,7 +1610,7 @@ STOPPED = 5                    # what it asked for was ended by another (the gua
 TIMEOUT = 6                    # it did not come to its end in the time it should take
 UNSAFE = 7                     # the floor he knows from where he stands (FOOTING) does not hold his feet for it: the turn is not begun, or the leg ended before it was leg_least_mm long (a leg that went further and ends where the floor he knows ends is DONE)
 ASKED = 8                      # C7 again: a look around now, whatever it is expected to give
-STALE = 9                      # where he is was last told longer ago than [loops.explore] fresh_s: the walk or the turn is stopped, or not begun
+STALE = 9                      # where he is, or the floor about his feet, was last told longer ago than [loops.explore] fresh_s: the walk or the turn is stopped, or not begun
 LOST = 10                      # he does not know where he is: the walk or the turn is stopped, or not begun
 JUMPED = 11                    # where he is was moved by more than his steps carry him while he walked or turned: stopped
 
@@ -2863,7 +2863,7 @@ fields = [
   { name = "stood", type = "u8", note = "places it rests on: where his feet stand or stood ..." },
   { name = "heard", type = "u8", note = "... where the distance sensor heard the floor ..." },
   { name = "seen", type = "u8", note = "... and where a mark on the floor is seen (only on a floor that gives no echo: with the flag ASSUMED)" },
-  { name = "assumed", type = "u8", note = "... and places nothing has said are floor: ground taken on assumption, on a floor that gives the distance sensor no echo, and beside what the steepest look heard on a floor that answers that look alone" },
+  { name = "assumed", type = "u8", note = "... and places nothing has said are floor: ground taken on assumption, on a floor that gives the distance sensor no echo" },
   { name = "flags", type = "u8", flags = "footing_flags" },
   { name = "ahead", type = "u16", unit = "mm", note = "how far straight ahead it holds all four feet, walking as fast as it lets him (where it is short he walks slower, and a step is shorter)" },
   { name = "back", type = "u16", unit = "mm", note = "... and straight back" },

@@ -1163,6 +1163,16 @@ floor_max_mm = 90              # mm: ...to this
 floor_fresh_ms = 2000          # ms: ...and that reading counts this long
 error_step_deg = 0.5           # deg: how far the attitude is from the posture's own is recorded again (POSTURE_ERROR) when it moved this much: chosen, well inside spread_deg
 
+# The flight recorder (kernel/mind/record/recorder.h): what of the board's streams is kept while nothing happens. In
+# maintenance and asleep, the frames of the messages that stream (protocol/streams.toml: TELEMETRY, IMU_RAW, JOINTS,
+# BATTERY_RAW, BOARD_TIMES) are kept once in quiet_every_s and counted otherwise (the block's `skipped`). Whatever
+# changes is kept at once and in full, with the quiet_after_s after it: a frame of any other kind from the board, a frame
+# to the board that is not the same as the last of its kind, a TELEMETRY whose mode, owners, flags, limits, support or
+# epoch are not the one before's. The moment he is neither in maintenance nor asleep, every frame is kept again.
+[loops.record]
+quiet_every_s = 1.0            # s: ... one frame of each kind in this long. CHOSEN: what the learning stages take of him at rest are means over minutes (the gyro's and the accelerometer's zeros, the pack at rest), and the pack's own filter is slower than this
+quiet_after_s = 10.0           # s: ... from this long after the last change, and after the start. CHOSEN: longer than the board's attitude takes to settle after a start (5 s at most in 28 starts, [sources.gyro] attitude_settle), which is learned from every frame
+
 # The distance reading (perception/range.h): one filter, and the zones it falls in. Walking forward and
 # otherwise he keeps different distances; each zone is entered under one number and left over another.
 [loops.range]
@@ -1356,6 +1366,7 @@ clear_deg = 5.0                # deg: the beam clears cells this far to each sid
 block_deg = 4.0                # deg: ... and blocks them this far to each side where it ended
 clear_short_mm = 60.0          # mm: the beam clears up to this much before its echo
 floor_far_pct = 15.0           # a reading at a floor-looking tilt is the floor's up to this share beyond where the far rim of the cone meets the floor
+floor_off_pct = 10.0           # ... and it is the echo of the floor he stands on, which says a foot may go there, only within this share of where the cone's near rim meets that floor (state/view.h FloorEcho::own): a wall or a hand beyond an edge and ground lower than his feet answer from elsewhere. Ground lower by less than this share of the sensor's height (65 to 76 mm up at the three looks: 7 to 8 mm) reads as his floor. CHOSEN: the sensor's noise (6 mm at most, [sources.ultrasonic]), his height to some 3 mm and the beam's angle to some 3 degrees come to 8 to 13 mm at the three looks; whether his sensor's first echo of a real floor comes from the cone's rim, as the model has it, is not measured (item 633)
 jump_mm = 30.0                 # mm: where he is moved further than this between two pictures beyond what his steps carry him (he found himself, the map's size was told anew): what he took for floor he took from another place, and it is floor no more until it is heard, seen or stood on again
 landmark_sd_mm = 30.0          # mm: a landmark tells the grid once its place is known this well
 landmarks_a_picture = 64       # landmarks gone over each picture
@@ -1400,7 +1411,7 @@ choose_every = 6               # pictures between two choices
 reach_mm = 600.0               # mm: cells further off than this are not counted for a look or a turn: the beam's echo is too wide to place there
 look_pan_deg = [-60.0, -30.0, 0.0, 30.0, 60.0]  # deg: the looks he chooses among: the head's pan ...
 look_tilt_deg = 0.0            # deg: ... and tilt, as told, of the level look: for what stands
-look_down_deg = [21.0, 60.0]   # deg below level: the looks down at the floor, by where the distance sensor's beam goes, not by what the head is told: a shallow one, which hears a floor that answers a shallow beam a leg ahead and, with the head to a side, beside him; and a steep one, just ahead of his feet, which hears a floor where any look can (a smooth floor throws a shallow beam away). The tilt told for each, at every pan, is worked out from the neck as the model has it (kernel/mind/map/footing.h tilt_for), as far down as the tilt servo goes. CHOSEN: what the real neck gives when told 30 and 80 down straight ahead; which beams his floors answer is not measured (item 616)
+look_down_deg = [21.0, 40.0, 60.0]   # deg below level: the looks down at the floor, by where the distance sensor's beam goes, not by what the head is told: a shallow one, which hears a floor that answers a shallow beam a leg ahead and, with the head to a side, beside him; a steep one, just ahead of his feet and between their ways, which hears a floor where any look can (a smooth floor throws a shallow beam away); and one between the two, which with the head turned to each side hears the ground beside and ahead of each front foot, a step or two on (kernel/host/tests/test_explore.cpp shows where each hears, from state/view.h). The tilt told for each, at every pan, is worked out from the neck as the model has it (kernel/mind/map/footing.h tilt_for), as far down as the tilt servo goes. CHOSEN: what the real neck gives when told 30 and 80 down straight ahead; which beams his floors answer is not measured (item 616)
 sweep_pan_deg = 90.0           # deg: a look down at the floor goes from side to side this far each way at most, and no further than the beam still looks at the floor (the neck tips the head as it pans): the floor heard beside him is what holds a turn's swing once his steps have brought him level with it. CHOSEN: the head's pan goes to 120; the neck's numbers were learned from pans up to 60, so the beam's place further out rests on the model (item 621)
 look_dwell_s = 0.7             # s: a look is held this long once the head is there: pictures and readings at rest
 there_deg = 2.0                # deg: the head is there when it is believed this near where the look asked it. CHOSEN
@@ -1431,7 +1442,7 @@ base_mm = 120.0                # mm: how far aside he goes for them
 find_gain = 2.0                # lost: each placed landmark a look would have in the picture counts this many cells
 least_score = 0.3              # cells' worth a second: under this nothing is worth doing now
 timeout_x = 2.5                # an act is given up after this many times what it should take
-fresh_s = 0.4                  # s: a walk or a turn goes on only while where he is was told no longer ago than this (six pictures); older, it is stopped at once. CHOSEN: how late the estimator's core is on the Pi is not measured (item 522)
+fresh_s = 0.4                  # s: a walk or a turn goes on only while where he is, and the floor about his feet, were each told no longer ago than this (six pictures); older, it is stopped at once. CHOSEN: how late the estimator's core is on the Pi is not measured (item 522)
 choice_wait_s = 3.0            # s: with no choice for this long (no camera, or nothing worth doing) he looks about as the random mode's explore does
 stand_wait_s = 8.0             # s: an act that needs him standing waits this long for him to stand
 pause_every_s = 25.0           # s: about this often he pauses between two acts (drawn from the first to the second of pause_spread times this) ...

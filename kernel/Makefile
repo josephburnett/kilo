@@ -111,12 +111,18 @@ $(BUILD)/mind/%.o: CPPFLAGS += $(FPFLAGS)
 $(BUILD)/mind/%.o: CPPFLAGS += -Werror
 # The picture's arithmetic is long loops over whole numbers: at -O3 the compiler does several pixels at once.
 $(BUILD)/mind/vision/%.o: CPPFLAGS += -O3
-# No function of ours may take more of a stack than this in one frame (bytes, a quarter of a core's): the build stops
-# at one that does. Each core's stack is kCoreStackBytes (mind/platform.h), they lie back to back with nothing between,
-# and a frame larger than what is left of one is written into the next core's. (How deep the calls go is measured on
-# the host: host/tests/stack_rig.h.)
-FRAME_MOST := 32768
-$(BUILD)/mind/%.o $(BUILD)/src/%.o: CPPFLAGS += -Wframe-larger-than=$(FRAME_MOST) -Werror=frame-larger-than=$(FRAME_MOST)
+# No function of ours, C++ or C, may take more of a stack than a quarter of a core's in one frame: the build stops at
+# one that does. Each core's stack is kCoreStackBytes (mind/platform.h, read from there: the one place that has it),
+# they lie back to back with nothing between, and a frame larger than what is left of one is written into the next
+# core's. (How deep the calls go is measured on the host: host/tests/stack_rig.h.)
+CORE_STACK := $(shell sed -n 's/^constexpr uint32_t kCoreStackBytes = \(0x[0-9A-Fa-f]*\|[0-9]*\);.*/\1/p' mind/platform.h)
+ifeq ($(CORE_STACK),)
+$(error mind/platform.h no longer says kCoreStackBytes as this Makefile reads it)
+endif
+FRAME_MOST := $(shell echo $$(( $(CORE_STACK) / 4 )))
+FRAME_FLAGS := -Wframe-larger-than=$(FRAME_MOST) -Werror=frame-larger-than=$(FRAME_MOST)
+$(BUILD)/mind/%.o $(BUILD)/src/%.o: CPPFLAGS += $(FRAME_FLAGS)
+$(BUILD)/mind/%.o $(BUILD)/src/%.o: CFLAGS += $(FRAME_FLAGS)
 
 # Build id (build-id.mk): the kernel logs it and serves it as
 # STATUS.mind_build (kernel/host's KILO_MIND_BUILD, same hash).

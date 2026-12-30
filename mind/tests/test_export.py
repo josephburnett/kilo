@@ -286,6 +286,38 @@ def test_without_rerun_it_says_how_to_get_it(made, monkeypatch, capsys):
     assert "pip install rerun-sdk" in capsys.readouterr().err
 
 
+def test_the_viewer_is_for_this_machine_alone(monkeypatch, tmp_path):
+    """What a port listens on is read from the system's own tables: a listener on every address is found, one on this machine's own
+    address is not; and a viewer that listens beyond this machine is stopped and nothing is said to be served."""
+    import socket
+    import subprocess
+    import sys
+    local, every = socket.socket(), socket.socket()
+    try:
+        local.bind(("127.0.0.1", 0)), local.listen(1)
+        every.bind(("0.0.0.0", 0)), every.listen(1)
+        mine, open_port = local.getsockname()[1], every.getsockname()[1]
+        assert rerun.listeners(mine) == ["127.0.0.1"] and rerun.beyond_this_machine(mine) == []
+        assert rerun.beyond_this_machine(open_port) == ["0.0.0.0"]
+        # a viewer that opens its ports to every address (here: a program that only sleeps, the two ports open as above)
+        monkeypatch.setattr(rerun, "WEB", mine)
+        monkeypatch.setattr(rerun, "DATA", open_port)
+        started = []
+        real = subprocess.Popen
+
+        def viewer(argv, *a, **k):
+            started.append((argv, real([sys.executable, "-c", "import time; time.sleep(60)"])))
+            return started[-1][1]
+        monkeypatch.setattr(rerun.subprocess, "Popen", viewer)
+        assert rerun.serve(tmp_path / "x.rrd") == 1
+        argv, process = started[0]
+        assert process.poll() is not None, "the viewer was stopped"
+        # (it was asked to listen on this machine's own address only)
+        assert argv[argv.index("--bind") + 1] == "127.0.0.1"
+    finally:
+        local.close(), every.close()
+
+
 def test_the_landmarks_as_they_came(run):
     """The records' landmarks at the end are the ones the estimator holds."""
     s, a = run

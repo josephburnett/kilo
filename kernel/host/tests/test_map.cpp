@@ -131,7 +131,7 @@ void walk_past_boxes() {
   CHECK(r.where.back().flags & KILO_WHERE_FLAGS_SCALE_HELD);
   // what is around him now (state/around.h): where he is as WHERE has it, and the placed landmarks where the room has them
   const auto around = std::make_unique<state::Around>();
-  map::around_of(*r.e, *std::make_unique<map::Gridded>(), *std::make_unique<map::Chosen>(), 123, around.get());
+  map::around_of(*r.e, *std::make_unique<map::Gridded>(), *std::make_unique<map::Chosen>(), 123, 123, around.get());
   CHECK(around->here.any && around->here.lost == r.e->lost && around->here.t_us == 123 && around->here.frame == r.where.back().frame);
   CHECKF(std::fabs(around->here.x - r.where.back().x / 10.0) < 0.1 && around->here.x_sd > 0 && around->here.heading_sd > 0, "%.1f", around->here.x);
   CHECKF(around->landmarks.n == r.placed, "%d landmarks around, %d placed", around->landmarks.n, r.placed);

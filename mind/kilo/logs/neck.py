@@ -98,8 +98,18 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
         if not v:
             continue
         mid, told = median(v.values()), float(head[key])
-        out.append(learning.Shows(f"model.head.{key}", "neck_learn", sorted(map(int, v)), sum(rows[int(b)]["pairs"] for b in v), "pairs of pictures with the head told to turn",
-                                  "deg" if k in ("tip", "lean") else "", told, mid, learning.spread(list(v.values())), v, tol[k], DIGITS[k],
+        # How sure: no surer than each boot's own fit is (two boots that agree to 0.001, each sure to 0.1, are sure to 0.1).
+        own = [rows[int(b)].get(f"{k}_sd") for b in v]
+        own_sd = math.sqrt(sum(x * x for x in own if x is not None) / max(sum(x is not None for x in own), 1))
+        sd = max(learning.spread(list(v.values())) or 0.0, own_sd)
+        # ... and from how far the servo was told: a share learned over a part of its way says less of the rest of it
+        what = "pairs of pictures with the head told to turn"
+        if k in ("pan", "tilt"):
+            over = max(rows[int(b)][f"{k}_deg"] for b in v)
+            joint = next(j for j in P.JOINT_INFO.values() if j.name == f"head_{k}")
+            what += f" (the {k} told through {over:.0f} deg at most in a boot, of the {joint.hi - joint.lo} it goes through: beyond that the share rests on the model)"
+        out.append(learning.Shows(f"model.head.{key}", "neck_learn", sorted(map(int, v)), sum(rows[int(b)]["pairs"] for b in v), what,
+                                  "deg" if k in ("tip", "lean") else "", told, mid, sd, v, tol[k], DIGITS[k],
                                   leaves=learning.leaves_middle(v.values(), told, median=True)))
     v = {str(b): r["lens"] for b, r in rows.items() if r.get("lens") is not None}
     if v:

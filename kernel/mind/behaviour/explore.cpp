@@ -52,11 +52,11 @@ void Explore::end(Context& ctx, uint8_t event, uint8_t reason) {
   done_frame_ = a != nullptr ? a->here.frame : done_frame_;
 }
 
-// Why an act that moves him may not begin or go on (enum act_event; 0: it may): where he is must have been told just now,
-// he must know it, it must not have been moved under him since the act's legs began, and there must be floor he knows
+// Why an act that moves him may not begin or go on (enum act_event; 0: it may): where he is and the floor about his feet
+// must have been told just now, he must know where he is, it must not have been moved under him since the act's legs began, and there must be floor he knows
 // from where he stands.
 uint8_t Explore::unfit(Context& ctx, const state::Around& a) const {
-  if (!map::place_fresh(a, (uint64_t)(ctx.now * 1e6), num_)) return KILO_ACT_EVENT_STALE;
+  if (!map::around_fresh(a, (uint64_t)(ctx.now * 1e6), num_)) return KILO_ACT_EVENT_STALE;
   if (a.here.lost) return KILO_ACT_EVENT_LOST;
   if (a.here.jumps != jumps_) return KILO_ACT_EVENT_JUMPED;
   if (!a.footing.any()) return KILO_ACT_EVENT_UNSAFE;
@@ -112,8 +112,8 @@ bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
     const map::Leg held = map::footing_leg(num_, f, n_.leg_most_mm, back_);
     const double leg = d_fabs((double)act_.leg_mm);
     go_ = !back_ && map::answers(num_, f, 0) ? leg : d_min(leg, held.mm);
-    mm_s_ = held.mm_s;
-    if (!map::leg_worth(num_, held, go_)) {
+    mm_s_ = map::leg_mm_s(num_, f, held, go_);
+    if (!map::leg_worth(num_, {mm_s_, held.mm}, go_)) {
       end(ctx, KILO_ACT_EVENT_UNSAFE);
       return false;
     }

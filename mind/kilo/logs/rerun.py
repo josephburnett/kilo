@@ -4,8 +4,10 @@ the distance sensor, and what the exploring mode chose, all on the recording's c
     python -m kilo.logs rerun FILE.krec [--map MAPFILE] [--out FILE.rrd]     a file `rerun FILE.rrd` opens (default ~/kilo-logs/rerun/)
     python -m kilo.logs rerun FILE.krec [--map MAPFILE] --serve              the viewer as a page of this machine, until Ctrl-C
 
-The page is for this machine alone: it shows the home he lives in and asks no password. From another one, bring its
-two ports over ssh and open the address it prints there. A file never goes into the repository.
+The page is for this machine alone: it shows the home he lives in and asks no password. So the viewer is started
+listening on 127.0.0.1 only, and what its two ports listen on is then read back from the system: if either is open to
+another address it is stopped at once and nothing is served. From another machine, bring the two ports over ssh and
+open the address it prints there. A file never goes into the repository.
 
 Rerun is not one of kilo's requirements: `pip install rerun-sdk` puts it here. It draws a camera without a bend in its lens, so
 with a distortion in [model.camera] the landmarks lie a little beside the followed points at the picture's edge.
@@ -14,6 +16,8 @@ with a distortion in [model.camera] the landmarks lie a little beside the follow
 from __future__ import annotations
 
 import argparse
+import ipaddress
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -28,6 +32,8 @@ from kilo.protocol import kilo_protocol as P
 
 DEFAULT_DIR = Path.home() / "kilo-logs" / "rerun"
 WEB, DATA = 9090, 9876  # the ports of the page and of what it shows
+LOCAL = "127.0.0.1"     # the only address the viewer may listen on
+UP_S = 20.0             # the viewer has both ports open within this, or it is stopped
 GRID_S = 1.0            # the grid is drawn anew no more often
 COLOURS = {P.Floor.FREE: (120, 170, 220), P.Floor.BLOCKED: (200, 60, 50), P.Floor.DROP: (160, 60, 200)}
 WALKABLE = (90, 160, 90)
@@ -126,6 +132,70 @@ def landmarks(s: flight.Stream) -> Any:
             yield t, list(now.values())
 
 
+def listeners(port: int, tables: tuple[str, ...] = ("/proc/net/tcp", "/proc/net/tcp6")) -> list[str]:
+    """The addresses something on this machine listens on at a port, as the kernel's own tables have them."""
+    found = []
+    for table in tables:
+        try:
+            rows = Path(table).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            cells = row.split()
+            if len(cells) < 4 or cells[3] != "0A":  # (0A: listening)
+                continue
+            raw, _, at = cells[1].rpartition(":")
+            if int(at, 16) != port:
+                continue
+            # (the table has each 32-bit word of an address in the machine's own byte order)
+            words = [bytes.fromhex(raw[i:i + 8])[::-1] if sys.byteorder == "little" else bytes.fromhex(raw[i:i + 8]) for i in range(0, len(raw), 8)]
+            found.append(str(ipaddress.ip_address(b"".join(words))))
+    return found
+
+
+def beyond_this_machine(port: int) -> list[str]:
+    """The addresses a port listens on that another machine could reach (none: it is for this machine alone)."""
+    out = []
+    for a in listeners(port):
+        ip = ipaddress.ip_address(a)
+        mapped = getattr(ip, "ipv4_mapped", None)
+        if not (ip.is_loopback or (mapped is not None and mapped.is_loopback)):
+            out.append(a)
+    return out
+
+
+def serve(out: Path) -> int:
+    """Rerun's own viewer serves the file as a page, on this machine's own address only; until Ctrl-C."""
+    viewer = subprocess.Popen([sys.executable, "-m", "rerun", str(out), "--serve-web", "--bind", LOCAL, "--port", str(DATA), "--web-viewer-port", str(WEB)])
+    try:
+        end = time.monotonic() + UP_S
+        while not (listeners(WEB) and listeners(DATA)):
+            if viewer.poll() is not None:
+                print(f"rerun: the viewer ended by itself ({viewer.returncode}): nothing is served", file=sys.stderr)
+                return 1
+            if time.monotonic() > end:
+                print(f"rerun: the viewer did not open ports {WEB} and {DATA} in {UP_S:.0f} s: stopped", file=sys.stderr)
+                return 1
+            time.sleep(0.2)
+        open_to = {p: beyond_this_machine(p) for p in (WEB, DATA)}
+        if any(open_to.values()):
+            said = ", ".join(f"port {p} on {' and '.join(a)}" for p, a in open_to.items() if a)
+            print(f"rerun: the viewer listens beyond this machine ({said}): stopped, nothing is served. "
+                  f"Write a file instead (--out) and open it where it is.", file=sys.stderr)
+            return 1
+        print(f"open  http://localhost:{WEB}/?analytics=off&url=rerun%2Bhttp://localhost:{DATA}/proxy\n"
+              f"from another machine, first there:  ssh -L {WEB}:localhost:{WEB} -L {DATA}:localhost:{DATA} THIS_MACHINE\nCtrl-C ends it", flush=True)
+        viewer.wait()
+        return 0
+    finally:
+        if viewer.poll() is None:
+            viewer.terminate()
+            try:
+                viewer.wait(5)
+            except subprocess.TimeoutExpired:
+                viewer.kill()
+
+
 def main(args: argparse.Namespace) -> int:
     try:
         import rerun as rr
@@ -136,19 +206,13 @@ def main(args: argparse.Namespace) -> int:
         s = private.load_room(args.file)
         a = export.atlas(s, export.read_map(args.map))
         rr.init("kilo", recording_id=Path(args.file).stem)
-        if args.serve:
-            uri = rr.serve_relay(grpc_port=DATA, server_memory_limit="2GiB")
-            rr.serve_web_viewer(web_port=WEB, open_browser=False)
-            show(rr, s, a)
-            print(f"open  http://localhost:{WEB}/?analytics=off&url={uri.replace('+', '%2B').replace('127.0.0.1', 'localhost')}\n"
-                  f"from another machine, first there:  ssh -L {WEB}:localhost:{WEB} -L {DATA}:localhost:{DATA} THIS_MACHINE\nCtrl-C ends it", flush=True)
-            while True:
-                time.sleep(3600)
         out = camera.check_outside_repo(args.out or DEFAULT_DIR / f"{Path(args.file).stem}.rrd")
         out.parent.mkdir(parents=True, exist_ok=True)
         rr.save(out)
         show(rr, s, a)
         rr.disconnect()
+        if args.serve:
+            return serve(out)
         print(f"{out}: open it with  rerun {out}")
     except KeyboardInterrupt:
         return 0

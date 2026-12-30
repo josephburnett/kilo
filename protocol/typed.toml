@@ -274,6 +274,7 @@ owed = [10]
 
 ["kernel/mind/map/choose.cpp"]
 "counts and sizes, a coin's half, rounding: the ways about him in tens of degrees, every other cell" = [0.5, 2, 2, 2, 36]
+"the widest a look goes aside is found by halving the sweep this many times: to a degree" = [7]
 
 ["kernel/mind/map/choose.h"]
 "counts and sizes: the cells to each side the ways are searched in at most ([loops.explore] window_cells is held to it)" = [2, 40]
@@ -398,6 +399,7 @@ owed = [1.5]
 
 ["kernel/mind/platform.h"]
 "enumerators and sizes" = [2, 3]
+"which core of the Pi each worker of sight has" = [2, 3]
 
 ["kernel/mind/power/battery.cpp"]
 "sizes, units of time, an older board's modes, rounding" = [0.5, 0.5]
@@ -441,6 +443,7 @@ owed = [1.5]
 
 ["kernel/mind/record/recorder.h"]
 "the recorder's format, sizes and times, and an older recording's words" = [256]
+"sizes of what it remembers of the last frames while nothing happens" = [32, 32]
 
 ["kernel/mind/record/saver.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [16, 16, 64, 64, 256]
@@ -483,7 +486,7 @@ owed = [0.6, 0.8]
 "the sound output's format and sizes" = [15, 256]
 
 ["kernel/mind/state/around.h"]
-"the sizes of its tables, and an enum's values" = [2, 4, 64, 128, 512]
+"the sizes of its tables, and an enum's values" = [3, 4, 64, 128, 512]
 
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]
@@ -695,6 +698,7 @@ owed = [90]
 
 ["mind/kilo/logs/rerun.py"]
 "ports, sizes and colours of a drawing, half a cell" = [0.006, 0.015, 0.1, 0.5, 0.5, 1.5, 2.5, 90, 90, 160, 9090, 9876]
+"the laptop's waits for the viewer to open its ports" = [0.2, 20]
 
 ["mind/kilo/logs/sight.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [40]

@@ -50,7 +50,8 @@ struct Sensed {
   perception::Range range;
   perception::Approach approach;
   intent::Estimator estimator;
-  // From where on a reading of the distance sensor is the floor (floor_seen()): 0 no floor in view, < 0 every reading.
+  // From where on a reading of the distance sensor is the floor (floor_seen()): 0 no floor in view, < 0 every reading
+  // (he lies, or his head is as near the floor as lying has it).
   double floor_mm = 0;
   bool reflex = false;
   bool board_rest = false;

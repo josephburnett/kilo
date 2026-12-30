@@ -26,7 +26,12 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
   // which way the beam goes: where the neck has the head (state/view.h), on the body as it is tipped (level, while that is not known)
   const Beam beam = beam_of(body, r.settled ? from_a16((double)pitch) : 0, r.settled ? from_a16((double)roll) : 0, {own.pan(), own.tilt()});
   const FloorEcho floor = prior.lying ? FloorEcho() : floor_seen(body, r, sent, beam);
-  s->floor_mm = prior.lying ? -1 : floor.from;
+  // His head is as near the floor as lying has it (the beam's near rim meets the floor nearer than the sensor ever read
+  // it lying, [loops.posture] floor_min_mm): on his way down, or in a trick. So near, what the sensor reads is the floor,
+  // once or twice over (the sound goes between his head and the floor), and no rule of the beam says which: every
+  // reading is the floor's, as when he lies.
+  const bool at_floor = floor.looks() && floor.rim < body.numbers.loops.posture.floor_min_mm;
+  s->floor_mm = prior.lying || at_floor ? -1 : floor.from;
   s->range.feed((double)r.at_us / 1e6, t, s->floor_mm, (double)prior.ahead_mm / 16, floor.far);
   if (!r.settled) s->approach = perception::Approach(body.numbers);  // (which way the beam points is not known)
   else s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), beam.left, beam.down, own.ahead_mm);

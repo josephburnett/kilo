@@ -13,15 +13,8 @@
 //   ASSUMED  on a floor that gives the sensor no echo, and only there: the ground [loops.footing] assumed_mm about his
 //          feet, once he has looked steeply down from side to side at this stand and heard nothing. Nothing says it is
 //          floor: he walks on it in short legs with the distance guard as for a key's walk, and nothing holds him at an
-//          edge of such a floor. It is recorded as its own kind (FOOTING assumed, the grid's cells ASSUMED), never as heard;
-//          and on a floor that answers the steepest look alone: the ground beside what that look hears, as wide as his
-//          feet stand. The steep beam meets the floor between his front feet's ways and never on them (with the head
-//          turned to a side its patch lies no further from his middle than the sensor is long before the neck and the
-//          cone is wide: less than half his feet's width), so it says there is floor ahead of him and cannot say how
-//          wide. A floor that answers steeply and is silent to a shallow beam is a smooth one, which throws the shallow
-//          sound away: that is no evidence that it ends. So the width is assumed, and said so (FOOTING ASSUMED beside
-//          ANSWERS); an edge that crosses his way is still heard before his feet come to it, one that runs along beside
-//          him is not;
+//          edge of such a floor. It is recorded as its own kind (FOOTING assumed, the grid's cells ASSUMED), never as heard.
+//          On a floor that has answered nothing is assumed: not its width either;
 // and on the ground between such places: what lies between places that are floor is taken as floor (a table's top and a
 // room's floor have no hole and no notch that he could tell: he cannot see a drop). So the floor he knows is the ground
 // those places enclose, and each line about it is as unsure as the places it runs between.
@@ -45,9 +38,12 @@
 // drawn in by what its two ends may be off across it. A place that may be further off than [loops.footing] carry_most_mm
 // is let go. So the floor he knows is not kept for long: it is renewed by looking (map/choose.h: the look down from side
 // to side at each stand). Everything is let go when something his steps do
-// not explain moves him (a fall, a hand, a trick, a get-up: Estimate::thrown), when nothing says how he went, and whenever
+// not explain moves him (a fall, a hand, a trick, a get-up: Estimate::thrown), when nothing says how he went, whenever
 // he is tipped further off level than level_deg while no posture of his own has him so (a sit keeps his feet where they
-// stand: what he knew is kept, and nothing is taken until he is up again).
+// stand: what he knew is kept, and nothing is taken until he is up again), when a mode that goes by this floor begins
+// (nothing watched it while the mode was off: state/reading.h OffFeet::began), and when sight stops knowing where he
+// is (Estimate::astray begins): a hand that lifts him and keeps him level shows in neither his steps nor his attitude,
+// and what he sees no longer fitting his map is the one witness there is to it.
 //
 // What it holds, for whoever would move him (map/choose.h, behaviour/explore.h, the mind for the guard's back-off and
 // a trick): each of his four feet (the model's legs) is asked along its whole way, and a step's length further
@@ -68,7 +64,8 @@ using state::Footing;
 struct Sounding {
   bool fresh = false;          // a new reading came with his head at rest in one of the looks down ...
   int look = -1;               // ... this one (0: the first of them)
-  bool any = false;            // it was the floor's echo; then where it came from, as it lies from him:
+  bool near = false;           // it came from where a floor could answer from (the wide window of state/view.h floor_echo) ...
+  bool any = false;            // ... and was the echo of the floor he stands on (FloorEcho::own); then where it came from, as it lies from him:
   double ahead = 0, left = 0;  // mm from his body's origin
   double from_ahead = 0, from_left = 0;  // ... and the sensor, over the floor
   double reading = 0;          // mm along the beam
@@ -89,7 +86,11 @@ struct Footed {
   bool vertex[Footing::kSpots] = {};
   // Since he last stepped: the new readings taken in each look down, and how many of them were the floor's echo
   uint16_t sounded[Footing::kLooks] = {}, echoed[Footing::kLooks] = {};
+  // ... and how many came from where a floor could answer from at all (Sounding::near): a floor is silent only when none did
+  uint16_t neared[Footing::kLooks] = {};
   uint32_t lifted = 0;           // Estimate::Heard::lifted as the last picture had it
+  uint32_t mode_began = 0;       // ... and Estimate::Heard::mode_began
+  bool astray = false;           // ... and whether he then knew where he is (Estimate::astray)
   uint32_t let_go = 0;           // counts on each time all he knew was let go: what he looked at down at the floor is to be looked at again
   bool changed = false;          // its places or what they enclose are not as the picture before had them
   bool unsaid = false;           // ... nor as the record was last worked out from
@@ -116,10 +117,12 @@ double tilt_for(const state::Body& body, const state::Where& how, double pan, do
 inline bool answers(const ModelNumbers& n, const Footing& f, int look) {
   return look >= 0 && look < Footing::kLooks && f.heard_share[look] >= n.loops.footing.answer_share;
 }
-// The floor answers the steepest look alone: it has answered that one, and a shallower look, held from side to side at
-// one stand, got not one echo of the floor, nor has one answered for sure since a hand last had him (Footing::smooth).
-// Not so where a shallower look hears the floor to one side and not to another: there the floor ends.
-inline bool steep_alone(const Footing& f) { return f.answers && f.smooth && !f.wide; }
+// The floor answers, and not the shallowest look: that one, held from side to side at one stand, got not one echo of
+// the floor, nor has it answered for sure since a hand last had him (Footing::smooth). What he hears of such a floor
+// lies near: the steepest look's places between his front feet's ways, some 9 cm ahead of his shoulders, and the middle
+// look's, where the floor answers that, beside and ahead of each front foot. Not so where the shallow look hears the
+// floor to one side and not to another: there the floor ends.
+inline bool heard_near(const Footing& f) { return f.answers && f.smooth && !f.wide; }
 
 // How far inside the ground it encloses a place lies, beyond what each line about it may be off (mm; under 0: not known
 // to be floor). The place as it lies from him: ahead and to the left of his body's origin.
@@ -135,12 +138,11 @@ double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool 
 // A leg straight ahead (back: straight back) over the floor he knows: how fast, and how far he may ask his steps to take
 // him. What must lie within that floor beyond the way asked is a step's length, the share his steps may carry him
 // further, and what he goes before a stale place is seen to be one ([loops.explore] fresh_s): each is shorter the slower
-// he walks, since the walk's stride goes by its speed (engine/gait.h). So on a floor that answers the steepest look
-// alone, where what he hears ahead is short, he walks slower: the fastest, up to [loops.explore] walk_mm_s, at which it
+// he walks, since the walk's stride goes by its speed (engine/gait.h). So on a floor that does not answer the shallow
+// look (heard_near), where what he hears ahead is short, he walks slower: the fastest, up to [loops.explore] walk_mm_s, at which it
 // holds the least leg (leg_least_mm at walk_mm_s, shorter in proportion), and no slower than the walk's shortest stride
-// makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where a shallow look is
-// answered, ground heard by the steep look alone is too narrow to go by (it lies between his feet's ways), and a
-// missing shallow echo says the floor may end. mm 0: no leg.
+// makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where the shallow look
+// is answered, a missing shallow echo says the floor may end. mm 0: no leg.
 struct Leg {
   double mm_s = 0, mm = 0;
 };
@@ -148,6 +150,10 @@ Leg footing_leg(const ModelNumbers& n, const Footing& f, double most, bool back 
 // Whether going `go` mm of such a leg is worth beginning: no shorter than the least leg at its speed (to the millimetre:
 // a leg at the speed the floor just holds is the least one exactly).
 bool leg_worth(const ModelNumbers& n, const Leg& leg, double go);
+// How fast `go` mm of such a leg is walked: as fast as the leg may be, and on a floor that does not answer the shallow
+// look no faster than makes `go` a least leg (a leg chosen when the floor he knew was shorter is walked as slowly as
+// it was chosen for, however far that floor holds his feet by the time it begins).
+double leg_mm_s(const ModelNumbers& n, const Footing& f, const Leg& leg, double go);
 // The slowest he walks: the walk's shortest stride ([loops.walk] stride_min_mm) a cycle of the gait.
 double walk_least_mm_s(const ModelNumbers& n);
 // What a leg's lengths come to at a speed: [loops.explore] leg_least_mm, stop_short_mm and the like are as long at
@@ -165,10 +171,12 @@ double footing_about(const ModelNumbers& n, const Footing& f);
 // at a walk's speed: in proportion shorter below the exploring mode's own (at_speed).
 double step_mm(const ModelNumbers& n);
 double step_mm(const ModelNumbers& n, double mm_s);
-// Whether what is around him is of now: where he is was told no longer ago than [loops.explore] fresh_s. Nothing that moves
-// him goes by an older one.
-inline bool place_fresh(const state::Around& a, uint64_t now_us, const ModelNumbers& n) {
-  return a.here.any && now_us >= a.here.t_us && (double)(now_us - a.here.t_us) <= n.loops.explore.fresh_s * 1e6;
+// Whether what is around him is of now: where he is, and the floor about his feet, were each told no longer ago than
+// [loops.explore] fresh_s. Nothing that moves him goes by an older one: not by an old place, and not by a fresh place
+// with the floor as it was some pictures ago (the stage that makes it left out while the estimate still runs).
+inline bool around_fresh(const state::Around& a, uint64_t now_us, const ModelNumbers& n) {
+  const auto told = [&](uint64_t t_us) { return now_us >= t_us && (double)(now_us - t_us) <= n.loops.explore.fresh_s * 1e6; };
+  return a.here.any && told(a.here.t_us) && a.footing.t_us != 0 && told(a.footing.t_us);
 }
 
 }  // namespace map

@@ -1299,6 +1299,26 @@ void test_a_start_does_not_hang_on_the_map() {
     r.run_ms(5000);
     CHECK(r.files().empty() && c.files[kFile] == kept && c.files.count(kSetAside) == 0 && !r.saver.map_due());
   }
+  // The card has his map and does not open it, or does not read it whole: he begins with none, it is said as not whole
+  // and set aside as it is, and the map he then makes and saves does not take the place of a file nobody read.
+  for (const bool opens : {false, true}) {
+    FakeCard c;
+    c.files[kFile] = kept;
+    (opens ? c.fail_read : c.fail_open) = kFile;
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(8000);
+    CHECKF(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_DAMAGED && r.mind.map_asked(0).began == KILO_MAP_FILE_EVENT_DAMAGED, "a map that %s: he says %u",
+           opens ? "is not read whole" : "does not open", r.files().empty() ? 255u : (unsigned)r.files()[0]);
+    CHECKF(c.files.count(kSetAside) == 1 && c.files[kSetAside] == kept, "%zu bytes set aside of %zu", c.files.count(kSetAside) ? c.files[kSetAside].size() : 0, kept.size());
+    // ... and through a save of his own map of this boot
+    kilo_host_maintenance_status_t m = {};
+    CHECK(r.mind.maintenance(1, &m) == nullptr);
+    r.run_ms(4000);
+    CHECK(c.files[kSetAside] == kept && r.mind.kilo().now.sight.failed == 0);
+  }
   {  // a card that takes no save: the map is waited for no longer than a card is, and he begins without it
     FakeCard c;
     c.files[kFile] = kept;
@@ -1315,11 +1335,14 @@ void test_a_start_does_not_hang_on_the_map() {
   }
 }
 
-// Every map a fetch has backed up on this machine (~/kilo-logs/maps: his own, never in the repository) is one he
-// starts with: taken in or set aside, said either way, and the boot's files are on the card. None there: not run.
+// His own maps, when whoever runs the test names them: every .kmap in the directory $KILO_TEST_MAPS (a fetch backs his
+// maps up in ~/kilo-logs/maps, never in the repository) is one he starts with: taken in or set aside, said either way,
+// and the boot's files are on the card. With the variable not set nothing of the machine it runs on is read: the suite
+// goes by made files alone, and gives the same result on every machine. Asked for and no map found there: that fails.
 void test_the_maps_backed_up() {
-  const char* home = std::getenv("HOME");
-  const std::string dir = std::string(home != nullptr ? home : "") + "/kilo-logs/maps";
+  const char* named = std::getenv("KILO_TEST_MAPS");
+  if (named == nullptr || named[0] == 0) return;
+  const std::string dir = named;
   std::map<uint32_t, std::vector<uint8_t>> maps;  // by their CRC: each once
   if (DIR* d = opendir(dir.c_str())) {
     while (const dirent* e = readdir(d)) {
@@ -1327,11 +1350,11 @@ void test_the_maps_backed_up() {
       if (name.size() < 5 || name.compare(name.size() - 5, 5, ".kmap") != 0) continue;
       std::ifstream in(dir + "/" + name, std::ios::binary);
       std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-      if (!bytes.empty() && maps.size() < 4) maps[map::stored(bytes.data(), (uint32_t)bytes.size()).crc] = bytes;
+      if (!bytes.empty()) maps[map::stored(bytes.data(), (uint32_t)bytes.size()).crc] = bytes;
     }
     closedir(d);
   }
-  if (maps.empty()) std::printf("  (no map backed up in %s: his own maps were not run)\n", dir.c_str());
+  CHECKF(!maps.empty(), "no .kmap in %s (KILO_TEST_MAPS)", dir.c_str());
   for (const auto& kv : maps) {
     const std::vector<uint8_t>& file = kv.second;
     const map::Stored s = map::stored(file.data(), (uint32_t)file.size());

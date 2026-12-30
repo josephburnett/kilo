@@ -21,12 +21,19 @@ def rates(sink: str = "card", in_use: bool = False) -> dict[str, float]:
     return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
+def quiet(name: str, rate: float) -> float:
+    """A stream's bytes a second while he is in maintenance or asleep and nothing changes: a frame of a message that streams
+    from the board is kept once in [loops.record] quiet_every_s (kernel/mind/record/recorder.h); everything else as ever."""
+    s = STREAMS[name]
+    return rate if s.record != "RX" or not s.hz else min(rate, rate / s.hz / P.LOOP_RECORD_QUIET_EVERY_S)
+
+
 def card_cost() -> dict[str, float]:
-    """Bytes a second onto the card in each case: in maintenance or asleep (nothing of the camera), awake, with sight in use,
-    and in a sight session (every working picture)."""
+    """Bytes a second onto the card in each case: in maintenance or asleep while nothing changes (nothing of the camera, the
+    board's streams once in a while), awake, with sight in use, and in a sight session (every working picture)."""
     awake, used = rates(), rates(in_use=True)
     session = sum(used.values()) - used["HALF"] + STREAMS["HALF"].bytes * STREAMS["FRAME"].hz
-    return {"maintenance": sum(v for n, v in awake.items() if not of_camera(n)), "awake": sum(awake.values()), "in_use": sum(used.values()),
+    return {"maintenance": sum(quiet(n, v) for n, v in awake.items() if not of_camera(n)), "awake": sum(awake.values()), "in_use": sum(used.values()),
             "session": session}
 
 

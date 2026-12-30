@@ -217,6 +217,30 @@ def _touched(boot: int) -> list[tuple[int, int, bytes]]:
     return out
 
 
+@pytest.mark.parametrize("boot, lie_downs", [(52, 1), (51, 4)])
+def test_no_red_for_the_floor_as_he_lies_down(boot, lie_downs):
+    """His recorded lie-downs, through the stages again: as he goes down his head comes as near the floor as lying has it,
+    and what the sensor then reads (the floor, once or twice over: 31 to 80 mm) is not something close before him. From a
+    second before he is asked to lie until a second after, the range says near or red only where the recording's own
+    RANGE did (boot 52 at 138 s and boot 51's lie-downs read 54 to 80 mm with nothing there)."""
+    rec = recording.Recording(flight.read_file(BOOT.with_name(f"rec-card-b{boot}.krec"))[1])
+    recs = list(stages.records(rec))
+    said_red = [t for k, t, p in recs if k == P.WalkRecord.RANGE and (P.RecRange.unpack(p).ahead == 2 or P.RecRange.unpack(p).stand == 2)]
+    lies, reds, asked = [], [], None
+    for k, t, p, says, _ in stages.replay(recs):
+        if says is None or k != P.WalkRecord.RX or p[0] != P.MsgId.TELEMETRY:
+            continue
+        if says.asked == P.EstimateCmd.REST and asked not in (None, P.EstimateCmd.REST, P.EstimateCmd.LIMP):
+            lies.append(t)
+        asked = says.asked
+        if says.ahead == 2 or says.stand == 2:
+            reds.append(t)
+    assert len(lies) >= lie_downs
+    S = 1_000_000
+    new = [(t - recs[0][1]) / S for t in reds if any(lie - S <= t <= lie + S for lie in lies) and not any(abs(t - r) <= S for r in said_red)]
+    assert not new, f"red at a lie-down where the recording had none: {new[:8]}"
+
+
 @pytest.mark.parametrize("boot", [35, 37, 44])
 def test_the_head_is_where_the_commands_have_it(boot):
     """JOINTS against the commands, the head's three at every one of them: held, streamed, in a posture, leaned by the

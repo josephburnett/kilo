@@ -49,7 +49,7 @@ class Worker : public stream::Worker {
   // file are there (0: the card has none): he begins anew with that map, as at a start, and the piece he made meanwhile is
   // let go. began() is 0xFF until the worker has taken it, and then what came of it.
   bool hold_file();
-  void begin_late(uint32_t n);
+  void begin_late(uint32_t n, uint8_t none = KILO_MAP_FILE_EVENT_NONE);
   // The map packed for the card, when there is one to save (null: none): it stays as it is until saved() says the card
   // has it, or has not.
   const uint8_t* to_save(uint32_t* n) const {
@@ -108,6 +108,7 @@ class Worker : public stream::Worker {
   uint8_t began_ = 0xFF, none_ = KILO_MAP_FILE_EVENT_NONE;
   bool begun_ = false, changed_ = false;  // the worker's own: begin() was taken in; the map is not as it was packed last
   uint64_t packed_us_ = 0;
+  uint64_t gridded_us_ = 0;  // the moment of the picture the grid and the floor about his feet were last worked out at
   uint32_t holds_ = 0, cells_ = 0;  // Holds, in two words
 };
 

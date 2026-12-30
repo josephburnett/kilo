@@ -87,8 +87,8 @@ struct Scorer {
   }
 
   // A look down from side to side: how far to each side, and the tilt told on the way: by the neck, what holds the beam as
-  // far below level as the look has it (map/footing.h tilt_for). It goes as far aside as the beam is still of this look,
-  // to sweep_pan_deg at most: the floor heard beside him is what holds a turn's swing once his steps have brought him
+  // far below level as the look has it (map/footing.h tilt_for). It goes as far aside as the beam is still of this look
+  // (found to a degree), to sweep_pan_deg at most: the floor heard beside him is what holds a turn's swing once his steps have brought him
   // level with it. False: the neck does not bring the beam there.
   struct Sweep {
     double wide = 0, tilt = 0, tilt_mid = 0, tilt_side = 0;
@@ -99,24 +99,43 @@ struct Scorer {
     }
   };
   bool sweep_of(int look, Sweep* s) const {
+    // (as last worked out, while his body is tipped as it was then to a quarter of what counts as there)
+    Chosen::SweepKept& kept = out->sweep[look];
+    const state::Where& how = e.heard.how;
+    if (kept.any && d_fabs(how.pitch - kept.pitch) < n.there_deg / 4 && d_fabs(how.roll - kept.roll) < n.there_deg / 4) {
+      s->wide = kept.wide, s->tilt = kept.tilt, s->tilt_mid = kept.tilt_mid, s->tilt_side = kept.tilt_side;
+      return kept.reaches;
+    }
+    kept.any = true, kept.pitch = how.pitch, kept.roll = how.roll;
+    kept.reaches = sweep_anew(look, s);
+    kept.wide = s->wide, kept.tilt = s->tilt, kept.tilt_mid = s->tilt_mid, kept.tilt_side = s->tilt_side;
+    return kept.reaches;
+  }
+  bool sweep_anew(int look, Sweep* s) const {
     const double down = n.look_down_deg[look], by = (n.look_pan_deg[1] - n.look_pan_deg[0]) / 2;
     const auto of_look = [&](double pan, double* tilt) {
       *tilt = tilt_for(body, e.heard.how, pan, down);
       return look_down(body.numbers, beam_down_deg(body, e.heard.how, {pan, *tilt})) == look;
     };
     if (!of_look(0, &s->tilt)) return false;
-    for (double pan = n.sweep_pan_deg; by > 0 && pan >= by; pan -= by) {
-      double other;
-      if (!of_look(pan, &s->tilt_side) || !of_look(-pan, &other)) continue;
-      s->wide = pan;
-      s->tilt_mid = tilt_for(body, e.heard.how, pan / 2, down);
-      return true;
-    }
-    return false;
+    // (the further aside, the less far below level the neck brings the beam: halved until the widest is found to a degree)
+    double other;
+    const auto both = [&](double pan) { return of_look(pan, &s->tilt_side) && of_look(-pan, &other); };
+    double wide = 0, past = n.sweep_pan_deg;
+    if (both(past)) wide = past;
+    else
+      for (int k = 0; k < 7; k++) {
+        const double mid = (wide + past) / 2;
+        (both(mid) ? wide : past) = mid;
+      }
+    if (!(by > 0) || wide < by || !both(wide)) return false;
+    s->wide = wide;
+    s->tilt_mid = tilt_for(body, e.heard.how, wide / 2, down);
+    return true;
   }
 
   void looks() {
-    const double speed = kSpec.head.speed_dps > 0 ? kSpec.head.speed_dps : 1;
+    const double own = kSpec.head.speed_dps > 0 ? kSpec.head.speed_dps : 1, speed = out->look_dps > 0 ? out->look_dps : own;
     const double see = angle(0.5, body.numbers.model.camera.focal) / kRad;  // half of what the picture is wide
     // Down at the floor: one look from side to side, the echo taken on the way (the floor he knows from where he stands
     // is not kept for long: this is what renews it, at every stand). What it is worth: the ground between his feet and
@@ -516,6 +535,18 @@ struct Scorer {
   int weak_n = 0, placed_n = 0;
 };
 
+// How fast his head turns in a look, from how it went between this picture and the one before (Chosen::look_dps).
+void head_rate(const state::Body& body, const Estimate& e, Chosen* out) {
+  const auto& n = body.numbers.loops.explore;
+  const double dt = e.time_s - out->head_s, moved = d_max(d_fabs(e.heard.head.pan - out->head_pan), d_fabs(e.heard.head.tilt - out->head_tilt));
+  if (out->head_any && e.heard.level && dt > 0 && dt < n.fresh_s) {
+    // (it moves while it goes further in a picture than a quarter of what counts as being there: behaviour/explore.h)
+    if (moved > n.there_deg / 4) out->moving_dps = d_max(out->moving_dps, moved / dt);
+    else if (out->moving_dps > 0) out->look_dps = d_min(out->moving_dps, (double)KILO_HEAD_SPEED_DPS), out->moving_dps = 0;
+  }
+  if (e.heard.level) out->head_any = true, out->head_pan = e.heard.head.pan, out->head_tilt = e.heard.head.tilt, out->head_s = e.time_s;
+}
+
 // The way the head looks now is one of the ways to choose among: he has looked it from here. And what he looked from
 // elsewhere is to be looked at again.
 void look_kept(const state::Body& body, const Estimate& e, Chosen* out) {
@@ -558,6 +589,7 @@ void act_choose(const state::Body& body, const Estimate& e, const Gridded& grid,
       for (int t = 1; t < kTilts; t++) out->looked[p][t].any = false;
   }
   look_kept(body, e, out);
+  head_rate(body, e, out);
   if (n.choose_every > 1 && e.pictures % (uint32_t)n.choose_every != 0) return;
   const Grid& g = grid.own;
   Scorer s{body, n, e, g, grid.footed.now, work, out, {}};

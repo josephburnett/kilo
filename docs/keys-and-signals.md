@@ -84,15 +84,33 @@ table's top between two places he heard he would not notice. What he knows of th
 each place he stops he looks down and turns his head slowly from one side to the other, hears the floor again, and then
 walks.
 
-He looks down in two ways. One is shallow, and hears the floor a leg ahead where the floor answers it: a rug, a rough
-floor. There he then walks with his head held down so, turning it from side to side, hears the floor as he goes, and a
-leg goes on for up to 25 cm while the floor keeps answering ahead; where it stops answering, the leg ends. The other is as steep as his head goes, just ahead of his feet: a smooth floor
-throws a shallow sound away and may still answer that one. Where only the steep look is answered he creeps: after each
-steep look from side to side he walks about 2 cm, slowly, and looks again (some 5 to 10 cm a minute). That look hears
-the floor only in a narrow strip between his front feet, so that the floor is as wide as his feet stand he takes on
-assumption, and the recording says so: he stops before an edge that lies across his way, and would not notice one that
-runs along beside him. Where the floor has answered a shallow look and then stops answering, it ends there for him, and
-he does not go on. Wherever the floor he knows ahead is short he walks slower, and his steps are shorter.
+He looks down in three ways, each with his head turned slowly from side to side. One is shallow, and hears the floor a
+leg ahead. One is as steep as his head goes, and hears it just ahead of his shoulders, in a narrow strip between his
+front feet. One lies between the two, and with his head turned to a side hears the ground beside and ahead of each front
+foot. A rug or a rough floor answers all three; a smooth floor throws a shallow sound away and may answer only the
+steeper ones, or none. Which looks his floor answers he learns from the readings, and what protects him at an edge
+depends on it:
+
+- A floor that answers the shallow look. He walks with his head held down so, turning it from side to side, hears the
+  floor as he goes, and a leg goes on for up to 25 cm while the floor keeps answering ahead. Where it stops answering,
+  the floor ends for him and the leg ends. This protects him at an edge of a table whose top answers, whichever way
+  the edge lies to him.
+- A floor that answers the middle look and not the shallow one. He walks legs of 3 to 4 cm, each after a look from
+  side to side, and only over ground that look has heard beside and ahead of both front feet. This protects him at an
+  edge in the same way, whichever way it lies; he gets on at about 10 cm a minute.
+- A floor that answers only the steep look. Nothing is assumed of it: the strip he hears is narrower than his feet
+  stand, so it holds no walk. He stands and looks, and does not move from where he was put. He does not put a foot
+  off such a floor, because he puts a foot nowhere.
+- A floor that gives no echo at all. See below: nothing protects him there.
+
+On a floor that answers, an echo counts as floor only when it comes from as far as his own floor would answer from. So
+a wall, a chair or a hand just beyond an edge is not taken for floor, and neither is ground that lies lower than his
+feet: a step down of 2 cm he stops before. What he cannot tell from his floor is a step down of less than about 1 cm.
+
+What does not protect him on any floor: a hole or a notch between two places he heard. And being lifted and set down
+elsewhere while kept level is noticed only by what he sees: when it no longer fits his map he lets go of the floor he
+knew and looks again, and he lets go of it whenever the mode is started. Tip him clearly when you lift him: that he
+always notices. Wherever the floor he knows ahead is short he walks slower, and his steps are shorter.
 
 A floor that gives his sensor no echo at all, however he looks, he walks on anyway, on assumption: after one steep look
 from side to side that hears nothing he takes the ground 15 cm about his feet as floor, walks a leg of some 8 cm or

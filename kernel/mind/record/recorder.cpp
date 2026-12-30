@@ -608,8 +608,42 @@ void Recorder::write(LogLevel level, const char* line) {
   flight_.append(KILO_WALK_RECORD_LOG, clock_.now_us(), &lv, 1, line, n);
 }
 
+// In maintenance or asleep: whether a frame is kept. What changes is, and so is every frame for quiet_after_s after
+// it; of the board's streams otherwise one of each kind in quiet_every_s.
+bool Recorder::keeps(bool tx, uint8_t type, const uint8_t* payload, uint8_t len, uint64_t now) {
+  const auto& n = kSpec.loops.record;
+  bool changed = false;
+  if (tx) {
+    // a frame to the board that is not the last of its kind again (the same one sent again holds what it asked)
+    Sent& s = sent_[type % kSentKinds];
+    const uint32_t held = len < sizeof s.payload ? len : (uint32_t)sizeof s.payload;
+    changed = s.type != type || s.len != len;
+    for (uint32_t i = 0; i < held && !changed; i++) changed = s.payload[i] != payload[i];
+    s.type = type, s.len = len;
+    mem_copy(s.payload, payload, held);
+  } else if (!streams::rx_streams(type)) {
+    changed = true;  // an event, an answer
+  } else if (type == KILO_MSG_TELEMETRY && len >= sizeof(kilo_telemetry_t)) {
+    kilo_telemetry_t t;
+    mem_copy(&t, payload, sizeof t);
+    const uint16_t flags = (uint16_t)(t.flags & ~KILO_TELEMETRY_FLAGS_DIST_FRESH);
+    changed = !was_.any || t.mode != was_.mode || t.owners != was_.owners || flags != was_.flags || t.limited != was_.limited || t.support != was_.support || t.epoch != was_.epoch;
+    was_ = {true, t.mode, t.owners, flags, t.limited, t.support, t.epoch};
+  }
+  if (changed) stirred_us_ = now;
+  if (tx || now - stirred_us_ < (uint64_t)(n.quiet_after_s * 1e6)) return true;
+  uint64_t& kept = kept_us_[type % kRxKinds];
+  if (kept != 0 && now - kept < (uint64_t)(n.quiet_every_s * 1e6)) return false;
+  kept = now;
+  return true;
+}
+
 void Recorder::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
   if (tx && type == KILO_MSG_HEARTBEAT) {
+    flight_.count_skipped(now);
+    return;
+  }
+  if (quiet_ && !keeps(tx, type, payload, len, now)) {
     flight_.count_skipped(now);
     return;
   }

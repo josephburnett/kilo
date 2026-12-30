@@ -270,7 +270,7 @@ Hit cast(const Room& room, const P3& from, const P3& way) {
     if (!(t > kNear) || t >= best) continue;
     const P3 at = from + way * t, in = at - f.at;
     const double a = dot(f.u, in), b = dot(f.v, in);
-    if (a < 0 || a > f.w || b < 0 || b > f.h) continue;
+    if (!f.has(a, b)) continue;
     best = t;
     h.any = true, h.at = at, h.face = (int)i, h.thing = f.thing;
   }

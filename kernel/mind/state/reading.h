@@ -52,6 +52,10 @@ struct Reading {
 struct OffFeet {
   uint8_t by = 0;      // enum off_feet; 0 (NONE): he is on his own feet
   uint32_t count = 0;  // times it has become one that moves him: one that came and went between two pictures is still seen
+  // Times a mode that moves him by the floor he knows has begun (the exploring mode, ACT MODE_ON): nothing watched that
+  // floor while the mode was off, and a hand may have set him down elsewhere, level all the while. What he knew of it
+  // is let go (map/footing.h).
+  uint32_t began = 0;
   // The one meaning of "it moves him": every kind but a posture of his own that keeps his feet where they stand.
   static bool moves(uint8_t by) { return by != KILO_OFF_FEET_NONE && by != KILO_OFF_FEET_POSED; }
   bool moves() const { return moves(by); }

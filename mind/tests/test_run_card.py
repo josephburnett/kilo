@@ -636,13 +636,17 @@ def test_what_did_not_get_onto_the_card_is_counted_where_it_is_recorded():
 
 def test_a_start_that_ended_at_the_map_is_counted():
     """CARD MAP_NEXT is on the card before the map's file is touched: a recording with no MAP_FILE after it is of a start
-    that got no further; one with it is a start as any; a recording without MAP_NEXT has no such count."""
-    for said, count in ((None, None), ((), 1), (("LOADED",), 0), (("LOAD_FAILED",), 0)):
+    that got no further; one with it is a start as any; a recording without MAP_NEXT has no such count. A boot whose
+    estimator's core stopped before the file came says no MAP_FILE either (nobody took the file): CORE_FAULT of that core
+    says how it went, and it is not counted; a fault of sight's other core says nothing of the map."""
+    for said, count in ((None, None), ((), 1), (("LOADED",), 0), (("LOAD_FAILED",), 0), ((3,), 0), ((2,), 1)):
         t = Tape(boot=5)
         t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))
+        for core in (c for c in said or () if isinstance(c, int)):  # (its core stopped before the card was read)
+            t.typed(1 * S, P.WalkRecord.CORE_FAULT, P.RecCoreFault(core=core, kind=int(P.CoreFaultKind.DATA), stage=255))
         if said is not None:
             t.typed(2 * S, P.WalkRecord.CARD, P.RecCard(event=int(P.CardEvent.MAP_NEXT)), {"what": "kilomap/map.kmap"})
-        for event in said or ():
+        for event in (e for e in said or () if isinstance(e, str)):
             t.typed(3 * S, P.WalkRecord.MAP_FILE, P.RecMapFile(event=int(P.MapFileEvent[event]), bytes=37150))
         rows = [h for h in card.of_stream(t.stream())["health"] if h["what"] == "starts that ended at the map's file"]
         assert [(h["count"], h["of"]) for h in rows] == ([] if count is None else [(count, 1)])

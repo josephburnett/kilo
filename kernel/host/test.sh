@@ -24,6 +24,9 @@
 #                            .venv/bin/python, else that of the checkout a git worktree belongs to, else
 #                            ~/OpenCat/.venv/bin/python). The kilo package is always this checkout's mind/.
 #   KILO_SOUNDS_DIR=DIR      another directory of sounds (the Makefile packs the same)
+#   KILO_TEST_MAPS=DIR       test_vision also starts him with each .kmap in DIR (his own maps, as a fetch backs them up
+#                            in ~/kilo-logs/maps): before an update, to know he takes the map on his card. Not set: no
+#                            file of this machine is read, and the suite is the same everywhere.
 #
 # A section's output is in build/integration/NAME.txt; a failed one's is printed. Exit status: 0 when all passed.
 set -euo pipefail

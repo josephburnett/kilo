@@ -181,12 +181,34 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void write(LogLevel level, const char* line) override;
   // FrameTap
   void on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) override;
+  // Nothing happens: he is in maintenance or asleep (the mind's word, state/owner.h). While it lasts, and nothing changes,
+  // the board's streams are kept once in [loops.record] quiet_every_s (on_frame). False: every frame is kept.
+  void quiet(bool on, uint64_t now) {
+    if (on && !quiet_) stirred_us_ = now;  // (its beginning is a change: the seconds after it in full)
+    quiet_ = on;
+  }
   // engine::WalkObserver
   void on_walk_mark(const engine::Walker& w, engine::WalkMark mark) override;
   void on_walk_tick(const engine::Walker& w, const engine::TickPlan& tp, bool sent) override;
   void on_walk_stream(uint8_t kind, const void* data, uint32_t n) override { typed(kind, data, n); }
 
  private:
+  // ---- nothing happens (quiet()) ----
+  bool keeps(bool tx, uint8_t type, const uint8_t* payload, uint8_t len, uint64_t now);
+  bool quiet_ = false;
+  uint64_t stirred_us_ = 0;  // when something last changed: every frame is kept for quiet_after_s after it
+  static constexpr uint32_t kRxKinds = 32, kSentKinds = 32;  // (a message's id folded into them: two that share a place are kept the oftener)
+  uint64_t kept_us_[kRxKinds] = {};  // when a frame of each streaming message was last kept
+  struct Sent {  // the last frame of each kind sent to the board
+    uint8_t type = 0, len = 0;
+    uint8_t payload[16] = {};
+  } sent_[kSentKinds];
+  struct Was {  // what of the last TELEMETRY says that something changed
+    bool any = false;
+    uint8_t mode = 0, owners = 0;
+    uint16_t flags = 0;
+    uint8_t limited = 0, support = 0, epoch = 0;
+  } was_;
   void typed_at(uint64_t now, uint8_t kind, const void* s, uint32_t n, const char* a = nullptr,
                 const char* b = nullptr, const char* c = nullptr);
   Run* begin_run(uint8_t kind, uint64_t now);

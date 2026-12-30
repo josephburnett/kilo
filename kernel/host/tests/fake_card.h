@@ -32,6 +32,8 @@ class FakeCard final : public RecordCard {
   uint64_t sync_us = 5000;
   uint64_t slow_once_us = 0;    // the next write takes this long instead
   int fail_writes = 0;          // the next n writes fail
+  std::string fail_open;        // the file of this name is there and does not open
+  std::string fail_read;        // ... of this name opens, and its second read fails
   uint32_t calls = 0, writes = 0, max_write = 0;
   uint32_t core_calls = 0;      // of calls: those the card's core made
   uint64_t max_call_us = 0;
@@ -77,6 +79,7 @@ class FakeCard final : public RecordCard {
     tick(500);
     if (!open_.empty()) return Result::Failed;
     if (files.count(p) == 0) return Result::Missing;
+    if (fail_open == p) return Result::Failed;
     open_ = p;
     pos_ = 0;
     reading_ = true;
@@ -106,6 +109,7 @@ class FakeCard final : public RecordCard {
     tick(300);
     if (open_.empty() || !reading_) return -1;
     const std::vector<uint8_t>& f = files[open_];
+    if (pos_ > 0 && open_ == fail_read) return -1;
     if (pos_ >= f.size()) return 0;
     uint32_t k = (uint32_t)(f.size() - pos_ < n ? f.size() - pos_ : n);
     std::copy(f.begin() + (long)pos_, f.begin() + (long)pos_ + k, buf);
