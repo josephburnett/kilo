@@ -2203,11 +2203,11 @@ lag = "NONE: it is asked once a second, and keeps what came between (the since-b
 [sources.camera]
 against = "the gyro and the head's keys"
 noise_ms = 0.001
-lag_ms = -22.01
+lag_ms = 0.0
 [sources.camera.says]
 offset = "UNMEASURED: how it sits in the head (model.camera place_mm, turned_deg): what is left of the picture's turn when he pans"
 noise = "MEASURED: from one frame's time to the next, 61.704 ms: b44 and b45, 5500 frames; the lines of one frame are read one after another over most of that"
-lag = "MEASURED: 3 boots that show a lag (kilo.logs.sources, picture roll and x), sd 17.9 ms; found with the neck's axis modelled upright, so it is to be found again once the head's geometry is right"
+lag = "UNMEASURED: three boots show the picture 22 ms ahead of the gyro (sd 17.9), found with the neck's axis modelled upright; a picture ahead of what it is held against cannot be used as it comes, and the tests of sight fail with it: to be found again with the head's geometry right (worklist 599)"
 exposure_lag = "UNMEASURED: how many frames after EXPOSURE a picture is the first exposed so: the pictures' brightness against EXPOSURE in that boot"
 
 # What each number is, for `kilo model show`: [what, unit, where it comes from].
