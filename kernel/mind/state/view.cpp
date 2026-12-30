@@ -160,6 +160,7 @@ FloorEcho floor_echo(const Body& body, double down, double high) {
   f.axis = high / sine(d_min(down, 90.0));
   f.from = n.loops.range.floor_share * f.rim;
   f.far = d_min(high / sine(d_min(d_max(down - hears.cone, hears.steep), 90.0)), most) * (1 + n.loops.grid.floor_far_pct / 100);
+  f.lo = d_max(f.rim * (1 - n.loops.grid.floor_off_pct / 100), f.from), f.hi = d_min(f.rim * (1 + n.loops.grid.floor_off_pct / 100), f.far);
   f.in_reach = f.axis <= most;
   return f;
 }

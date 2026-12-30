@@ -239,6 +239,7 @@ struct Estimate {
     double ahead_mm = 0;   // how far his feet had pushed him by then
     uint32_t off_feet = 0; // OffFeet::count as the last picture had it
     uint32_t lifted = 0;   // counts on each time a hand came to have him, or his servos went off (enum off_feet HAND, LIMP): he may stand on another floor since
+    uint32_t mode_began = 0;  // OffFeet::began as the last picture had it: the floor he knew before a mode that goes by it began is let go
     bool in_hand = false;  // ... as the last picture had it
     bool posed = false;    // he sits or is on his way between standing and sitting by a posture of his own (enum off_feet POSED): tipped, and where he was
     // The distance sensor at the last picture, for the grid (map/grid.h): a reading new at it (fresh), whether it is an

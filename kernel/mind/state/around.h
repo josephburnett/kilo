@@ -130,6 +130,9 @@ struct Footing {
     uint8_t kind = STOOD;
     uint16_t stand = 0;        // the stand it was taken in or after (`stand` then)
   };
+  // The moment of the picture it was last worked out at, by the mind's clock (as Here::t_us; 0: never): nothing that
+  // moves him goes by one older than [loops.explore] fresh_s, as nothing goes by an older place (map/footing.h around_fresh).
+  uint64_t t_us = 0;
   double x = 0, y = 0, th = 0; // his body's origin in the frame (mm, rad + left)
   // How far off his steps may have carried him so far, in all (mm: `carried`), and along which ways: a step may carry
   // him further or less far than the model has it along the way he goes, not aside, and a turn on the spot aside of the

@@ -42,7 +42,9 @@ void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work
 // Whether map_adjust has anything to do after this picture.
 inline bool adjust_due(const Estimate& where) { return where.key_new || where.astray(); }
 
-void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out);
+// t_us: the moment of the picture this is of; floor_us: of the picture the grid and the floor about his feet were last
+// worked out at (the same, unless that stage was left out since).
+void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, uint64_t floor_us, state::Around* out);
 
 }  // namespace map
 }  // namespace kilo

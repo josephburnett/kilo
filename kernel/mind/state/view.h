@@ -100,12 +100,20 @@ Beam beam_of(const Body& body, double pitch, double roll, const Head& h);
 // than the axis does (axis); a reading from [loops.range] floor_share of that on, and no further than where the cone's
 // far rim meets it (no shallower than the sensor hears a face at all: sensor_hears) and [loops.grid] floor_far_pct more,
 // is the floor's. Nearer, it is something that stands before the floor; further, the floor did not answer there.
+// That window is for whoever must not take the floor for a thing (the guard). What says "there is floor, a foot may go
+// there" is narrower: the floor he stands on is level with his feet, so its first echo comes from the cone's near rim
+// and from nowhere else, and a reading is that floor's own only within [loops.grid] floor_off_pct of the rim (lo to hi).
+// A wall or a hand beyond an edge, and ground that lies lower than his feet, answer from inside the wide window and
+// outside the narrow one. How much lower ground may lie and still read as his floor: floor_off_pct of the sensor's
+// height.
 struct FloorEcho {
   double from = 0;                   // mm along the beam; 0: the beam does not look at the floor
   double rim = 0, axis = 0, far = 0;
+  double lo = 0, hi = 0;             // a reading from lo to hi is the echo of the floor he stands on
   bool in_reach = false;             // its axis meets the floor within what the sensor measures
   bool looks() const { return from > 0; }
   bool is(double reading_mm) const { return from > 0 && reading_mm >= from && reading_mm <= far; }
+  bool own(double reading_mm) const { return from > 0 && reading_mm >= lo && reading_mm <= hi; }
 };
 FloorEcho floor_echo(const Body& body, double down_deg, double high_mm);
 

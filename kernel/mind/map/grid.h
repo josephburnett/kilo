@@ -120,6 +120,7 @@ struct Beam {
   double down_deg = 0;         // how far down it looks
   double floor_mm = 0;         // from where on a reading is the floor's (state/view.h floor_echo: the one rule); 0: no floor in it
   double axis_mm = 0, rim_mm = 0, far_mm = 0;  // where its axis, its near rim and (with the grid's allowance) its far rim meet the floor
+  double own_lo_mm = 0, own_hi_mm = 0;  // a reading from the one to the other is the echo of the floor he stands on (FloorEcho::own)
   bool floor_in_reach = false; // its axis meets the floor within the sensor's reach
   double ground(double along) const { return along * flat / mm; }
   // Where on the floor an echo `reading` long came from: as far over the floor as that is from the sensor's height.

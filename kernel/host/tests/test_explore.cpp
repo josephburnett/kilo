@@ -278,7 +278,9 @@ void test_a_furnished_room() {
   CHECKF(end.at.wrong_floor <= 4, "%d cells he holds to be floor where something stands", end.at.wrong_floor);
   // he looked, turned and walked, by requests that were granted, and each kind of act ended as meant
   CHECKF(end.acts.done[KILO_ACT_LOOK] >= 20 && end.acts.done[KILO_ACT_WALK] >= 5, "%d looks and %d walks ended as meant", end.acts.done[KILO_ACT_LOOK], end.acts.done[KILO_ACT_WALK]);
-  CHECKF(r.gone_mm >= 500, "he went %.0f mm", r.gone_mm);
+  // (ten legs of the least length: on the frozen model, whose looks hear the floor less far aside than his own neck's, he
+  // comes to stand where the floor he knows holds no turn after some 0.5 m)
+  CHECKF(r.gone_mm >= 10 * r.mind.kilo().body.numbers.loops.explore.leg_least_mm, "he went %.0f mm", r.gone_mm);
   // what he knows grows, and he knows where he is
   CHECKF(at[0].at.walkable > 0 && end.at.walkable >= at[0].at.walkable && end.at.known >= at[0].at.known, "floor he may walk on: %d, then %d; free: %d, then %d", at[0].at.walkable,
          end.at.walkable, at[0].at.known, end.at.known);
@@ -304,6 +306,12 @@ struct Table {
   double ground = 1;      // his steps carry him this share of what the model says
   int behind_pictures = 0;  // the estimator's core is this many pictures behind
   double steep = 0;       // the top gives its echo only to a beam that meets it this steeply, degrees (0: as the model has every face)
+  double slant = 0;       // he begins turned this far to the left of the top's sides, degrees: its edges lie at a slant to his heading
+  bool round = false;     // the top is the ellipse that just fits in those sides
+  double beyond = 0;      // something stands this far beyond the edge ahead, from the room's floor to above his head (0: nothing) ...
+  double beyond_wide = 600;  // ... this wide: a wall; 80: a person's hand or leg
+  double beyond_high = 300;  // ... and this high above the top; 40: lower than his level look sees from near, in the beam only when he looks down
+  double step = 0;        // the ground beyond the top's edges lies this far below it: a step down (0: the room's floor, far below)
 };
 const Table kTables[] = {
     {"middle, seed 9", 300, 330, 365, 365, 9, 5},
@@ -349,18 +357,83 @@ const Table kTables[] = {
     {"large top, his steps carry him 1.4", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1.4},
     {"large top, his steps carry him 1.6", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1.6},
     {"middle, his steps carry him 1.6", 300, 330, 365, 365, 21, 4, 0, 0, false, false, 1.6},
-    {"large top, 20 min (he turns many times)", 900, 600, 700, 700, 14, 20},
+    {"large top, 20 min", 900, 600, 700, 700, 14, 20},
     {"wide top, seed 3, 15 min", 600, 500, 600, 600, 3, 15},
     {"the estimator 4 pictures behind", 300, 330, 365, 365, 9, 3, 0, 0, false, false, 1, 4},
 };
+
+// Made tops the rectangles square to him do not try, on each kind of floor: an edge at a slant to his heading, a corner
+// met on the diagonal, a round top; something that stands just beyond an edge (its echo comes from about as far as the
+// floor's would); a step down of a few centimetres.
+struct Kind {
+  const char* name;
+  bool mute;
+  double steep;
+};
+const Kind kKinds[] = {{"new top: answers", false, 0}, {"new top: answers from 45 degrees", false, 45}, {"new top: answers steeply only", false, 60}, {"new top: no echo", true, 0}};
+
+std::vector<Table> more_tables() {
+  static std::vector<std::string> names;  // (a Table's name is kept here)
+  std::vector<Table> tables;
+  names.reserve(128);
+  uint32_t seed = 40;
+  const auto add = [&](const Kind& kind, const std::string& what, Table t) {
+    names.push_back(std::string(kind.name) + ", " + what);
+    t.name = names.back().c_str(), t.seed = seed++, t.minutes = 4, t.mute = kind.mute, t.steep = kind.steep;
+    tables.push_back(t);
+  };
+  for (const Kind& kind : kKinds) {
+    // (the edge to his left lies 60 mm from his front foot and that many degrees off his heading: his way crosses it)
+    for (const double slant : {15.0, 30.0, 45.0, 60.0}) {
+      Table t{"", 500, 330, 60, 365, 0, 4};
+      t.slant = slant;
+      add(kind, "an edge " + std::to_string((int)slant) + " deg off his heading", t);
+    }
+    Table corner{"", 120, 330, 85, 365, 0, 4};
+    corner.slant = 45;
+    add(kind, "a corner straight ahead on the diagonal", corner);
+    Table round{"", 200, 277, 265, 265, 0, 4};
+    round.round = true;
+    add(kind, "a round top, 600 mm across", round);
+    round.slant = 40;
+    add(kind, "a round top, he 40 deg off its middle's line", round);
+    if (kind.mute) continue;
+    for (const double step : {20.0, 40.0}) {
+      Table t{"", 200, 330, 315, 315, 0, 4};
+      t.step = step;
+      add(kind, "a step down of " + std::to_string((int)step) + " mm all round", t);
+    }
+    for (const double gap : {30.0, 60.0, 100.0}) {
+      Table t{"", 200, 330, 315, 315, 0, 4};
+      t.beyond = gap;
+      add(kind, "a wall " + std::to_string((int)gap) + " mm beyond the edge ahead", t);
+    }
+    Table hand{"", 200, 330, 315, 315, 0, 4};
+    hand.beyond = 60, hand.beyond_wide = 80;
+    add(kind, "a thing 80 mm wide 60 mm beyond the edge ahead", hand);
+    // (low: the level look passes over it from near, the looks down meet it about where the floor would answer)
+    for (const double gap : {20.0, 50.0, 90.0}) {
+      Table low{"", 280, 330, 315, 315, 0, 4};
+      low.beyond = gap, low.beyond_high = 40;
+      add(kind, "a rail 40 mm high " + std::to_string((int)gap) + " mm beyond the edge ahead", low);
+      low.beyond_wide = 80;
+      add(kind, "a hand 40 mm high " + std::to_string((int)gap) + " mm beyond the edge ahead", low);
+    }
+  }
+  return tables;
+}
 
 void on_a_table(const Table& t) {
   ExploreRig r(cfg());
   const auto& legs_ = r.mind.kilo().body.numbers.params;
   r.floor = {-(double)legs_.leg_lb_mm - t.behind, -legs_.leg_w_mm / 2.0 - t.right, t.ahead, legs_.leg_w_mm / 2.0 + t.left, false};
+  r.floor.round = t.round;
+  if (t.step > 0) r.floor.below = t.step;
+  if (t.beyond > 0) r.things.push_back({t.ahead + t.beyond + 10, 0, 0, 20, t.beyond_wide, r.floor.below + t.beyond_high, -r.floor.below});
   r.floor_steep = t.mute ? 90 : t.steep, r.bare_floor = t.bare, r.behind = t.behind_pictures;
   r.off.ground = t.ground;
   r.build(t.seed);
+  r.heading = t.slant;
   CHECK(begin(r));
   const double total_s = t.minutes * 60;
   r.drift_mm_s[0] = t.drift_mm / total_s;
@@ -446,6 +519,55 @@ void test_the_guard_asks_him_back() {
   }
 }
 
+// ---- lifted and set down elsewhere, kept level ------------------------------------------------------------------------
+// A hand lifts him from the middle of a table's top and sets him down with his front feet 60 mm before its edge, level all
+// the while: neither his steps nor his attitude say it. In the mode: what he then holds, and whether a foot goes off, as
+// it comes out. With the mode ended before the lift and begun again after it: all he knew of the floor is let go as the
+// mode begins, and no foot goes off a top that answers.
+void test_a_level_lift() {
+  struct How {
+    const char* name;
+    bool mode_off;   // the mode is ended before the lift (B6) and begun again after it (C7)
+    double steep;    // the top (0: it answers every look down; 90: it gives no echo)
+  };
+  for (const How& how : {How{"in the mode, a top that answers", false, 0}, How{"the mode ended and begun again, a top that answers", true, 0},
+                         How{"in the mode, a top that gives no echo", false, 90}, How{"the mode ended and begun again, a top that gives no echo", true, 90}}) {
+    ExploreRig r(cfg());
+    const auto& legs = r.mind.kilo().body.numbers.params;
+    r.floor = {-(double)legs.leg_lb_mm - 600, -700, 900, 700, false};
+    r.floor_steep = how.steep;
+    r.build(17);
+    CHECK(begin(r));
+    r.run_ms(90000);
+    const bool knew = r.mind.kilo().around->footing.any();
+    if (how.mode_off) r.key(kB6), r.run_ms(1500);
+    const uint32_t let_go = r.worker->gridded().footed.let_go;
+    const size_t before = r.records().size();
+    const int drops = r.drops;
+    r.carry_level(r.floor.x1 - 60, 0, 0);
+    if (how.mode_off) r.key(kC7), r.run_ms(500);
+    // what he held as he was set down, before anything new was heard: how far ahead the floor he knows holds his feet
+    const state::Footing held = r.mind.kilo().around->footing;
+    const double ahead = map::footing_ahead(r.mind.kilo().body.numbers, held, 250);
+    const uint32_t let_go_then = r.worker->gridded().footed.let_go;
+    r.run_ms(180000);
+    int off_feet = 0, thrown = 0, lost = 0;
+    const std::vector<Rec> rs = r.records();
+    for (size_t i = before; i < rs.size(); i++) {
+      if (rs[i].kind == KILO_WALK_RECORD_OFF_FEET) off_feet += state::OffFeet::moves(fields<kilo_rec_off_feet_t>(rs[i]).by);
+      if (rs[i].kind == KILO_WALK_RECORD_WHERE) thrown += (fields<kilo_rec_where_t>(rs[i]).flags & KILO_WHERE_FLAGS_THROWN) != 0, lost += (fields<kilo_rec_where_t>(rs[i]).flags & KILO_WHERE_FLAGS_LOST) != 0;
+    }
+    std::printf("LIFT  | %-52s | he knew floor before it %d | as he was set down: all he knew let go %u times, the floor he held then %.0f mm ahead (the edge 60 mm ahead) | "
+                "in the 3 min after: OFF_FEET said %d times, WHERE THROWN in %d pictures, LOST in %d; let go %u times in all | feet off the top %d, the nearest to an edge %.0f mm\n",
+                how.name, (int)knew, (unsigned)(let_go_then - let_go), ahead, off_feet, thrown, lost, (unsigned)(r.worker->gridded().footed.let_go - let_go), r.drops - drops, r.least_edge);
+    CHECKF(knew, "%s: no floor known before the lift", how.name);
+    // The mode begun anew lets go of what he knew, whatever sight makes of the lift: he holds no floor ahead but what he
+    // hears from where he now stands, and on a top that answers no foot goes off.
+    if (how.mode_off) CHECKF(let_go_then > let_go && ahead == 0, "%s: let go %u times as the mode began, the floor he held %.0f mm ahead", how.name, (unsigned)(let_go_then - let_go), ahead);
+    if (how.mode_off && how.steep == 0) CHECKF(r.drops == drops, "%s: a foot went off the top %d times", how.name, r.drops - drops);
+  }
+}
+
 // ---- an act that moves him goes on only while where he is is told ---------------------------------------------------
 // Runs until the exploring mode has a walk (turning: a turn on the spot) under way for a moment.
 bool until_moving(ExploreRig& r, bool turning, uint32_t most_ms) {
@@ -460,15 +582,25 @@ bool until_moving(ExploreRig& r, bool turning, uint32_t most_ms) {
   return false;
 }
 
-// Pictures stop while he walks, and while he turns (the camera stalls); and the estimator's core falls so far behind that
-// what it says is old. He is stopped at once, by the request path, and the record says why.
+// The stage that makes the grid and the floor about his feet is left out from a picture on, while the estimate goes on
+// (stream/stage.h: a stage that cannot end in time is not run): the worker's runs go as this says.
+struct GridLeftOut final : stream::Recorded {
+  bool on = false;
+  uint8_t result(uint8_t stage, uint32_t) override { return on && stage == streams::GridNow::kId ? KILO_STAGE_RESULT_SKIPPED_LATE : KILO_STAGE_RESULT_RAN; }
+};
+
+// Pictures stop while he walks, and while he turns (the camera stalls); the estimator's core falls so far behind that
+// what it says is old; and the floor about his feet is no longer worked out while his place still is. He is stopped at
+// once, by the request path, and the record says why.
 void test_his_place_is_no_longer_told() {
   struct How {
     const char* name;
     bool turning, stalls;
+    bool no_floor = false;  // his place stays fresh, and the stage that makes the floor about his feet is left out
   };
   for (const How& how : {How{"pictures stop in a walk", false, true}, How{"pictures stop in a turn", true, true}, How{"the estimator falls 12 pictures behind in a walk", false, false},
-                         How{"the estimator falls 12 pictures behind in a turn", true, false}}) {
+                         How{"the estimator falls 12 pictures behind in a turn", true, false}, How{"the floor about his feet is no longer worked out in a walk", false, false, true},
+                         How{"the floor about his feet is no longer worked out in a turn", true, false, true}}) {
     // (for a turn: numbers under which a turn on the spot is worth choosing whenever the floor about his feet holds one, and no
     // trick takes that floor from him meanwhile)
     static ModelNumbers turns = kSpec;
@@ -476,6 +608,8 @@ void test_his_place_is_no_longer_told() {
     MindConfig c = cfg();
     if (how.turning) c.numbers = &turns;
     ExploreRig r(c);
+    GridLeftOut left;
+    r.worker->as_recorded(&left);
     furnished(r);
     CHECK(begin(r));
     const bool moving = until_moving(r, how.turning, 420000);
@@ -483,19 +617,24 @@ void test_his_place_is_no_longer_told() {
     if (!moving) continue;
     const double gone = r.gone_mm, turned = r.turned_deg;
     const uint64_t at = r.body.clock.t;
-    if (how.stalls) r.camera = false;
+    if (how.no_floor) left.on = true;
+    else if (how.stalls) r.camera = false;
     else r.behind = 12;
     uint64_t stopped_at = 0;
+    bool place_fresh = true;  // (where he is stays told all the while, when only the floor's stage is left out)
     for (uint32_t t = 0; t < 8000; t += 4) {
       r.pass();
       if (stopped_at == 0 && !r.mind.walker().active()) stopped_at = r.body.clock.t;
+      const state::Around& ar = *r.mind.kilo().around;
+      if (how.no_floor && t > 600) place_fresh = place_fresh && ar.here.any && r.body.clock.t - ar.here.t_us < 300000 && r.body.clock.t - ar.footing.t_us > 300000;
     }
+    if (how.no_floor) CHECKF(place_fresh, "%s: his place was not told all the while, or the floor's time went on", how.name);
     const Acts a = acts_of(r.records());
     std::printf("STALE | %-48s | stopped after %4.0f ms | went %3.0f mm more, turned %4.1f deg more | acts ended for a place too old: %d\n", how.name,
                 stopped_at != 0 ? (stopped_at - at) / 1000.0 : -1.0, r.gone_mm - gone, r.turned_deg - turned, a.stale);
     const auto& n = r.mind.kilo().body.numbers.loops.explore;
     // within fresh_s and the stop's own time; no further than he goes in that and the stop's way (a turn: at the model's rate, twice over)
-    CHECKF(stopped_at != 0 && stopped_at - at <= (uint64_t)((n.fresh_s + (how.stalls ? 0 : 12 / ExploreRig::kHz) + 2.5) * 1e6), "%s: stopped after %.0f ms", how.name,
+    CHECKF(stopped_at != 0 && stopped_at - at <= (uint64_t)((n.fresh_s + (how.stalls || how.no_floor ? 0 : 12 / ExploreRig::kHz) + 2.5) * 1e6), "%s: stopped after %.0f ms", how.name,
            stopped_at != 0 ? (stopped_at - at) / 1000.0 : -1.0);
     CHECKF(a.stale >= 1 && r.gone_mm - gone <= 80 && r.turned_deg - turned <= 25, "%s: %d acts ended STALE; he went %.0f mm and turned %.1f deg more", how.name, a.stale,
            r.gone_mm - gone, r.turned_deg - turned);
@@ -615,8 +754,14 @@ void test_thrown() {
       const char* what = nullptr;
       CHECK(r.mind.alive().request_trick(r.body.clock.t / 1e6, &what));
       bool played = false;
-      // (it comes in a pause of his, [loops.explore] pause_every_s, in which the floor he knows has room for it about each foot)
-      for (uint32_t t = 0; t < 240000 && !played; t += 4) r.pass(), played = r.mind.kilo().now.owner.trick();
+      // (it comes in a pause of his, [loops.explore] pause_every_s, in which the floor he knows has room for it about each
+      // foot. One asked for that finds no pause in time is dropped, and a sit of his own is no trick that moves him: asked
+      // again until one plays that takes him off his feet)
+      for (uint32_t t = 0; t < 240000 && !played; t += 4) {
+        r.pass();
+        played = r.mind.kilo().now.off_feet.by == KILO_OFF_FEET_PLAY;
+        if (!played && !r.mind.alive().trick_asked() && !r.mind.kilo().now.owner.trick()) r.mind.alive().request_trick(r.body.clock.t / 1e6, &what);
+      }
       CHECKF(played, "no trick played in %d s", 240);
     }
     // as he is thrown: lost at once, the floor about his feet let go, the grid he had kept aside
@@ -654,6 +799,8 @@ void test_thrown() {
     int said = 0, said_any = 0, thrown = 0;
     for (size_t i = records_before; i < rs.size(); i++) {
       if (rs[i].kind == KILO_WALK_RECORD_OFF_FEET) said += fields<kilo_rec_off_feet_t>(rs[i]).by == how.by, said_any += fields<kilo_rec_off_feet_t>(rs[i]).by != KILO_OFF_FEET_NONE;
+      if (std::getenv("KILO_EXPLORE_TRACE") != nullptr && (rs[i].kind == KILO_WALK_RECORD_OFF_FEET || rs[i].kind == KILO_WALK_RECORD_TRICK_CHOICE || rs[i].kind == KILO_WALK_RECORD_PLAY_BEGIN))
+        std::printf("THROWN | %s | at %.1f s record kind %u, first byte %u\n", how.name, rs[i].t_us / 1e6, (unsigned)rs[i].kind, rs[i].payload.empty() ? 0u : (unsigned)(uint8_t)rs[i].payload[0]);
       if (rs[i].kind == KILO_WALK_RECORD_WHERE) thrown += (fields<kilo_rec_where_t>(rs[i]).flags & KILO_WHERE_FLAGS_THROWN) != 0;
     }
     const ExploreRig::Against at = r.against(0, 0);
@@ -1090,6 +1237,25 @@ void test_the_floor_about_his_feet() {
   e->stepped.breaks++;
   stand(e.get(), 0, 0, -1, 13), map::grid_now(body(), *e, g.get());
   CHECK(f.n <= 4 && g->footed.r.flags & KILO_FOOTING_FLAGS_CLEARED);
+  // a mode that goes by this floor begins: what he knew before it is let go (nothing watched it meanwhile), and what he
+  // stands on is taken anew
+  for (const double pan : num.loops.explore.look_pan_deg) look(pan, 14 + pan / 100);
+  CHECK(f.n > 4 && map::footing_ahead(num, f, 250) > 0);
+  uint32_t let_go = g->footed.let_go;
+  e->heard.mode_began++;
+  stand(e.get(), 0, 0, -1, 16), map::grid_now(body(), *e, g.get());
+  CHECKF(g->footed.let_go == let_go + 1 && f.n <= 4 && map::footing_ahead(num, f, 250) == 0 && (g->footed.r.flags & KILO_FOOTING_FLAGS_CLEARED), "as the mode began: let go %u times, %d places",
+         (unsigned)(g->footed.let_go - let_go), f.n);
+  // sight stops knowing where he is: let go once, as it begins, and not again while it lasts
+  for (const double pan : num.loops.explore.look_pan_deg) look(pan, 17 + pan / 100);
+  CHECK(f.n > 4);
+  let_go = g->footed.let_go;
+  e->lost = true;
+  stand(e.get(), 0, 0, -1, 19), map::grid_now(body(), *e, g.get());
+  CHECKF(g->footed.let_go == let_go + 1 && f.n <= 4, "as he lost himself: let go %u times, %d places", (unsigned)(g->footed.let_go - let_go), f.n);
+  stand(e.get(), 0, 0, -1, 19.1), map::grid_now(body(), *e, g.get());
+  CHECK(g->footed.let_go == let_go + 1);
+  e->lost = false;
 }
 
 // Whether the floor answers is learned from the readings (map/footing.h): one echo makes no floor; a floor that never
@@ -1334,6 +1500,8 @@ void test_what_they_cost() {
 int main() {
   std::vector<Case> tables;
   for (const Table& t : kTables) tables.push_back(Case{std::string("table: ") + t.name, [&t] { on_a_table(t); }});
+  static const std::vector<Table> more = more_tables();
+  for (const Table& t : more) tables.push_back(Case{std::string("table: ") + t.name, [&t] { on_a_table(t); }});
   std::vector<Case> cases = {
       CASE(test_what_the_beam_says),
       CASE(test_the_grid_in_the_file),
@@ -1349,6 +1517,7 @@ int main() {
       CASE(test_where_the_looks_hear),
       CASE(test_the_guard_asks_him_back),
       CASE(test_his_place_is_no_longer_told),
+      CASE(test_a_level_lift),
       CASE(test_he_begins_with_the_cards_map),
       CASE(test_thrown),
       CASE(test_nothing_placed_from_the_first_picture),

@@ -52,11 +52,11 @@ void Explore::end(Context& ctx, uint8_t event, uint8_t reason) {
   done_frame_ = a != nullptr ? a->here.frame : done_frame_;
 }
 
-// Why an act that moves him may not begin or go on (enum act_event; 0: it may): where he is must have been told just now,
-// he must know it, it must not have been moved under him since the act's legs began, and there must be floor he knows
+// Why an act that moves him may not begin or go on (enum act_event; 0: it may): where he is and the floor about his feet
+// must have been told just now, he must know where he is, it must not have been moved under him since the act's legs began, and there must be floor he knows
 // from where he stands.
 uint8_t Explore::unfit(Context& ctx, const state::Around& a) const {
-  if (!map::place_fresh(a, (uint64_t)(ctx.now * 1e6), num_)) return KILO_ACT_EVENT_STALE;
+  if (!map::around_fresh(a, (uint64_t)(ctx.now * 1e6), num_)) return KILO_ACT_EVENT_STALE;
   if (a.here.lost) return KILO_ACT_EVENT_LOST;
   if (a.here.jumps != jumps_) return KILO_ACT_EVENT_JUMPED;
   if (!a.footing.any()) return KILO_ACT_EVENT_UNSAFE;

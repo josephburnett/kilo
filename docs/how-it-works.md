@@ -1320,6 +1320,17 @@ has it and the sensor as high as he stands, a reading from three quarters
 of where the cone's near rim meets the floor, and no further than where its
 far rim does (or than the shallowest way the model has a floor answer) and
 a little more, is the floor's; nearer, something stands before the floor.
+That window is wide, for whoever must not take the floor for a thing (the
+guard). What says "a foot may go there" is narrower (`FloorEcho::own`): the
+floor he stands on is level with his feet, so its first echo comes from the
+cone's near rim and from nowhere else, and a reading is that floor's own
+only within `[loops.grid] floor_off_pct` of the rim. A wall or a hand just
+beyond an edge, and ground that lies lower than his feet, answer from inside
+the wide window and outside the narrow one: they are neither floor nor
+silence. Ground lower than his feet by less than that share of the sensor's
+height (7 to 8 mm) he cannot tell from his floor. A floor counts as silent,
+and is then walked on assumption, only when nothing at all answers from the
+wide window.
 Landmarks
 whose place is known well, while he follows them in his pictures: on the
 floor they free their cell, above it and no higher than he is they block
@@ -1359,8 +1370,12 @@ the same stage; `FOOTING`): the floor about his feet *as it lies from his
 own body*. The rule:
 
 - A place is floor when something said so from where he stands: his four
-  feet stand there, level (and a little about them); the distance sensor,
-  looking down, heard the floor there. A mark on the floor in the picture
+  feet stand there, level (and `stood_mm` about each: the foot is somewhere
+  in it); the distance sensor, looking down, heard the floor there. The
+  little about a foot is floor for the ground between places where feet
+  stood, and nothing heard it: a line that runs from such a place to a
+  heard one is drawn in by it, so it runs from the foot itself, and what
+  lies beside a foot towards an edge nobody heard is not floor he knows. A mark on the floor in the picture
   says floor only through the map (that it lies at the floor's height is
   known from where the map has him), so where the sensor can answer it says
   nothing: there the echo is the evidence. Only on a floor that has stayed
@@ -1393,8 +1408,12 @@ own body*. The rule:
   frame's axes lie: a straight walk leaves what lies beside his way as sure
   as it was. A place that may be too far off is
   let go. Everything is let go when something his steps do not explain moves
-  him, when nothing says how he went, and when he is tipped while no posture
-  of his own has him so. A sit of his own keeps his feet where they stand
+  him, when nothing says how he went, when he is tipped while no posture
+  of his own has him so, when the exploring mode begins (nothing watched the
+  floor while it was off), and when sight stops knowing where he is: a hand
+  that lifts him and keeps him level shows in neither his steps nor his
+  attitude, and what he sees no longer fitting his map is the one witness to
+  it. A sit of his own keeps his feet where they stand
   (`OFF_FEET` POSED): what he knew is kept for when he is up again.
 - A move is allowed when that floor holds all four feet, as the model has
   his legs: a walk ahead as far as his steps may really carry them (the way
@@ -1468,9 +1487,8 @@ only where a beam turned that way heard it. The middle look does that: with
 the head to each side its places lie up to 10 cm from his middle and 8 to
 14 cm ahead, and with them the floor he knows holds both front feet some 7
 cm on: a leg of 3 to 4 cm, his head level as he walks so that the guard
-sees ahead. Where the floor answers the steep look alone the strip holds a
-leg of about 1 cm at his slowest, a few times, and then none: he stands
-and looks (worklist 630). On every floor that answers, the floor he knows
+sees ahead. Where the floor answers the steep look alone the strip holds no
+leg: he stands and looks (worklist 630). On every floor that answers, the floor he knows
 is the ground between places that were heard or stood on, each line drawn
 in by what its ends may be off: on a top with no notch that ground lies
 inside the top, however an edge lies to his heading.

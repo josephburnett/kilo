@@ -2285,11 +2285,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: what a turn turns him about measured (item 556: the swing is asked for both places today); a look further round
       than 60 degrees with the head down, once it is known that the beam then misses his own shoulder.
 
-568. **A lift kept level is seen by nothing.**
-    - Gap: that he is picked up is now judged through his own looks (`OWN_MOVE` what HEAD; `TouchExpected::judged_body`), so a
-      hand that rocks him while the exploring mode looks about is said (`OFF_FEET` HAND; made room: said, found again, 101 mm
-      off). How far a look of his own tips him is taken to be well under `pickup_deg`; no recording has measured it. A lift
-      that keeps him level, and one during a walk or a posture move of his own, is still not seen.
+568. **A lift kept level is seen only by sight.**
+    - Gap: that he is picked up is judged through his own looks (`OWN_MOVE` what HEAD; `TouchExpected::judged_body`), so a
+      hand that rocks him while the exploring mode looks about is said (`OFF_FEET` HAND). How far a look of his own tips
+      him is taken to be well under `pickup_deg`; no recording has measured it. A lift that keeps him level, and one
+      during a walk or a posture move of his own, is said by nothing of his body. Two things now let go of the floor he
+      knew all the same: sight no longer knowing where he is (in the made runs a level lift of 0.8 m had him lost within
+      the three seconds of the lift on tops that answer, and no foot went off), and the exploring mode beginning. A level
+      lift to a spot that looks the same to him, or in the dark, is noticed by neither: he then holds the floor he knew
+      where it is not.
     - To close: the attitude's way over `pickup_window_s` during looks in a recording with the mode on (a floor run); the motion
       sensor's push upward as a second witness.
 
@@ -2659,17 +2663,17 @@ Where the code is not yet one path, one model and one stream.
     - To close: over that made run, why his place slides when landmarks of old keyframes are followed again (their
       distances, what the adjustment moves, each as a residual); then the rule by the camera's direction.
 
-630. **On a floor that answers only the steepest look he hardly walks.**
+630. **On a floor that answers only the steepest look he does not walk.**
     - Gap: nothing is assumed of a floor's width any more: ground beside a heard place is floor only where a beam
       turned that way heard it. The steepest look (60 degrees down) hears 7 to 9 cm ahead of his shoulders and within
       some 3 cm of his middle, his feet go 3.5 cm to either side, and with what a heard place may be off the strip holds
-      a leg of about 1 cm at his slowest (`kernel/host/tests/test_explore.cpp`, `test_where_the_looks_hear`: 11 mm at
-      11 mm/s on both models). A third look between the two (`[loops.explore]` look_down_deg, 40 degrees down), with the
-      head to each side, hears up to 7 cm (frozen model) or 10 cm (live) from his middle and 8 to 14 cm ahead: with it
-      the floor holds both front feet 65 to 73 mm on, a leg of 33 to 36 mm. On made tops that answer a beam from 45
-      degrees he went 0.40 to 0.83 m in 5 to 8 minutes (both models) with no foot off; on made tops that answer only
-      from 60 degrees 0.01 to 0.46 m, in legs of about 1 cm, and on most of them he stood and looked for most of the
-      run. Which beams his floors answer nobody has measured (616), so which of these his wood floor is is not known.
+      his feet 1 mm ahead: no leg (`kernel/host/tests/test_explore.cpp`, `test_where_the_looks_hear`, both models). A
+      third look between the two (`[loops.explore]` look_down_deg, 40 degrees down), with the head to each side, hears
+      up to 7 cm (frozen model) or 10 cm (live) from his middle and 8 to 14 cm ahead: with it the floor holds both
+      front feet 65 to 73 mm on, a leg of 33 to 36 mm. On the made tops that answer a beam from 45 degrees, square to
+      him, he went 0.03 to 0.81 m in 4 to 8 minutes on the live model with no foot off (frozen: 0 to 0.03 m, item 636);
+      on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. Which beams
+      his floors answer nobody has measured (616), so which of these his wood floor is is not known.
     - To close: the three looks' readings on his floors (`RANGE_GRID_RESIDUAL` at each, `FOOTING` ANSWERS). If a floor
       of his answers only the steepest look: a sensor that looks down beside his feet, or the owner's decision what he
       should do there (stand, as now, or walk on assumption as on a silent floor).
@@ -2683,3 +2687,47 @@ Where the code is not yet one path, one model and one stream.
       and nothing measured gives for the stop.
     - To close: `STEP_RESIDUAL` over legs of the exploring mode at these speeds on Kilo; the stop's way from where a
       leg's last picture has him against where the stop was asked.
+
+632. **The viewer served for this machine alone has not run against a real Rerun.**
+    - Gap: `python -m kilo.logs rerun --serve` no longer serves from Rerun's library, which listens on every address of
+      the machine and takes no other: it writes the file and starts Rerun's own viewer with `--bind 127.0.0.1`, then reads
+      from the system's tables what the two ports listen on and stops the viewer if either is open beyond this machine
+      (tested with real sockets and a stand-in for the viewer). Rerun is not installed where this was built, so the
+      viewer's own arguments are from its documentation and were not run. If they are wrong the viewer ends by itself and
+      nothing is served.
+    - To close: `pip install rerun-sdk` on the server, `--serve` once, and `ss -ltn` while it runs.
+
+633. **Whether a real floor's first echo comes from the cone's near rim is not measured.**
+    - Gap: an echo says "floor, a foot may go there" only within `[loops.grid]` floor_off_pct (10 %) of where the cone's
+      near rim meets the floor he stands on (`state/view.h` `FloorEcho::own`). That is where a made floor answers from.
+      The cone's width is a chosen number (item 455), and a real sensor hears less well off its axis: if his floors answer
+      from nearer the axis, every such echo is neither floor nor silence, and he stands and looks where he could walk.
+      That is the safe way to be wrong, and it would show in the first recording.
+    - To close: `RANGE_GRID_RESIDUAL` at each of the three looks on a floor that answers (a rug): the reading against the
+      rim's distance; then the cone, or the share, from that.
+
+634. **A step down of less than about 8 mm reads as his floor.**
+    - Gap: ground lower than his feet answers from further off by its depth over the sine of the beam's angle. Within
+      floor_off_pct of the sensor's height (65 to 76 mm up at the three looks: 7 to 8 mm) that is inside what the reading
+      and the beam's angle may be off, and is taken for his floor. Steps of 20 and 40 mm are not: on the made tops with
+      such a step all round no foot went down it (both models, the three kinds of top that answer).
+    - To close: nothing with this sensor; a door sill of that height he walks over or down.
+
+635. **A thing that answers from exactly as far as his floor would is still floor.**
+    - Gap: a wall, a rail or a hand beyond an edge answers from another distance than the floor's and is no longer taken
+      for floor (made tops with a wall 30 to 100 mm and a rail or a hand 20 to 90 mm beyond the edge ahead: no foot off,
+      both models). One reading that happens to lie within floor_off_pct of the rim's distance still counts as the
+      floor's echo, and three in a row at one look make that look answered. A floor's echo stays as far off while he
+      walks, a thing's comes nearer by his steps: nothing holds the reading against his steps yet.
+    - To close: the residual of each floor echo against the one before it and his steps between, as a stage; an echo
+      that comes nearer by what he walked is a thing.
+
+636. **Beside an edge at a slant he stands, and on the frozen model the middle look holds no walk.**
+    - Gap: with nothing assumed and the little about a foot no longer counted as floor towards an unheard edge
+      (`map/footing.cpp` enclose), the made tops came to this (4 minutes each): an edge 60 mm to his left and 15 to 60
+      degrees off his heading: 0 mm walked on every kind of top that answers, both models (he neither walks along it
+      nor turns from it); a corner straight ahead on the diagonal, 6 cm on the live model. On the frozen model, whose
+      middle look hears 69 mm aside where his own neck's hears 103, the tops that answer from 45 degrees hold at most
+      one leg. He is safe there and explores nothing.
+    - To close: what his floors answer (616, 633); a turn's own pivot (556), so that a turn away from an edge beside him
+      is held by less ground.

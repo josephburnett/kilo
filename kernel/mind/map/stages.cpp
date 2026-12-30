@@ -100,12 +100,13 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
   if (in_hand && !heard.in_hand) heard.lifted++;
   heard.in_hand = in_hand;
   heard.off_feet = off_feet.count;
+  heard.mode_began = off_feet.began;
   step(body, s, map_adjusted, out);
 }
 
 void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work, Adjusted* out) { adjust(body, where, &work, out); }
 
-void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out) {
+void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, uint64_t floor_us, state::Around* out) {
   out->grid = grid.own;
   const kilo_rec_range_grid_residual_t& r = grid.told.r;
   // (the reading is of what the grid has standing there: no further than a cell beyond it, and no nearer than a quarter
@@ -113,6 +114,7 @@ void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uin
   const double cell = grid.own.cell_mm * e.scale;
   out->range_known = grid.told.range && r.frame == e.frame && (r.flags & KILO_RANGE_GRID_FLAGS_EXPECTED) != 0 && r.off <= cell && r.off >= -cell / 4;
   out->footing = grid.footed.now;
+  out->footing.t_us = floor_us;
   out->choice = chosen.now;
   state::Here& h = out->here;
   double cov[3][3];

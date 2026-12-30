@@ -98,15 +98,19 @@ depends on it:
 - A floor that answers the middle look and not the shallow one. He walks legs of 3 to 4 cm, each after a look from
   side to side, and only over ground that look has heard beside and ahead of both front feet. This protects him at an
   edge in the same way, whichever way it lies; he gets on at about 10 cm a minute.
-- A floor that answers only the steep look. Nothing is assumed any more: the strip he hears is narrower than his feet
-  stand, so it holds almost no walk. He creeps a centimetre at a time for a few centimetres and then stands and looks.
-  He does not put a foot off such a floor, because he hardly puts a foot anywhere.
+- A floor that answers only the steep look. Nothing is assumed of it: the strip he hears is narrower than his feet
+  stand, so it holds no walk. He stands and looks, and does not move from where he was put. He does not put a foot
+  off such a floor, because he puts a foot nowhere.
 - A floor that gives no echo at all. See below: nothing protects him there.
 
-What does not protect him on any floor: a hole or a notch between two places he heard; a step down of less than about
-4 cm, which his sensor cannot tell from the floor he stands on; and being lifted and set down elsewhere while kept
-level (tip him clearly when you lift him, and he lets go of what he knew). Wherever the floor he knows ahead is short
-he walks slower, and his steps are shorter.
+On a floor that answers, an echo counts as floor only when it comes from as far as his own floor would answer from. So
+a wall, a chair or a hand just beyond an edge is not taken for floor, and neither is ground that lies lower than his
+feet: a step down of 2 cm he stops before. What he cannot tell from his floor is a step down of less than about 1 cm.
+
+What does not protect him on any floor: a hole or a notch between two places he heard. And being lifted and set down
+elsewhere while kept level is noticed only by what he sees: when it no longer fits his map he lets go of the floor he
+knew and looks again, and he lets go of it whenever the mode is started. Tip him clearly when you lift him: that he
+always notices. Wherever the floor he knows ahead is short he walks slower, and his steps are shorter.
 
 A floor that gives his sensor no echo at all, however he looks, he walks on anyway, on assumption: after one steep look
 from side to side that hears nothing he takes the ground 15 cm about his feet as floor, walks a leg of some 8 cm or

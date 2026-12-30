@@ -152,8 +152,9 @@ void follow(const ModelNumbers::Loops::Grid& n, double x, double y, uint32_t fra
 struct Heard {
   Beam b;
   double reading = 0, expected = 0;
-  // echo: it is where the floor would answer from (state/view.h floor_echo); is_floor: and is taken for the floor
-  bool echo = false, is_floor = false, no_floor = false, thing = false;
+  // echo: it comes from where a floor could answer from (state/view.h floor_echo: the wide window); own: from where the
+  // floor he stands on answers, and from nowhere else (FloorEcho::own); is_floor: and is taken for that floor
+  bool echo = false, own = false, is_floor = false, no_floor = false, thing = false;
 };
 // rests: his head is at rest. *look: which of the looks down the beam is then of (map/footing.h look_down, by how far below
 // level it looks; -1: none). Where the floor is not taken to answer that look here, an echo from where the floor would
@@ -181,8 +182,10 @@ Heard heard_of(const state::Body& body, const Estimate& e, const Grid& g, bool r
   // is that thing again.
   const bool known_thing = h.expected > 0 && d_fabs(h.reading - h.expected) <= g.cell_mm * mm;
   h.echo = h.reading > 0 && b.floor_mm > 0 && h.reading >= b.floor_mm && h.reading <= b.far_mm && !known_thing;
-  h.is_floor = h.echo && (look < 0 || answers);
-  h.no_floor = look >= 0 && answers && b.floor_in_reach && !h.echo && !known_thing && (h.reading == 0 || h.reading > b.far_mm);
+  h.own = h.echo && h.reading >= b.own_lo_mm && h.reading <= b.own_hi_mm;
+  h.is_floor = h.own && (look < 0 || answers);
+  // (no echo, or one from further than his floor's own: where the near rim meets the floor nothing answered)
+  h.no_floor = look >= 0 && answers && b.floor_in_reach && !h.own && !known_thing && (h.reading == 0 || h.reading > b.own_hi_mm);
   // (something that stands: an echo with the beam level, or from nearer than the floor would answer. One from where the
   // floor would answer, on a floor not taken to answer, may be either: it says nothing. Nor does one from beyond.)
   h.thing = h.reading > 0 && (known_thing || !(b.floor_mm > 0 && h.reading >= b.floor_mm));
@@ -324,6 +327,7 @@ Beam beam_of(const state::Body& body, const Estimate& e, const View& v) {
   // what the floor's echo is for it: the one rule (state/view.h)
   const state::FloorEcho floor = state::floor_echo(body, b.down_deg, b.high);
   b.floor_mm = floor.from, b.axis_mm = floor.axis, b.rim_mm = floor.rim, b.far_mm = floor.far, b.floor_in_reach = floor.in_reach;
+  b.own_lo_mm = floor.lo, b.own_hi_mm = floor.hi;
   return b;
 }
 
@@ -407,7 +411,8 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
     int look = -1;
     h = heard_of(body, e, out->own, rests, floor, &look);
     echo.fresh = h.b.any && h.b.floor_mm > 0 && look >= 0, echo.look = look;
-    if (echo.fresh && h.echo) {
+    echo.near = echo.fresh && h.echo;
+    if (echo.fresh && h.own) {
       double px, py;
       h.b.floor_at(h.reading, &px, &py);
       const double c = cosine(e.th), s = sine(e.th), dx = (px - e.x) * e.scale, dy = (py - e.y) * e.scale;

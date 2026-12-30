@@ -20,7 +20,7 @@ const uint8_t* bytes(const Packed& p, uint32_t* n) {
 }  // namespace
 
 Worker::Worker(Clock& clock, camera::Camera& camera, const state::Body& body)
-    : stream::Worker(clock, body, KILO_SHED_WHY_SIGHT, 2), camera_(camera) {}
+    : stream::Worker(clock, body, KILO_SHED_WHY_SIGHT, kSightCore), camera_(camera) {}
 
 bool Worker::work(bool closed) {
   camera::Frame f;

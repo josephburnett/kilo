@@ -29,10 +29,21 @@ namespace kilo {
 // What stands in a room, as numbers: the truth the rig keeps beside the faces.
 struct Stands {
   double x, y, heading, deep, wide, high;
+  double z = 0;  // its foot, above the floor he stands on (under 0: it stands on the room's floor beside a table)
 };
 struct Floored {
   double x0, y0, x1, y1;  // the floor he can stand on (a table's top: no walls about it)
   bool walled;
+  bool round = false;     // a table's top is the ellipse that just fits in that
+  double below = 700;     // a table: the room's floor lies this far below its top (20: a step down)
+  // How far inside its end a place is, mm (under 0: past it).
+  double inside(double px, double py) const {
+    if (!round) return std::min(std::min(px - x0, x1 - px), std::min(py - y0, y1 - py));
+    const double a = (x1 - x0) / 2, b = (y1 - y0) / 2, dx = px - (x0 + x1) / 2, dy = py - (y0 + y1) / 2;
+    const double far = std::hypot(dx, dy);
+    if (far == 0) return std::min(a, b);
+    return far * (1 / std::hypot(dx / a, dy / b) - 1);  // (along the line from its middle)
+  }
 };
 
 // The estimator's worker, with a hand on where he holds himself to be: the proof's way to make his place wrong.
@@ -107,22 +118,24 @@ struct ExploreRig : MindRig {
       room.wall(floor.x0, floor.y0, floor.x1, floor.y0, 600, pattern());
       room.wall(floor.x0, floor.y0, floor.x0, floor.y1, 600, pattern());
     } else {  // a table: the room's floor far below it, and walls far off to look at
-      room.floor(floor.x0 - 3000, floor.y0 - 3000, floor.x1 + 3000, floor.y1 + 3000, pattern(), -700);
-      room.wall(floor.x1 + 1500, floor.y0 - 1500, floor.x1 + 1500, floor.y1 + 1500, 1500, pattern(), -700);
-      room.wall(floor.x0 - 1500, floor.y1 + 1500, floor.x1 + 1500, floor.y1 + 1500, 1500, pattern(), -700);
-      room.wall(floor.x0 - 1500, floor.y0 - 1500, floor.x1 + 1500, floor.y0 - 1500, 1500, pattern(), -700);
-      room.wall(floor.x0 - 1500, floor.y0 - 1500, floor.x0 - 1500, floor.y1 + 1500, 1500, pattern(), -700);
+      room.floor(floor.x0 - 3000, floor.y0 - 3000, floor.x1 + 3000, floor.y1 + 3000, pattern(), -floor.below);
+      room.wall(floor.x1 + 1500, floor.y0 - 1500, floor.x1 + 1500, floor.y1 + 1500, 1500, pattern(), -floor.below);
+      room.wall(floor.x0 - 1500, floor.y1 + 1500, floor.x1 + 1500, floor.y1 + 1500, 1500, pattern(), -floor.below);
+      room.wall(floor.x0 - 1500, floor.y0 - 1500, floor.x1 + 1500, floor.y0 - 1500, 1500, pattern(), -floor.below);
+      room.wall(floor.x0 - 1500, floor.y0 - 1500, floor.x0 - 1500, floor.y1 + 1500, 1500, pattern(), -floor.below);
     }
-    for (const Stands& s : things) room.box(s.x, s.y, s.heading, s.deep, s.wide, s.high, pattern());
+    for (const Stands& s : things) room.box(s.x, s.y, s.heading, s.deep, s.wide, s.high, pattern(), s.z);
     room.faces[0].steep = floor_steep;  // (the floor he stands on is the first face)
+    room.faces[0].round = floor.round;
     // points on every face: about one to each 60 mm square of it (the patterns of the drawn rooms give as many corners), at least six
     for (size_t f = 0; f < room.faces.size(); f++) {
       const made::Face& face = room.faces[f];
       if (bare_floor && f == 0) continue;
       const int n = std::max(6, (int)(face.w * face.h / (60.0 * 60.0)));
       for (int k = 0; k < std::min(n, 2500); k++) {
-        const made::P3 at = face.at + face.u * d.between(0.03, 0.97) * face.w + face.v * d.between(0.03, 0.97) * face.h;
-        points.push_back({at, (int)f, d.next()});
+        const double a = d.between(0.03, 0.97) * face.w, b = d.between(0.03, 0.97) * face.h;
+        const uint32_t look = d.next();
+        if (face.has(a, b)) points.push_back({face.at + face.u * a + face.v * b, (int)f, look});
       }
     }
     followed.clear();
@@ -144,7 +157,7 @@ struct ExploreRig : MindRig {
       if (in(s, px_, py_, room_mm)) return true;
     return floor.walled && (px_ < floor.x0 + room_mm || px_ > floor.x1 - room_mm || py_ < floor.y0 + room_mm || py_ > floor.y1 - room_mm);
   }
-  bool no_floor(double px_, double py_) const { return px_ < floor.x0 || px_ > floor.x1 || py_ < floor.y0 || py_ > floor.y1; }
+  bool no_floor(double px_, double py_) const { return floor.inside(px_, py_) < 0; }
 
   // ---- where he is: now, or (t_us != 0) as he was at an earlier moment of the last half second ----
   struct Was {
@@ -207,6 +220,17 @@ struct ExploreRig : MindRig {
       if (k == 12) x = to_x, y = to_y, heading = to_heading;
     }
     body.pitch = body.roll = 0;
+  }
+
+  // A hand lifts him and sets him down elsewhere, kept level all the while: nothing of his attitude says it.
+  void carry_level(double to_x, double to_y, double to_heading, uint32_t ms = 3000) {
+    const double x0 = x, y0 = y, h0 = heading;
+    for (uint32_t t = 0; t < ms; t += 100) {
+      const double u = (t + 100.0) / ms;
+      x = x0 + u * (to_x - x0), y = y0 + u * (to_y - y0), heading = h0 + u * (to_heading - h0);
+      was.clear();  // (where he was a moment ago says nothing of where he is)
+      run_ms(100);
+    }
   }
 
   // What the walker planned in this pass: how far each new tick of its plan carries and turns him, by its own odometer and sway.
@@ -272,7 +296,7 @@ struct ExploreRig : MindRig {
     for (int k = 0; k < 4; k++) {
       const double ahead = k < 2 ? 0 : -(double)p.leg_lb_mm, left = (k % 2 == 0 ? 0.5 : -0.5) * p.leg_w_mm;
       const double tx = x + std::cos(a) * ahead - std::sin(a) * left, ty = y + std::sin(a) * ahead + std::cos(a) * left;
-      least_edge = std::min(least_edge, std::min(std::min(tx - floor.x0, floor.x1 - tx), std::min(ty - floor.y0, floor.y1 - ty)));
+      least_edge = std::min(least_edge, floor.inside(tx, ty));
       fell = fell || no_floor(tx, ty);
     }
     if (fell && !off_floor) {  // (said as it happens: what he was doing, and the floor he held to know)

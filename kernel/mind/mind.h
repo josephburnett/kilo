@@ -590,7 +590,7 @@ class Mind final : public LinkListener,
   void sight_rules();
   void off_feet_now();
   bool sat_ = false;  // he sits, or is on his way up from it, by a posture of his own (off_feet_now)
-  // The floor about his feet as he knows it from where he stands, when it is of now (map/footing.h place_fresh); else null.
+  // The floor about his feet as he knows it from where he stands, when it is of now (map/footing.h around_fresh); else null.
   const state::Footing* footing() const;
   uint32_t sight_asked_as_ = 0;  // what he was (sight_state()) when the exploring mode last asked for sight; 0: not asked
   uint32_t sight_state() const;
@@ -600,7 +600,7 @@ class Mind final : public LinkListener,
    public:
     explicit MapKeeper(Mind& m) : m_(m) {}
     uint8_t* map_room(uint32_t* most) override;
-    void map_read(uint32_t n) override;
+    void map_read(uint32_t n, bool unread = false) override;
     bool map_wait() override;
     const uint8_t* map_to_save(uint32_t* n) override;
     void map_saved(bool ok) override;

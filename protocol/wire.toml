@@ -1432,7 +1432,7 @@ PLACING = 1                    # the estimator's (core 3): where he is is not wo
 NONE = 0                       # the card has no map: he begins with none
 LOADED = 1                     # the card's map is his; he is somewhere in it (WHERE LOST until FOUND)
 OTHER_VERSION = 2              # the card's file is of another version of the map: set aside, he begins with none
-DAMAGED = 3                    # ... it is not whole, or says what cannot be: set aside
+DAMAGED = 3                    # ... it is not whole, or says what cannot be, or the card did not open it or read it whole (bytes 0): set aside
 SAVED = 4                      # the map is on the card as it is now
 SAVE_FAILED = 5                # the card did not take it: the file there is the one before
 CLEARED = 6                    # asked to forget it: no map, and none on the card
@@ -1610,7 +1610,7 @@ STOPPED = 5                    # what it asked for was ended by another (the gua
 TIMEOUT = 6                    # it did not come to its end in the time it should take
 UNSAFE = 7                     # the floor he knows from where he stands (FOOTING) does not hold his feet for it: the turn is not begun, or the leg ended before it was leg_least_mm long (a leg that went further and ends where the floor he knows ends is DONE)
 ASKED = 8                      # C7 again: a look around now, whatever it is expected to give
-STALE = 9                      # where he is was last told longer ago than [loops.explore] fresh_s: the walk or the turn is stopped, or not begun
+STALE = 9                      # where he is, or the floor about his feet, was last told longer ago than [loops.explore] fresh_s: the walk or the turn is stopped, or not begun
 LOST = 10                      # he does not know where he is: the walk or the turn is stopped, or not begun
 JUMPED = 11                    # where he is was moved by more than his steps carry him while he walked or turned: stopped
 

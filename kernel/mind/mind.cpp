@@ -141,8 +141,12 @@ bool Mind::MapKeeper::map_wait() {
 }
 
 // The card's file is read (n 0: it has none): he begins with it, if it is one he loads. Read late, he begins anew with it.
-void Mind::MapKeeper::map_read(uint32_t n) {
+// unread: the card has one and did not open it or read it whole. He begins with none, and it goes the one way of every
+// file he does not load: said as not whole (MAP_FILE DAMAGED) and set aside (look()), never saved over unread.
+void Mind::MapKeeper::map_read(uint32_t n, bool unread) {
   if (m_.map_ == nullptr) return;
+  const uint8_t none = unread ? KILO_MAP_FILE_EVENT_DAMAGED : KILO_MAP_FILE_EVENT_NONE;
+  if (unread) n = 0;
   if (!asked_) {
     asked_ = true;
     if (m_.map_->failed()) {  // (its core stopped before the file came: the file had no part in that, and stays)
@@ -150,11 +154,11 @@ void Mind::MapKeeper::map_read(uint32_t n) {
       return;
     }
     read_ = n;
-    m_.map_->begin(m_.map_->file_room(), n);
+    m_.map_->begin(m_.map_->file_room(), n, none);
   } else if (late_ && !late_read_) {
     late_read_ = true, judged_ = false;
     read_ = n;
-    m_.map_->begin_late(n);
+    m_.map_->begin_late(n, none);
   }
 }
 
@@ -442,7 +446,7 @@ void Mind::off_feet_now() {
 }
 
 const state::Footing* Mind::footing() const {
-  return map::place_fresh(*kilo_.around, clock_.now_us(), kilo_.body.numbers) ? &kilo_.around->footing : nullptr;
+  return map::around_fresh(*kilo_.around, clock_.now_us(), kilo_.body.numbers) ? &kilo_.around->footing : nullptr;
 }
 
 // The guard's back-off: in the exploring mode only onto floor he knows from where he stands.
@@ -453,7 +457,7 @@ bool Mind::may_back(double mm) {
 }
 
 bool Mind::known_thing() {
-  return exploring() && map::place_fresh(*kilo_.around, clock_.now_us(), kilo_.body.numbers) && !kilo_.around->here.lost && kilo_.around->range_known;
+  return exploring() && map::around_fresh(*kilo_.around, clock_.now_us(), kilo_.body.numbers) && !kilo_.around->here.lost && kilo_.around->range_known;
 }
 
 void Mind::sight_step() {
@@ -1864,6 +1868,10 @@ void Mind::explore(bool on, uint8_t why) {
   ctx.data.acting = ctx.data.look_about = false;
   const kilo_rec_act_t a = {0, KILO_ACT_NONE, (uint8_t)(on ? KILO_ACT_EVENT_MODE_ON : KILO_ACT_EVENT_MODE_OFF), why, 0, 0, 0, 0, 0, 0, 0};
   recorder_.typed(KILO_WALK_RECORD_ACT, &a, sizeof a);
+  if (on) {  // (the floor he knew is of before the mode: state/reading.h OffFeet::began)
+    kilo_.now.off_feet.began++;
+    if (map_ != nullptr) map_->told(kilo_.now.off_feet);
+  }
   sight_asked_as_ = 0;  // (on: sight_rules asks, now and whenever what refused it is over)
   if (!on && (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) != 0) sight_wanted(false);
 }

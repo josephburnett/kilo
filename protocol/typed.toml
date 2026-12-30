@@ -399,6 +399,7 @@ owed = [1.5]
 
 ["kernel/mind/platform.h"]
 "enumerators and sizes" = [2, 3]
+"which core of the Pi each worker of sight has" = [2, 3]
 
 ["kernel/mind/power/battery.cpp"]
 "sizes, units of time, an older board's modes, rounding" = [0.5, 0.5]
@@ -696,6 +697,7 @@ owed = [90]
 
 ["mind/kilo/logs/rerun.py"]
 "ports, sizes and colours of a drawing, half a cell" = [0.006, 0.015, 0.1, 0.5, 0.5, 1.5, 2.5, 90, 90, 160, 9090, 9876]
+"the laptop's waits for the viewer to open its ports" = [0.2, 20]
 
 ["mind/kilo/logs/sight.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [40]

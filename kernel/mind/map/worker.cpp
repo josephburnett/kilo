@@ -5,7 +5,7 @@
 namespace kilo {
 namespace map {
 
-Worker::Worker(Clock& clock, const state::Body& body) : stream::Worker(clock, body, KILO_SHED_WHY_MAP, 3) {}
+Worker::Worker(Clock& clock, const state::Body& body) : stream::Worker(clock, body, KILO_SHED_WHY_MAP, kEstimatorCore) {}
 
 void Worker::hand(const vision::Tracks& tracks, uint64_t t_us, uint32_t period_us) {
   if (failed() || began() == 0xFF) return;  // (he takes none before he knows what map he has: MAP_FILE says from when he does)
@@ -35,8 +35,9 @@ bool Worker::hold_file() {
   return __atomic_load_n(&late_, __ATOMIC_ACQUIRE) == 2;
 }
 
-void Worker::begin_late(uint32_t n) {
+void Worker::begin_late(uint32_t n, uint8_t none) {
   begin_n_ = n <= sizeof file_ ? n : 0;
+  none_ = none;
   __atomic_store_n(&began_, (uint8_t)0xFF, __ATOMIC_RELEASE);
   __atomic_store_n(&late_, 3u, __ATOMIC_RELEASE);
   wake();
@@ -100,7 +101,8 @@ bool Worker::work(bool closed) {
   }
   if (late == 3) {
     Stored s = stored(file_, begin_n_);
-    if (begin_n_ == 0 || (s.event == KILO_MAP_FILE_EVENT_LOADED && s.landmarks == 0)) s.event = KILO_MAP_FILE_EVENT_NONE;
+    if (begin_n_ == 0) s.event = none_;
+    if (s.event == KILO_MAP_FILE_EVENT_LOADED && s.landmarks == 0) s.event = KILO_MAP_FILE_EVENT_NONE;
     if (s.event == KILO_MAP_FILE_EVENT_LOADED) {
       const Estimate::Heard heard = estimate_.heard;  // (what the body said last is no part of the map)
       grid_clear(estimate_.frame, &gridded_);
@@ -156,6 +158,7 @@ void Worker::picture(const Seen& seen) {
   frame.seq = seq, frame.t_us = seen.t_us;
   if (!runner_.run<streams::WhereNow>(seq, seen.next_us, &estimate_, seen.tracks, frame, samples_, reading_, sent_, off_feet_, adjusted_)) return;
   const bool gridded = runner_.run<streams::GridNow>(seq, seen.next_us, &gridded_, estimate_);
+  if (gridded) gridded_us_ = seen.t_us;
   if (adjust_due(estimate_)) runner_.run<streams::MapAdjust>(seq, seen.next_us, &adjusted_, estimate_, adjust_work_);
   const bool chose = runner_.run<streams::ActChoose>(seq, seen.next_us, &chosen_, estimate_, gridded_, choose_work_);
   tell(estimate_.told);
@@ -174,7 +177,7 @@ void Worker::picture(const Seen& seen) {
   if (changed_ && estimate_.key_new && clock_.now_us() >= packed_us_ + (uint64_t)numbers_.loops.map.save_every_s * 1000000u) pack(clock_.now_us());
   state::Around* a = around_.claim();
   if (a == nullptr) return;  // (the loop has not looked for three pictures: what it has stays)
-  around_of(estimate_, gridded_, chosen_, seen.t_us, a);
+  around_of(estimate_, gridded_, chosen_, seen.t_us, gridded_us_, a);
   around_.publish();
 }
 

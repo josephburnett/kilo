@@ -38,6 +38,7 @@
 #include "engine/solve.h"
 #include "falls.h"
 #include "learn/stats.h"
+#include "platform.h"
 #include "recording.h"
 #include "remote/keys.h"
 #include "state/kilo.h"
@@ -965,7 +966,8 @@ class Maker {
         }
       }
       // A start that got no further than the map's file: the card said the map was next (which is on the card before
-      // the file is touched), and nothing says what came of it.
+      // the file is touched), and nothing says what came of it. (Not a boot whose estimator's core stopped before the
+      // file came: nobody takes the file then, MAP_FILE is not said, and CORE_FAULT is what says how that start went.)
       int64_t next = 0, at = 0;
       for (const auto& x : card)
         if (x.v.event == KILO_CARD_EVENT_MAP_NEXT) next++, at = x.t_us;
@@ -973,6 +975,7 @@ class Maker {
         kr_health& h = count("starts that ended at the map's file", next, "starts");
         bool said = false;
         for (const auto& f : r_.of<kilo_rec_map_file_t>(KILO_WALK_RECORD_MAP_FILE)) said = said || f.t_us >= at;
+        for (const auto& f : r_.of<kilo_rec_core_fault_t>(KILO_WALK_RECORD_CORE_FAULT)) said = said || f.v.core == kEstimatorCore;
         if (!said) one(&h, at);
       }
     }

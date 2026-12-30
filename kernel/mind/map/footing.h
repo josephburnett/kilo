@@ -38,9 +38,12 @@
 // drawn in by what its two ends may be off across it. A place that may be further off than [loops.footing] carry_most_mm
 // is let go. So the floor he knows is not kept for long: it is renewed by looking (map/choose.h: the look down from side
 // to side at each stand). Everything is let go when something his steps do
-// not explain moves him (a fall, a hand, a trick, a get-up: Estimate::thrown), when nothing says how he went, and whenever
+// not explain moves him (a fall, a hand, a trick, a get-up: Estimate::thrown), when nothing says how he went, whenever
 // he is tipped further off level than level_deg while no posture of his own has him so (a sit keeps his feet where they
-// stand: what he knew is kept, and nothing is taken until he is up again).
+// stand: what he knew is kept, and nothing is taken until he is up again), when a mode that goes by this floor begins
+// (nothing watched it while the mode was off: state/reading.h OffFeet::began), and when sight stops knowing where he
+// is (Estimate::astray begins): a hand that lifts him and keeps him level shows in neither his steps nor his attitude,
+// and what he sees no longer fitting his map is the one witness there is to it.
 //
 // What it holds, for whoever would move him (map/choose.h, behaviour/explore.h, the mind for the guard's back-off and
 // a trick): each of his four feet (the model's legs) is asked along its whole way, and a step's length further
@@ -61,7 +64,8 @@ using state::Footing;
 struct Sounding {
   bool fresh = false;          // a new reading came with his head at rest in one of the looks down ...
   int look = -1;               // ... this one (0: the first of them)
-  bool any = false;            // it was the floor's echo; then where it came from, as it lies from him:
+  bool near = false;           // it came from where a floor could answer from (the wide window of state/view.h floor_echo) ...
+  bool any = false;            // ... and was the echo of the floor he stands on (FloorEcho::own); then where it came from, as it lies from him:
   double ahead = 0, left = 0;  // mm from his body's origin
   double from_ahead = 0, from_left = 0;  // ... and the sensor, over the floor
   double reading = 0;          // mm along the beam
@@ -82,7 +86,11 @@ struct Footed {
   bool vertex[Footing::kSpots] = {};
   // Since he last stepped: the new readings taken in each look down, and how many of them were the floor's echo
   uint16_t sounded[Footing::kLooks] = {}, echoed[Footing::kLooks] = {};
+  // ... and how many came from where a floor could answer from at all (Sounding::near): a floor is silent only when none did
+  uint16_t neared[Footing::kLooks] = {};
   uint32_t lifted = 0;           // Estimate::Heard::lifted as the last picture had it
+  uint32_t mode_began = 0;       // ... and Estimate::Heard::mode_began
+  bool astray = false;           // ... and whether he then knew where he is (Estimate::astray)
   uint32_t let_go = 0;           // counts on each time all he knew was let go: what he looked at down at the floor is to be looked at again
   bool changed = false;          // its places or what they enclose are not as the picture before had them
   bool unsaid = false;           // ... nor as the record was last worked out from
@@ -163,10 +171,12 @@ double footing_about(const ModelNumbers& n, const Footing& f);
 // at a walk's speed: in proportion shorter below the exploring mode's own (at_speed).
 double step_mm(const ModelNumbers& n);
 double step_mm(const ModelNumbers& n, double mm_s);
-// Whether what is around him is of now: where he is was told no longer ago than [loops.explore] fresh_s. Nothing that moves
-// him goes by an older one.
-inline bool place_fresh(const state::Around& a, uint64_t now_us, const ModelNumbers& n) {
-  return a.here.any && now_us >= a.here.t_us && (double)(now_us - a.here.t_us) <= n.loops.explore.fresh_s * 1e6;
+// Whether what is around him is of now: where he is, and the floor about his feet, were each told no longer ago than
+// [loops.explore] fresh_s. Nothing that moves him goes by an older one: not by an old place, and not by a fresh place
+// with the floor as it was some pictures ago (the stage that makes it left out while the estimate still runs).
+inline bool around_fresh(const state::Around& a, uint64_t now_us, const ModelNumbers& n) {
+  const auto told = [&](uint64_t t_us) { return now_us >= t_us && (double)(now_us - t_us) <= n.loops.explore.fresh_s * 1e6; };
+  return a.here.any && told(a.here.t_us) && a.footing.t_us != 0 && told(a.footing.t_us);
 }
 
 }  // namespace map

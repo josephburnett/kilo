@@ -388,14 +388,16 @@ void Saver::step_scan() {
 }
 
 // His map's file is read, or there is none to read: n bytes of it to whoever keeps it (0: he begins with none).
-void Saver::map_done(uint32_t n) {
+// unread: there is one, and the card did not open it or read it whole.
+void Saver::map_done(uint32_t n, bool unread) {
   map_due_ = false;
   job_ = Job::None;
-  if (map_ != nullptr) map_->map_read(n);
+  if (map_ != nullptr) map_->map_read(n, unread);
 }
 
-// A call of the map's reading came back. No file, or one that cannot be read whole: he begins with none (one too long to
-// be his is cut short at the room there is, and set aside when the keeper says so).
+// A call of the map's reading came back. No file: he begins with none. One that the card does not open or read whole:
+// he begins with none, and the keeper is told that it is there unread (one too long to be his is cut short at the room
+// there is, and set aside when the keeper says so).
 void Saver::map_read_done(const CardCall& c, RecordCard::Result r) {
   uint32_t most = 0;
   uint8_t* room = map_ != nullptr ? map_->map_room(&most) : nullptr;
@@ -407,8 +409,9 @@ void Saver::map_read_done(const CardCall& c, RecordCard::Result r) {
         job_ = Job::MapName;
         return;
       }
-      if (r != RecordCard::Result::Ok) return map_done(0);
+      if (r != RecordCard::Result::Ok) return map_done(0, r != RecordCard::Result::Missing);
       file_open_ = true;
+      map_unread_ = false;
       job_ = Job::MapRead;
       return;
     case Job::MapName:
@@ -417,7 +420,7 @@ void Saver::map_read_done(const CardCall& c, RecordCard::Result r) {
       job_ = Job::MapOpen;
       return;
     case Job::MapRead:
-      if (r != RecordCard::Result::Ok || room == nullptr) map_off_ = 0;  // (not read whole, or its keeper waits no longer)
+      if (r != RecordCard::Result::Ok || room == nullptr) map_off_ = 0, map_unread_ = r != RecordCard::Result::Ok;  // (not read whole, or its keeper waits no longer)
       else if (c.len != 0 && map_off_ < most) {
         const uint32_t n = c.len < most - map_off_ ? c.len : most - map_off_;
         mem_copy(room + map_off_, c.data, n);
@@ -428,7 +431,7 @@ void Saver::map_read_done(const CardCall& c, RecordCard::Result r) {
       return;
     default:  // MapReadClose
       file_open_ = false;
-      return map_done(map_off_);
+      return map_done(map_off_, map_unread_);
   }
 }
 

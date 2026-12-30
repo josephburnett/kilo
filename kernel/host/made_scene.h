@@ -37,6 +37,12 @@ struct Face {
   // The flattest angle at which it still throws the distance sensor's sound back, degrees between the beam and the face;
   // 0: the model's (state/view.h sensor_hears). A smooth floor answers only a steep beam; 90 and more: never.
   double steep = 0;
+  bool round = false;  // only the ellipse that just fits in it is there (a round table's top)
+  bool has(double a, double b) const {  // a place of its plane, along u and v from its corner, is on it
+    if (a < 0 || a > w || b < 0 || b > h) return false;
+    const double x = 2 * a / w - 1, y = 2 * b / h - 1;
+    return !round || x * x + y * y <= 1;
+  }
 };
 
 struct Room {

@@ -419,6 +419,14 @@ class Replay {
       for (stream::Worker* w : workers_) w->told(off_feet_);
       return false;
     }
+    if (kind == KILO_WALK_RECORD_ACT && n >= sizeof(kilo_rec_act_t)) {  // (the exploring mode begins: told on as the mind told it)
+      kilo_rec_act_t a;
+      memcpy(&a, data, sizeof a);
+      if (a.event == KILO_ACT_EVENT_MODE_ON) {
+        off_feet_.began++;
+        for (stream::Worker* w : workers_) w->told(off_feet_);
+      }
+    }
     watched_ = false;
     if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
     if (kind == KILO_WALK_RECORD_OWN_MOVE && n >= sizeof(uint32_t)) {
