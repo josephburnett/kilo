@@ -214,8 +214,10 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   // (the pictures do not come evenly: the camera's frame is longer while he is still in the dark. What a track did beyond
   // the turn goes on by the time, not by the picture; within a quarter and four times, what the frame's lengths are apart)
   const uint64_t since = first ? 0 : picture.t_us - f.t_us, before = f.period_us;
-  const int64_t num = since != 0 && before != 0 ? int64_t(since > 4 * before ? 4 * before : since * 4 < before ? (before + 3) / 4 : since) : 1;
-  const int64_t den = since != 0 && before != 0 ? int64_t(before) : 1;
+  // (two pictures as far apart as the two before, to a hundredth: as it went, exactly)
+  const bool other = since != 0 && before != 0 && (since * 100 > before * 101 || since * 101 < before * 100);
+  const int64_t num = other ? int64_t(since > 4 * before ? 4 * before : since * 4 < before ? (before + 3) / 4 : since) : 1;
+  const int64_t den = other ? int64_t(before) : 1;
   f.period_us = uint32_t(since < 0xFFFFFFFFull ? since : 0);
   f.t_us = picture.t_us;
   f.seq = picture.seq;

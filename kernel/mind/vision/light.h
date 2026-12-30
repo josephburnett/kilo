@@ -23,9 +23,10 @@
 //                `bright_most`; a step of at most `step_most`, none within `dead_pct`;
 //             4. that light from the exposure first, as long as 2 allows, then from the gain, up to
 //                [model.camera] gain_most;
-//             5. a longer frame (twice, four times: half, a quarter of the pictures) only while neither he nor his
-//                head has turned for `still_ms` and the light wanted is `slow_from` times what the frame gives; the
-//                frame's own length again as soon as anything moves (moves(), which the worker asks between pictures too).
+//             5. a longer frame (twice, four times: half, a quarter of the pictures) only once neither he nor his
+//                head has turned for `slow_after_ms` (longer than a look rests) and the light wanted is `slow_from`
+//                times what the frame gives; the frame's own length again as soon as anything moves (light_moves(),
+//                which the worker asks between pictures too).
 //
 // The sensor is late: a setting written after picture n is first in force for picture n + 1 + `lag_pictures`. The loop
 // keeps the registers as they were read after each picture and holds each picture against the ones in force for it

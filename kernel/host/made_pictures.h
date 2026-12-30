@@ -130,6 +130,7 @@ class MadeCamera final : public kilo::camera::Camera {
   static constexpr int kHolds = 2;  // as the real one's (camera/frames.h)
   static constexpr uint32_t kFps = 15;
   static constexpr uint16_t kLineNs = 29397, kFrameLines = 2099;  // the real sensor's, as the model has them
+  static constexpr uint16_t kOwnLines = 2268;  // the frame's length its registers say while they are read only: kFps frames a second of such lines
   using Exposure = kilo::camera::Exposure;
 
   using Paint = std::function<uint16_t(uint32_t x, uint32_t y, uint32_t seq)>;  // a raw pixel
@@ -228,6 +229,7 @@ class MadeCamera final : public kilo::camera::Camera {
  private:
   // The registers as bytes, the way camera/sensor.h reads them: of the automatics' choice while they have it.
   Exposure registers() {
+    if (!takes) registers_.frame_lines = kOwnLines;
     if (own && registers_.by_hand == 0) {
       const Exposure e = own(last_);
       registers_.lines_q4 = e.lines_q4, registers_.gain_q4 = e.gain_q4;

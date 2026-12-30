@@ -30,8 +30,12 @@ bool Worker::work(bool closed) {
   if (!any) return !closed && moves();
   last_seq_ = f.seq;
   notes_.put(KILO_WALK_RECORD_FRAME, kilo_rec_frame_t{f.seq, (uint32_t)f.t_us, (uint32_t)(f.t_us >> 32)});
-  // (the next frame: as soon as the shorter of the frame set and the one in force has it)
-  const uint32_t set_us = picture_us(runner_.body(), registers_), force_us = picture_us(runner_.body(), light_.exposed);
+  // (the next frame: as soon as the shorter of the frame set and the one in force has it; while the sensor has not said how
+  // long its frame is, as often as the camera's start said)
+  const uint8_t fps = camera_.found().fps;
+  const uint32_t unsaid = 1000000u / (fps != 0 ? fps : 1u);
+  const uint32_t set_us = registers_.frame_lines != 0 ? picture_us(runner_.body(), registers_) : unsaid;
+  const uint32_t force_us = light_.exposed.frame_lines != 0 ? picture_us(runner_.body(), light_.exposed) : unsaid;
   uint64_t next = f.t_us + (set_us < force_us ? set_us : force_us);
   if (runner_.run<streams::Reduce>(f.seq, next, reduced_.claim(), f)) {
     reduced_.publish();

@@ -1040,9 +1040,9 @@ behaviour, then the idle moves.
   from (`[model.points] blur_px`) while there is light enough for that, and
   with less light as much longer as a picture needs to be followed at all,
   up to what `follow` still follows through (`[model.follow] blur_px`); the
-  gain makes up the rest, to its ceiling; and only while neither he nor his head has turned for half a
-  second is the frame itself made twice or four times as long, for a half
-  or a quarter of the pictures. As soon as anything moves the frame's own
+  gain makes up the rest, to its ceiling; and only once neither he nor his head has turned for a second
+  and a half, longer than a look rests, is the frame itself made twice or
+  four times as long, for a half or a quarter of the pictures. As soon as anything moves the frame's own
   length is asked for again, between two pictures if need be. Standing
   still in a dim room he sees with up to 247 ms of light; turning, with
   what the turn allows; walking, with a short exposure and all the gain.

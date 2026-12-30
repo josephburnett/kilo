@@ -149,12 +149,13 @@ def light(s: flight.Stream) -> dict[str, Any] | None:
             "residual": {"pictures": len(off), "rms": round(float(np.sqrt(np.mean(np.square(off)))), 2) if off else None,
                          "lag_pictures": dict(sorted(Counter(r["lag"] for r in res if r["lag"] != 0xFF).items())),
                          "deaf_most": max((r["deaf"] for r in res), default=0)},
-            "noise": {"pictures": len(noise), "measured": _spread(noise, 2),
+            "noise": {"pictures": len(noise), "measured": _spread(noise, 2), "model": _spread([e["noise"] / 16 for e in s.records("LIGHT_EXPECTED")], 2),
                       "less_model_rms": round(float(np.sqrt(np.mean(np.square(noise_off)))), 2) if noise_off else None}}
 
 
 def unused(s: flight.Stream) -> dict[str, int]:
-    """The pictures points were not taken from, by reason (POINTS say)."""
+    """The pictures no new corners were taken from, by reason (POINTS say: too dark, or smeared past `points`' bound; tracks are
+    followed through more smear than that, and the pictures they were not followed in are tracks()' `says`)."""
     return dict(Counter(P.TracksSay(p["say"]).name for p in s.records("POINTS") if p["say"] != P.TracksSay.OK).most_common())
 
 
@@ -195,7 +196,7 @@ def light_text(x: dict[str, Any] | None, unused: dict[str, int], lead: str = "li
         return []
     three = lambda v, unit="": "not known" if v is None else f"{v[1]:g}{unit} (a tenth under {v[0]:g}, a tenth over {v[2]:g})"  # noqa: E731
     out = [f"{lead}{x['pictures']} pictures, set by {x['by']}: brightness {three(x['level'])} of 255"
-           + (f"; not used: {', '.join(f'{n} {k.lower()}' for k, n in unused.items())}" if unused else "; every one could be used")]
+           + (f"; no new corners taken from: {', '.join(f'{n} {k.lower()}' for k, n in unused.items())}" if unused else "; new corners taken from every one")]
     if "frames_long" not in x:
         if x["exposure_ms"]:
             out.append(f"{lead}the sensor gathered light for {x['exposure_ms'][0]:g} to {x['exposure_ms'][1]:g} ms, gain {x['gain'][0]:g} to {x['gain'][1]:g}")
@@ -213,8 +214,8 @@ def light_text(x: dict[str, Any] | None, unused: dict[str, int], lead: str = "li
     out.append(f"{lead}brightness less what the setting should have given: {r['rms']} grey levels rms over {r['pictures']} pictures; a step "
                f"showed, in pictures after it was asked: {lags} (the model: {P.LOOP_LIGHT_LAG_PICTURES}); {r['deaf_most']} in a row not answered at most")
     if n["pictures"]:
-        out.append(f"{lead}noise between two still pictures: {three(n['measured'])} grey levels in {n['pictures']} pairs; less the model's: "
-                   f"{n['less_model_rms']} rms")
+        out.append(f"{lead}noise between two still pictures: {three(n['measured'])} grey levels in {n['pictures']} pairs; the model has "
+                   f"{three(n['model'])} (LIGHT_EXPECTED, every picture); measured less the model's: {n['less_model_rms']} rms")
     return out
 
 

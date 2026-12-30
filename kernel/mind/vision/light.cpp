@@ -264,8 +264,9 @@ void light(const state::Body& body, const Working& picture, const Working& befor
   const uint32_t now_times = times_of(registers, n);
   uint32_t times = 1;
   if (l.still) {
+    const bool long_still = !l.moved || picture.t_us - l.moved_us >= uint64_t(set.slow_after_ms) * 1000u;
     times = now_times < 1 ? 1 : now_times > uint32_t(set.slow_most) ? uint32_t(set.slow_most) : now_times;
-    while (times < uint32_t(set.slow_most) && want > frame_most_us(times, n) * n.gain_most * set.slow_from) times *= 2;
+    while (long_still && times < uint32_t(set.slow_most) && want > frame_most_us(times, n) * n.gain_most * set.slow_from) times *= 2;
     while (times > 1 && want <= frame_most_us(times / 2, n) * n.gain_most) times /= 2;
   }
   const double smear_us = smear_most_us(body, l.px_s, l.turn_us, n), most_us = times > 1 ? frame_most_us(times, n) : smear_us;

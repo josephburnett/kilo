@@ -2785,7 +2785,7 @@ Where the code is not yet one path, one model and one stream.
 641. **The numbers of the camera's loop are chosen.**
     - Gap: every number of `[loops.light]`: the brightness steered to (90), the brightness a picture needs while he
       turns (30), how much of a picture may clip (5 %), the dead band, the step, when a longer frame is worth it and how
-      long it may be (four times), how long he must be still for it (half a second). Chosen on a made room and sensor
+      long it may be (four times), how long he must be still for it (a second and a half). Chosen on a made room and sensor
       (`kernel/host/tests/test_light.cpp`); the two levels from boots 57 and 59 under the sensor's own automatics (38
       points a picture at a level of 74; 14 at 20 to 30, 28 at 30 to 50).
     - Why: the trade between light, smear and how often a picture comes decides how much he sees.
@@ -2827,15 +2827,16 @@ Where the code is not yet one path, one model and one stream.
       twice and four times the length, which give it again.
 
 645. **The frame's own length comes back late when he begins to move.**
-    - Gap: still in the dark the frame is two or four times as long (123 or 247 ms). When he or his head begins to
+    - Gap: still in the dark for a second and a half (`slow_after_ms`, longer than a look rests) the frame is two or
+      four times as long (123 or 247 ms). When he or his head begins to
       move the worker asks for the frame's own length between two pictures (`vision::light_moves`), but the frame
       under way ends first and the sensor is `lag_pictures` late: by the model up to 0.37 s (twice) or 0.74 s (four
       times) of pictures exposed too long for the turn. `points` says them BLURRED; `follow` drops a track not seen
       in more than `lost_pictures` in a row, so the tracks of the still picture do not live into the move.
-    - Why: a look from standing still in a dim room begins with no points followed.
-    - To close: the run of item 641: BLURRED pictures and tracks dropped at each look's start; then either the mode
-      asks for the frame's own length before it moves the head (the request path knows the look is coming), or
-      slow_most 2.
+    - Why: a move after a pause in a dim room begins with no points followed.
+    - To close: the run of item 641: BLURRED pictures and tracks dropped at the first move after each pause; then
+      either the mode asks for the frame's own length before it moves (the request path knows the move is coming),
+      or slow_most 2.
 
 646. **Lamps that flicker with the mains are not in the model.**
     - Gap: the loop takes any exposure. One that is not a whole number of the lamp's half periods (10 ms at 50 Hz, 8.3
@@ -2852,7 +2853,10 @@ Where the code is not yet one path, one model and one stream.
       key_gap, `[loops.grid]` floor_every, `[loops.explore]` choose_every (a choice every 1.5 s where it was 0.37),
       `[loops.light]` settle_pictures. `follow` marks a track as moving otherwise than the turn by `own_px` a picture,
       whatever the time between two. Taken by the time: the estimator's steps, `self_motion`'s and `follow`'s turn,
-      `follow`'s prediction of what a track does beyond the turn, the stages' deadline, the smear.
+      `follow`'s prediction of what a track does beyond the turn, the stages' deadline, the smear. The deadline was
+      a fifteenth of a second after a picture, 5 ms later than the next one really comes (61.7 ms): with the true
+      time `map_adjust`, whose budget is 30 ms, would have been left out in 258 more of its 3543 runs of boot 58
+      (`where_now` and `grid_now` in one more each), by the recorded times of its runs.
     - Why: a mode that waits for so many pictures waits four times as long in the dark.
     - To close: each of them as a time, or shown harmless, by whoever owns it.
 

@@ -302,7 +302,7 @@ def test_the_light_and_the_pictures_not_used(tmp_path):
     assert x["noise"]["pictures"] == 7 and x["noise"]["measured"][1] == 1.5 and x["may_dps"] == [60, 60, 60]
     assert LP.unused(s) == {"DARK": 1, "BLURRED": 1}
     text = "\n".join(LP.light_text(x, LP.unused(s)))
-    assert "set by the mind" in text and "not used: 1 dark, 1 blurred" in text and "1 after 2" in text and "3 at twice" in text
+    assert "set by the mind" in text and "no new corners taken from: 1 dark, 1 blurred" in text and "1 after 2" in text and "3 at twice" in text
     # before the mind set it: what POINTS and EXPOSURE say
     old = [points(q, P.TracksSay.DARK if q < 3 else P.TracksSay.OK, 5, 9 + q) for q in range(1, 6)]
     old.append((K.EXPOSURE, P.RecExposure(seq=1, asked_us=T0, took_us=1020, lines=502 * 16, gain=248, line_ns=31749).pack()))
