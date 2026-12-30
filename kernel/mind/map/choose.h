@@ -44,9 +44,9 @@
 namespace kilo {
 namespace map {
 
-// The looks to choose among: [loops.explore] look_pan_deg, look_tilt_deg.
+// The looks to choose among: [loops.explore] look_pan_deg; level (look_tilt_deg) and down (look_down_deg).
 constexpr int kPans = sizeof kSpec.loops.explore.look_pan_deg / sizeof kSpec.loops.explore.look_pan_deg[0];
-constexpr int kTilts = sizeof kSpec.loops.explore.look_tilt_deg / sizeof kSpec.loops.explore.look_tilt_deg[0];
+constexpr int kTilts = 1 + state::Footing::kLooks;  // the level one, and the looks down ([loops.explore] look_down_deg)
 
 struct Chosen {
   state::Choice now;
@@ -54,8 +54,10 @@ struct Chosen {
   struct Looked {
     bool any = false;
     double x = 0, y = 0, th = 0;
+    double time_s = 0;  // when (Estimate::time_s)
   } looked[kPans][kTilts];
   bool astray = false;  // as the last picture had him
+  uint32_t floor_let_go = 0;  // Footed::let_go as the last picture had it
   bool told = false;
   kilo_rec_act_choice_t c = {};
 };

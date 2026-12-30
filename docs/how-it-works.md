@@ -1326,9 +1326,10 @@ again when he finds himself in that map.
 
 *Floor* in the grid is a narrower thing than a free cell: a free cell that
 lay in the floor about his feet at some picture (below: where he stood,
-where the beam looking down heard the floor, where a mark on it was seen,
-and the ground between), or on which a mark
-was seen whose place is known to `landmark_sd_mm`.
+where the beam looking down heard the floor, and the ground between). On a
+floor that gives the sensor no echo, and only there, a cell on which a mark
+was seen whose place is known to `landmark_sd_mm` is floor as well, on
+assumption.
 A cell the level beam passed over is free and not floor: nothing stands
 there as high as his head, and whether there is floor nobody has said. He
 cannot see a drop. A table's edge is where the cells that are floor end.
@@ -1340,8 +1341,7 @@ is counted for whoever moves him, and a walk or a turn stops. Floor that
 came with the card's grid is floor of an earlier boot: as that grid becomes
 his none of it is floor he may walk on, and it may only tell him where to
 look. Ground taken as floor on assumption (below) is floor of its own kind
-in the grid, and a cell he heard, saw a mark on or stood on is never made
-that.
+in the grid, and a cell he heard or stood on is never made that.
 
 **The floor a foot may go on.** The grid lies in the map, and the map's
 word on where he is can be off by more than a table's edge allows: by a
@@ -1353,9 +1353,13 @@ own body*. The rule:
 
 - A place is floor when something said so from where he stands: his four
   feet stand there, level (and a little about them); the distance sensor,
-  looking down, heard the floor there; or a mark on the floor is in the
-  picture now, at the place its ray meets the floor, when the map agrees
-  that it is a mark on the floor and where it lies from him.
+  looking down, heard the floor there. A mark on the floor in the picture
+  says floor only through the map (that it lies at the floor's height is
+  known from where the map has him), so where the sensor can answer it says
+  nothing: there the echo is the evidence. Only on a floor that has stayed
+  silent to a steep look from side to side does a mark count, at the place
+  its ray meets the floor when the map agrees, and then as ground taken on
+  assumption (below), recorded as that.
 - How far off a place may be has a direction. An echo is as far from the
   sensor as it is long, and lies somewhere across the beam, as far as the
   cone is wide there and the head moved since the picture before.
@@ -1365,16 +1369,19 @@ own body*. The rule:
   its two ends may be off across it.
 - His steps, at the model's share of his feet's push, and the gyro alone
   carry those places with him; nothing of sight is in it. The gyro's turn
-  counts while a stream of keys has his legs (a walk, a turn): held by a
-  posture, his feet stand where they stood, and what he knows is neither
-  turned under him nor let go by what the gyro reads at rest. Each place is as
-  much further off as they may have carried him wrong since it was taken:
-  along the way he went, by the furthest any recorded walk's share lay from
-  the model's (`[loops.map] share_off_most`: five walks toward a wall, a
-  quarter of the way); aside, in a turn on the spot, by the way between
-  his shoulders and the middle of his feet for each radian, since what a
-  turn turns him about is not measured; and by how unsure the gyro's rest
-  reading is, for as long as it lasts. A place that may be too far off is
+  counts while his feet push him or it turns him as fast as a turn on the
+  spot does (`still_deg` a picture): else his feet stand where they stood,
+  and what he knows is neither turned under him nor let go by what the gyro
+  reads at rest. Each place is as much further off as they may have carried
+  him wrong since it was taken: along the way he went, by the furthest any
+  recorded walk's share lay from the model's (`[loops.map] share_off_most`:
+  five walks toward a wall, a quarter of the way); aside, in a turn on the
+  spot, by the way between his shoulders and the middle of his feet for each
+  radian, since what a turn turns him about is not measured; and by how
+  unsure the gyro's rest reading is, for as long as he moves. How far off
+  that is across a line is kept by the way he went, whichever way the
+  frame's axes lie: a straight walk leaves what lies beside his way as sure
+  as it was. A place that may be too far off is
   let go. Everything is let go when something his steps do not explain moves
   him, when nothing says how he went, and when he is tipped while no posture
   of his own has him so. A sit of his own keeps his feet where they stand
@@ -1389,13 +1396,25 @@ own body*. The rule:
 So the floor he knows is not trusted for long; it is renewed by looking.
 At each stand the chooser's look down is one look from side to side
 (`ACT_CHOICE` flag SWEEP), slow enough for the echo to be taken on the way.
-There are two such looks. The shallow one hears a floor a leg ahead, where
-the floor answers it. The steep one, as far down as his head goes, hears
-the floor just ahead of his feet, and is the one a smooth floor may still
-answer: a smooth floor throws a shallow sound away. With the floor heard
-only straight ahead he does not walk, since nothing has said that both
-front feet have floor. He turns on the spot where the floor he knows holds
-the swing of his hind feet; as much of a turn as it holds is offered.
+There are two such looks, each stated by how far below level the sensor's
+beam looks (`[loops.explore] look_down_deg`), not by what the head is told:
+the neck tips the head as it pans, so the tilt told is worked out from the
+neck for each pan (`map/footing.h` `tilt_for`), and which look a reading is
+of goes by the beam's own angle. The shallow one hears a floor a leg ahead,
+where the floor answers it, and goes as far as `sweep_pan_deg` to each
+side: the floor heard beside his shoulders is what holds a turn's swing
+once his steps have brought him level with it. The steep one, as far down
+as his head goes, hears the floor just ahead of his feet, and is the one a
+smooth floor may still answer: a smooth floor throws a shallow sound away.
+With the floor heard only straight ahead he does not walk, since nothing
+has said that both front feet have floor. He turns on the spot where the
+floor he knows holds the swing of his hind feet, and nothing his grid has
+standing lies where his body then comes; as much of a turn as the floor
+holds is offered. The sensor never hears the floor where his hind feet
+swing, so by hearing alone a turn is held only after a straight walk, and
+seldom (worklist 624). With no way on and no turn he walks straight back, up
+to `back_mm`, over the floor he knows behind him. A way he has looked from
+where he stands is looked again after `looked_s`.
 
 Whether a floor answers is itself learned from the readings
 (`Footing::heard_share`, `FOOTING` flags). For each look down he keeps the
@@ -1406,11 +1425,12 @@ Where a look that the floor answers gets no echo, the floor ends, and he
 does not go past it. Where the floor answers the shallow look he walks with
 his head held so, going from one side to the other: the floor is heard on
 the way as wide as both front feet go, a leg is offered as far as
-`leg_most_mm`, and it goes on only while the floor keeps answering ahead:
-where it stops answering the leg ends, whatever else says there is floor.
-The guard, by the same rule, still sees what stands nearer than the floor's
-echo. Where it answers only the steep look, a leg is as long as that look
-heard, and his head is level as he walks.
+`leg_most_mm`, and it goes on while the floor he hears ahead of him holds
+his feet: where it stops answering, what he knows stops going on ahead of
+him and the leg ends. The guard, by the same rule, still sees what stands
+nearer than the floor's echo. Where it answers only the steep look, that
+look hears no further than a leg with its margins needs, and he does not
+walk (worklist 624).
 
 A floor that has never answered the steep look gives him nothing to go by,
 and by the owner's decision he walks on it all the same: after

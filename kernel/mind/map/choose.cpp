@@ -86,62 +86,96 @@ struct Scorer {
       }
   }
 
+  // A look down from side to side: how far to each side, and the tilt told on the way: by the neck, what holds the beam as
+  // far below level as the look has it (map/footing.h tilt_for). It goes as far aside as the beam is still of this look,
+  // to sweep_pan_deg at most: the floor heard beside him is what holds a turn's swing once his steps have brought him
+  // level with it. False: the neck does not bring the beam there.
+  struct Sweep {
+    double wide = 0, tilt = 0, tilt_mid = 0, tilt_side = 0;
+    double at(double pan) const {
+      const double a = d_fabs(pan), half = wide / 2;
+      if (!(half > 0)) return tilt;
+      return a <= half ? tilt + (tilt_mid - tilt) * a / half : tilt_mid + (tilt_side - tilt_mid) * d_min((a - half) / half, 1.0);
+    }
+  };
+  bool sweep_of(int look, Sweep* s) const {
+    const double down = n.look_down_deg[look], by = (n.look_pan_deg[1] - n.look_pan_deg[0]) / 2;
+    const auto of_look = [&](double pan, double* tilt) {
+      *tilt = tilt_for(body, e.heard.how, pan, down);
+      return look_down(body.numbers, beam_down_deg(body, e.heard.how, {pan, *tilt})) == look;
+    };
+    if (!of_look(0, &s->tilt)) return false;
+    for (double pan = n.sweep_pan_deg; by > 0 && pan >= by; pan -= by) {
+      double other;
+      if (!of_look(pan, &s->tilt_side) || !of_look(-pan, &other)) continue;
+      s->wide = pan;
+      s->tilt_mid = tilt_for(body, e.heard.how, pan / 2, down);
+      return true;
+    }
+    return false;
+  }
+
   void looks() {
     const double speed = kSpec.head.speed_dps > 0 ? kSpec.head.speed_dps : 1;
     const double see = angle(0.5, body.numbers.model.camera.focal) / kRad;  // half of what the picture is wide
-    for (int t = 0; t < kTilts; t++) {
-      const double tilt = n.look_tilt_deg[t];
-      // Down at the floor: one look from side to side, the echo taken on the way (the floor he knows from where he stands
-      // is not kept for long: this is what renews it, at every stand). What it is worth: the ground between his feet and
-      // where each way would hear the floor that is not floor he knows now.
-      if (beam_of(body, e, view_of(body, e.heard.how, {0, tilt})).floor_mm > 0) {
-        // Which look down it is, and whether the floor answers it here (map/footing.h). The steepest is the one that
-        // hears a floor where any can. A shallower one is worth its time on a floor that answers, when it has not been
-        // tried, and on a floor that has not answered again once he has gone retry_mm since it last heard nothing.
-        const int look = look_down(body.numbers, tilt), steep = Footing::kLooks - 1;
-        const auto& fn = body.numbers.loops.footing;
-        if (look < 0) continue;
-        if (look != steep && !floor.answers && floor.looked[look] && !answers(body.numbers, floor, look) && floor.carried - floor.looked_at[look] < fn.retry_mm) continue;
-        double gain = 0;
-        bool any = false;
-        for (int p = 0; p < kPans; p++) {
-          if (out->looked[p][t].any) continue;
-          any = true;
-          const Beam b = beam_of(body, e, view_of(body, e.heard.how, {n.look_pan_deg[p], tilt}));
-          if (b.any && (look != steep || floor.answers || !floor.looked[look])) gain += floor_shown(b);
+    // Down at the floor: one look from side to side, the echo taken on the way (the floor he knows from where he stands
+    // is not kept for long: this is what renews it, at every stand). What it is worth: the ground between his feet and
+    // where each way would hear the floor that is not floor he knows now.
+    for (int look = 0; look < Footing::kLooks; look++) {
+      const int t = look + 1, steep = Footing::kLooks - 1;
+      const auto& fn = body.numbers.loops.footing;
+      Sweep sweep;
+      if (!sweep_of(look, &sweep)) continue;
+      // Whether the floor answers this look here (map/footing.h). The steepest is the one that hears a floor where any
+      // can. A shallower one is worth its time on a floor that answers, when it has not been tried, and on a floor that
+      // has not answered again once he has gone retry_mm since it last heard nothing.
+      if (look != steep && !floor.answers && floor.looked[look] && !answers(body.numbers, floor, look) && floor.carried - floor.looked_at[look] < fn.retry_mm) continue;
+      double gain = 0;
+      bool any = false;
+      const bool shows = look != steep || floor.answers || !floor.looked[look];
+      for (int p = 0; p < kPans; p++) {
+        if (d_fabs(n.look_pan_deg[p]) > sweep.wide || out->looked[p][t].any) continue;
+        any = true;
+        const Beam b = beam_of(body, e, view_of(body, e.heard.how, {n.look_pan_deg[p], sweep.at(n.look_pan_deg[p])}));
+        if (b.any && shows) gain += floor_shown(b);
+      }
+      if (!any) continue;
+      if (shows && sweep.wide > n.look_pan_deg[kPans - 1])
+        for (int side = -1; side <= 1; side += 2) {
+          const Beam b = beam_of(body, e, view_of(body, e.heard.how, {side * sweep.wide, sweep.tilt_side}));
+          if (b.any) gain += floor_shown(b);
         }
-        if (!any) continue;
-        // (on a floor that has not answered, the steepest look is what lets the ground about his feet be taken on
-        // assumption: worth the ground ahead that he does not hold as floor now)
-        if (look == steep && !floor.answers && floor.looked[look]) {
-          const double cell = body.numbers.loops.grid.cell_mm;
-          for (double at = cell / 2; at <= fn.assumed_mm; at += cell) gain += n.floor_gain * (footing_room(floor, at, 0) < 0);
-        }
-        if (!(gain > 0)) continue;
-        const double lo = n.look_pan_deg[0], hi = n.look_pan_deg[kPans - 1], at = e.heard.head.pan;
-        const bool from_lo = d_fabs(at - lo) <= d_fabs(at - hi);
-        state::Choice c;
-        c.pan = (float)(from_lo ? hi : lo), c.tilt = (float)tilt, c.sweep = true;
-        const double cost = (d_fabs(at - (from_lo ? lo : hi)) + d_fabs(hi - lo)) / speed + n.look_dwell_s;
-        offer(e.astray() ? KILO_ACT_FIND : KILO_ACT_LOOK, gain + n.bearing_gain, cost, c);
+      // (on a floor that has not answered, the steepest look is what lets the ground about his feet be taken on
+      // assumption: worth the ground ahead that he does not hold as floor now)
+      if (look == steep && !floor.answers && floor.looked[look]) {
+        const double cell = body.numbers.loops.grid.cell_mm;
+        for (double at = cell / 2; at <= fn.assumed_mm; at += cell) gain += n.floor_gain * (footing_room(floor, at, 0) < 0);
+      }
+      if (!(gain > 0)) continue;
+      const double at = e.heard.head.pan;
+      const bool from_lo = d_fabs(at + sweep.wide) <= d_fabs(at - sweep.wide);
+      state::Choice c;
+      c.pan = (float)(from_lo ? sweep.wide : -sweep.wide), c.tilt = (float)sweep.tilt, c.tilt_mid = (float)sweep.tilt_mid, c.tilt_side = (float)sweep.tilt_side, c.sweep = true;
+      const double cost = (d_fabs(at - (from_lo ? -sweep.wide : sweep.wide)) + 2 * sweep.wide) / speed + n.look_dwell_s;
+      offer(e.astray() ? KILO_ACT_FIND : KILO_ACT_LOOK, gain + n.bearing_gain, cost, c);
+    }
+    // Level: for what stands, and for points to follow.
+    const double tilt = n.look_tilt_deg;
+    for (int p = 0; p < kPans; p++) {
+      if (out->looked[p][0].any) continue;
+      const double pan = n.look_pan_deg[p];
+      const double cost = d_max(d_fabs(pan - e.heard.head.pan), d_fabs(tilt - e.heard.head.tilt)) / speed + n.look_dwell_s;
+      double gain = n.bearing_gain;
+      state::Choice c;
+      c.pan = (float)pan, c.tilt = (float)tilt;
+      if (e.astray()) {
+        gain += n.find_gain * within(marks, pan, see, pan, false);
+        offer(KILO_ACT_FIND, gain, cost, c);
         continue;
       }
-      for (int p = 0; p < kPans; p++) {
-        if (out->looked[p][t].any) continue;
-        const double pan = n.look_pan_deg[p];
-        const double cost = d_max(d_fabs(pan - e.heard.head.pan), d_fabs(tilt - e.heard.head.tilt)) / speed + n.look_dwell_s;
-        double gain = n.bearing_gain;
-        state::Choice c;
-        c.pan = (float)pan, c.tilt = (float)tilt;
-        if (e.astray()) {
-          gain += n.find_gain * within(marks, pan, see, pan, false);
-          offer(KILO_ACT_FIND, gain, cost, c);
-          continue;
-        }
-        const Beam b = beam_of(body, e, view_of(body, e.heard.how, {pan, tilt}));
-        if (b.any && in) gain += along(b);
-        offer(KILO_ACT_LOOK, gain, cost, c);
-      }
+      const Beam b = beam_of(body, e, view_of(body, e.heard.how, {pan, tilt}));
+      if (b.any && in) gain += along(b);
+      offer(KILO_ACT_LOOK, gain, cost, c);
     }
   }
   // The cells nobody has said anything of along a level beam, up to the first blocked one.
@@ -187,31 +221,56 @@ struct Scorer {
     const auto& p = body.numbers.params;
     return root((double)p.leg_lb_mm * p.leg_lb_mm + (double)p.leg_w_mm * p.leg_w_mm / 4);
   }
-  // A turn on the spot swings his hind feet about him: nothing the grid has standing within that, the margin and what he
-  // is unsure of. (Whether there is floor for it, and where it ends, is not the grid's to say: fits().)
-  bool may_turn() const {
-    if (!(g.cell_mm > 0)) return true;
-    const double mm = e.scale * g.cell_mm;
-    const int room = (int)planner::ceil_i((real)((swing_mm() + n.margin_mm + unsure_mm()) / mm));
+  // A turn on the spot swings him about his shoulders or about the middle of his feet (which is not measured): nothing the
+  // grid has standing where his body then comes, from his nose to his hind feet and as wide as his feet stand, at any
+  // part of the turn, nearer than the margin and what he is unsure of his place. (Whether there is floor for it, and
+  // where it ends, is not the grid's to say: fits().)
+  bool swing_clear(double deg) const {
+    if (!(g.cell_mm > 0) || deg == 0) return true;
+    const auto& p = body.numbers.params;
+    const auto& head = body.numbers.model.head;
+    const double room = n.margin_mm + unsure_mm(), front = head.neck_x_mm + head.len_mm + room, back = -(p.leg_lb_mm + room), half = p.leg_w_mm / 2.0 + room;
+    const double pivot[2] = {0, -p.leg_lb_mm / 2.0};
+    const double far = root(d_max(front * front, back * back) + half * half) + p.leg_lb_mm / 2.0, mm = e.scale * g.cell_mm;
+    const double by = body.numbers.loops.footing.turn_step_deg > 0 ? body.numbers.loops.footing.turn_step_deg : 5, way = deg < 0 ? -1 : 1;
+    const double c0 = cosine(e.th), s0 = sine(e.th);
+    const int r = (int)planner::ceil_i((real)(far / mm));
     int ci, cj;
     if (!cell_at(g, e.x, e.y, &ci, &cj)) return true;
-    for (int di = -room; di <= room; di++)
-      for (int dj = -room; dj <= room; dj++) {
+    for (int di = -r; di <= r; di++)
+      for (int dj = -r; dj <= r; dj++) {
         const int i = ci + di, j = cj + dj;
-        if (di * di + dj * dj > room * room || i < 0 || j < 0 || i >= kSide || j >= kSide) continue;
-        if (g.at[i][j].is() == Floor::BLOCKED) return false;
+        if (i < 0 || j < 0 || i >= kSide || j >= kSide || g.at[i][j].is() != Floor::BLOCKED) continue;
+        const double dx = (middle(g, i, g.x0) - e.x) * e.scale, dy = (middle(g, j, g.y0) - e.y) * e.scale;
+        const double ahead = c0 * dx + s0 * dy, left = c0 * dy - s0 * dx;
+        if (ahead * ahead + left * left > far * far) continue;
+        // (where it stands already within that room of him as he is, the turn is not what brings him to it: the
+        // distance guard has what is before his nose)
+        if (ahead >= back && ahead <= front && d_fabs(left) <= half) continue;
+        for (const double about : pivot)
+          for (double a = by;; a += by) {
+            if (a > d_fabs(deg)) a = d_fabs(deg);
+            const double c = cosine(way * a * kRad), s = sine(way * a * kRad);
+            const double x = about + c * (ahead - about) + s * left, y = -s * (ahead - about) + c * left;
+            if (x >= back && x <= front && d_fabs(y) <= half) return false;
+            if (a >= d_fabs(deg)) break;
+          }
       }
     return true;
+  }
+  // How far before him (mm, from his body's origin) a thing may stand at the nearest for the distance guard to let him
+  // stand: the sensor's place before him, [loops.range] stand_blue_mm and its way out, and what he is unsure of his place.
+  double stands_off() const {
+    const auto& r = body.numbers.loops.range;
+    const Beam b = beam_of(body, e, view_of(body, e.heard.how, {0, n.look_tilt_deg}));
+    const double head = b.any ? ((b.ox - e.x) * cosine(e.th) + (b.oy - e.y) * sine(e.th)) * e.scale : 0;
+    return head + r.stand_blue_mm + r.stand_blue_exit_mm + unsure_mm();
   }
   // Turned by `deg` he would not stand with something the grid has standing nearer before his head than the distance
   // guard lets him stand at ([loops.range] stand_blue_mm and its way out): the guard would sit him down for it.
   bool faces_clear(double deg) const {
     if (!(g.cell_mm > 0)) return true;
-    const auto& r = body.numbers.loops.range;
-    const Beam b = beam_of(body, e, view_of(body, e.heard.how, {0, n.look_tilt_deg[0]}));
-    const double c0 = cosine(e.th), s0 = sine(e.th);
-    const double head = b.any ? ((b.ox - e.x) * c0 + (b.oy - e.y) * s0) : 0;  // how far ahead of him the sensor is (map mm)
-    const double far = head + (r.stand_blue_mm + r.stand_blue_exit_mm + unsure_mm()) / e.scale, cone = body.numbers.model.sensor.ultrasonic_cone_deg;
+    const double far = stands_off() / e.scale, cone = body.numbers.model.sensor.ultrasonic_cone_deg;
     for (double off = -cone; off <= cone; off += cone / 2) {
       const double a = e.th + (deg + off) * kRad, c = cosine(a), s = sine(a);
       for (double t = g.cell_mm / 2; t <= far; t += g.cell_mm / 2) {
@@ -229,13 +288,13 @@ struct Scorer {
   }
   // ... through a turn by `deg`, and then `mm` ahead.
   bool fits(double deg, double mm) {
-    if (deg != 0 && turn_held(deg > 0) < d_fabs(deg)) return false;
+    if (deg != 0 && (turn_held(deg > 0) < d_fabs(deg) || !swing_clear(deg))) return false;
     return !(mm > 0) || footing_ahead(body.numbers, floor, mm, false, deg) >= mm;
   }
   double turn_most[2] = {-1, -1};
   // (Not while he does not know where he is: he looks with his head only, and nothing is turned by time.)
   void turns() {
-    if (e.astray() || !may_turn()) return;
+    if (e.astray()) return;
     const double wide = d_fabs(n.look_pan_deg[0]) + body.numbers.loops.grid.clear_deg + 180.0 / kSectors;
     for (const double by : n.turn_deg)
       for (int side = 0; side < 2; side++) {
@@ -327,12 +386,14 @@ struct Scorer {
     const double held = footing_ahead(body.numbers, floor, n.leg_most_mm, false, turn) - n.fresh_s * n.walk_mm_s;
     const double go = d_min(far, hears() ? n.leg_most_mm : held);
     if (held < n.leg_least_mm || go < n.leg_least_mm) return false;
-    c->turn = (float)turn, c->leg_mm = (float)go;
+    c->turn = (float)turn, c->leg_mm = (float)go, c->walk_tilt = (float)walk_tilt();
     return true;
   }
   // The floor answers the first look down here: he walks with his head held so (behaviour/explore.h), the floor is heard
   // on the way, and a leg goes on while it keeps answering ahead. Else a leg is as long as the floor he knows now holds.
   bool hears() const { return answers(body.numbers, floor, 0); }
+  // The tilt told for the shallow look down straight ahead: his head is held so on a leg where the floor answers it.
+  double walk_tilt() const { return tilt_for(body, e.heard.how, 0, n.look_down_deg[0]); }
   double leg_cost(const state::Choice& c, double way_mm) const {
     const double turn = d_fabs(c.turn) > n.aim_deg ? d_fabs(c.turn) / n.turn_dps + n.settle_s : 0;
     return turn + way_mm / n.walk_mm_s + n.settle_s;
@@ -389,11 +450,11 @@ struct Scorer {
       // (nothing the grid has standing, and no end of the floor, on the way or beside it as far as his feet stand apart,
       // the margin and what he is unsure of)
       const double aside = (body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale;
-      for (double t = cell / 2; t <= (go + swing_mm()) / e.scale && go > 0; t += cell / 2)
+      for (double t = cell / 2; t <= (go + d_max(swing_mm(), stands_off())) / e.scale && go > 0; t += cell / 2)
         for (double a = -aside; a <= aside + cell / 4; a += cell / 2) {
           int i, j;
           if (!cell_at(g, e.x + c * t - s * a, e.y + s * t + c * a, &i, &j) || (g.at[i][j].is() != Floor::BLOCKED && g.at[i][j].is() != Floor::DROP)) continue;
-          go = d_min(go, t * e.scale - swing_mm());
+          go = d_min(go, t * e.scale - d_max(swing_mm(), stands_off()));
         }
       int i, j;
       if (hold >= n.leg_least_mm && go >= n.leg_least_mm && cell_at(g, e.x + c * go / e.scale, e.y + s * go / e.scale, &i, &j)) {
@@ -404,8 +465,28 @@ struct Scorer {
         // (with no landmark placed yet, a step is what gives the points he follows a distance: looks alone do not)
         if (placed_n == 0) gain += n.find_gain * n.weak_min;
         state::Choice ahead;
-        ahead.x = (float)(middle(g, i, g.x0) * e.scale), ahead.y = (float)(middle(g, j, g.y0) * e.scale), ahead.leg_mm = (float)go;
+        ahead.x = (float)(middle(g, i, g.x0) * e.scale), ahead.y = (float)(middle(g, j, g.y0) * e.scale), ahead.leg_mm = (float)go, ahead.walk_tilt = (float)walk_tilt();
         offer(KILO_ACT_WALK, gain, leg_cost(ahead, go), ahead);
+      }
+    }
+    // Straight back, over the floor he knows behind him (where he came from), when nothing the grid has stands on the
+    // way: for the ways he then looks anew from there. It is what takes him out from before a thing he stands too near
+    // to turn away from: worth less than any way on, so it is taken when there is none.
+    {
+      const double hold = footing_ahead(body.numbers, floor, n.leg_most_mm, true) - n.fresh_s * n.walk_mm_s;
+      const double c = cosine(e.th), s = sine(e.th), cell = g.cell_mm;
+      double go = d_min(n.back_mm, hold);
+      const double aside = (body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale, tail = body.numbers.params.leg_lb_mm + n.margin_mm + unsure_mm();
+      for (double t = cell / 2; t <= (go + tail) / e.scale && go > 0; t += cell / 2)
+        for (double a = -aside; a <= aside + cell / 4; a += cell / 2) {
+          int i, j;
+          if (!cell_at(g, e.x - c * t - s * a, e.y - s * t + c * a, &i, &j) || g.at[i][j].is() != Floor::BLOCKED) continue;
+          go = d_min(go, t * e.scale - tail);
+        }
+      if (go >= n.leg_least_mm) {
+        state::Choice back;
+        back.x = (float)((e.x - c * go / e.scale) * e.scale), back.y = (float)((e.y - s * go / e.scale) * e.scale), back.leg_mm = (float)-go;
+        offer(KILO_ACT_WALK, n.bearing_gain * kPans, leg_cost(back, go), back);
       }
     }
     // aside, for the points whose distance he does not know
@@ -426,7 +507,8 @@ struct Scorer {
 
 // The way the head looks now is one of the ways to choose among: he has looked it from here. And what he looked from
 // elsewhere is to be looked at again.
-void look_kept(const ModelNumbers::Loops::Explore& n, const Estimate& e, Chosen* out) {
+void look_kept(const state::Body& body, const Estimate& e, Chosen* out) {
+  const auto& n = body.numbers.loops.explore;
   // (what he looked at while he did not know where he is, the grid has not: looked again)
   const bool anew = out->astray && !e.astray();
   out->astray = e.astray();
@@ -438,16 +520,17 @@ void look_kept(const ModelNumbers::Loops::Explore& n, const Estimate& e, Chosen*
       // (down, a look is of the floor about his feet as he stands: a step from there it is to be looked again)
       const double far = (t > 0 ? n.arrive_mm : n.looked_mm) / e.scale;
       if ((l.x - e.x) * (l.x - e.x) + (l.y - e.y) * (l.y - e.y) > far * far || d_fabs(wrapped(l.th - e.th)) > n.looked_deg * kRad) l.any = false;
+      // (and after looked_s: what stood there may have gone, and lost he may find himself at another look)
+      if (e.time_s < l.time_s || e.time_s - l.time_s > n.looked_s) l.any = false;
     }
   // (where the head is is known by his attitude and its keys, whatever the picture shows: a dark one has been looked at too)
   if (!e.heard.level) return;
+  // (which look it is: down at the floor, by how far below level the beam looks; else the level one, by what the head is told)
   const double pan_half = (n.look_pan_deg[1] - n.look_pan_deg[0]) / 2;
-  for (int p = 0; p < kPans; p++)
-    for (int t = 0; t < kTilts; t++) {
-      const double tilt_half = t + 1 < kTilts ? d_fabs(n.look_tilt_deg[t + 1] - n.look_tilt_deg[t]) / 2 : d_fabs(n.look_tilt_deg[t] - n.look_tilt_deg[t - 1]) / 2;
-      if (d_fabs(e.heard.head.pan - n.look_pan_deg[p]) <= pan_half / 2 && d_fabs(e.heard.head.tilt - n.look_tilt_deg[t]) <= tilt_half / 2)
-        out->looked[p][t] = {true, e.x, e.y, e.th};
-    }
+  const int down = look_down(body.numbers, beam_down_deg(body, e.heard.how, e.heard.head));
+  const int t = down >= 0 ? down + 1 : d_fabs(e.heard.head.tilt - n.look_tilt_deg) <= body.numbers.loops.footing.head_rest_deg ? 0 : -1;
+  for (int p = 0; p < kPans && t >= 0; p++)
+    if (d_fabs(e.heard.head.pan - n.look_pan_deg[p]) <= pan_half / 2) out->looked[p][t] = {true, e.x, e.y, e.th, out->looked[p][t].any ? out->looked[p][t].time_s : e.time_s};
 }
 
 }  // namespace
@@ -456,7 +539,13 @@ void act_choose(const state::Body& body, const Estimate& e, const Gridded& grid,
   const auto& n = body.numbers.loops.explore;
   out->told = false;
   if (!e.began) return;
-  look_kept(n, e, out);
+  // (all the floor he knew was let go: what he looked at down at it from here is to be looked at again)
+  if (grid.footed.let_go != out->floor_let_go) {
+    out->floor_let_go = grid.footed.let_go;
+    for (int p = 0; p < kPans; p++)
+      for (int t = 1; t < kTilts; t++) out->looked[p][t].any = false;
+  }
+  look_kept(body, e, out);
   if (n.choose_every > 1 && e.pictures % (uint32_t)n.choose_every != 0) return;
   const Grid& g = grid.own;
   Scorer s{body, n, e, g, grid.footed.now, work, out, {}};
@@ -471,7 +560,7 @@ void act_choose(const state::Body& body, const Estimate& e, const Gridded& grid,
   const state::Choice& was = out->now;
   // (a walk's turn is to its place as he stands now: the same place is the same walk)
   const bool walk = c.act == KILO_ACT_WALK || c.act == KILO_ACT_PASS;
-  const bool same = c.act == was.act && c.pan == was.pan && c.tilt == was.tilt && c.sweep == was.sweep && c.x == was.x && c.y == was.y && (walk || c.turn == was.turn);
+  const bool same = c.act == was.act && c.pan == was.pan && d_fabs(c.tilt - was.tilt) < 1 && c.sweep == was.sweep && c.x == was.x && c.y == was.y && (walk || c.turn == was.turn);
   if (same) c.turn = was.turn, c.leg_mm = d_min(c.leg_mm, was.leg_mm);  // (asked as it was first chosen, no further)
   uint16_t placed = 0;
   for (int i = 0; i < kLandmarks; i++) placed = (uint16_t)(placed + e.landmark[i].placed());

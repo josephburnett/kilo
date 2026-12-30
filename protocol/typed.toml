@@ -286,8 +286,12 @@ owed = [10000]
 ["kernel/mind/map/estimate.h"]
 "counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 32, 64, 64, 2048]
 
+["kernel/mind/behaviour/explore.h"]
+"counts and sizes: the places a look from side to side goes by (each side, half way, straight ahead)" = [5]
+
 ["kernel/mind/map/footing.cpp"]
 "a ray that looks level or up meets no floor (as the grid's beam); a chord is twice the sine of half its angle" = [0.05, 2]
+"the tilt for a beam's angle is found by halving its range this many times: to a tenth of a degree" = [10]
 
 ["kernel/mind/map/grid.cpp"]
 "a beam that looks straight down or up has no way over the floor; a cell's side a file may say" = [0.05, 1000]

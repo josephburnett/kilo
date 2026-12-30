@@ -86,6 +86,14 @@ bool Explore::head_there(Context& ctx) {
   return ctx.now - was_at_ >= n_.look_dwell_s;
 }
 
+// A look from side to side: the head is asked to the next of its places, from as far the other side as it ends, by way of
+// half way there, straight ahead and half way on, the tilt told for each as the choice has it.
+bool Explore::sweep_to(Context& ctx) {
+  const int k = sweep_at_, mid = (kSweepPlaces - 1) / 2;
+  const double tilt = k == mid ? act_.tilt : k == 0 || k == kSweepPlaces - 1 ? act_.tilt_side : act_.tilt_mid;
+  return look(ctx, act_.pan * (k - mid) / mid, tilt, k == kSweepPlaces - 1 ? n_.look_dwell_s : 0);
+}
+
 // The turn or the leg is asked of the request path, from where his steps have him now.
 bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
   const state::Footing& f = a.footing;
@@ -98,14 +106,16 @@ bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
     // as far as the floor he knows holds his feet, less what he goes before a stale place is seen to be one; where the
     // floor answers the look he walks with (head_for), as far as was chosen: it is heard on the way, and the leg ends
     // where it stops answering ahead (step)
-    const double held = map::footing_ahead(num_, f, n_.leg_most_mm) - n_.fresh_s * n_.walk_mm_s;
-    go_ = map::answers(num_, f, 0) ? (double)act_.leg_mm : d_min((double)act_.leg_mm, held);
+    // (straight back: as far as the floor he knows holds his feet behind him, and no further)
+    back_ = act_.leg_mm < 0;
+    const double held = map::footing_ahead(num_, f, n_.leg_most_mm, back_) - n_.fresh_s * n_.walk_mm_s, leg = d_fabs((double)act_.leg_mm);
+    go_ = !back_ && map::answers(num_, f, 0) ? leg : d_min(leg, held);
     if (held < n_.leg_least_mm || go_ < n_.leg_least_mm) {
       end(ctx, KILO_ACT_EVENT_UNSAFE);
       return false;
     }
   }
-  const uint8_t why = ctx.body->walk(turn, turn_ > 0, n_.walk_mm_s);
+  const uint8_t why = ctx.body->walk(turn, turn_ > 0, !turn && back_ ? -n_.walk_mm_s : n_.walk_mm_s);
   if (why != KILO_KEY_REASON_NONE) {
     end(ctx, KILO_ACT_EVENT_REFUSED, why);
     return false;
@@ -128,8 +138,8 @@ void Explore::stop(Context& ctx, uint8_t event) {
 // walks into). Where the floor answers the first look down he walks with his head held so: the floor is heard on the way,
 // and the guard still sees what stands nearer than the floor's echo (state/view.h floor_echo: the one rule both go by).
 void Explore::head_for(Context& ctx, const state::Around& a) {
-  const bool hears = walks(act_.act) && map::answers(num_, a.footing, 0);
-  if (!look(ctx, 0, n_.look_tilt_deg[hears ? 1 : 0], n_.look_dwell_s)) head_until_ = ctx.now;
+  const bool hears = walks(act_.act) && !(act_.leg_mm < 0) && map::answers(num_, a.footing, 0);
+  if (!look(ctx, 0, hears ? (double)act_.walk_tilt : n_.look_tilt_deg, n_.look_dwell_s)) head_until_ = ctx.now;
   ahead_at_ = -1;
   hears_ = hears, walk_pan_ = 0;
 }
@@ -149,11 +159,9 @@ void Explore::begin(Context& ctx, const state::Around& a) {
     ctx.data.has_posture = true, ctx.data.posture = "stand", ctx.data.posture_balance = -1;
   }
   if (act_.turn == 0 && !walks(act_.act)) {
-    // a look; from side to side, it begins at the side it does not end at
-    const int pans = (int)(sizeof n_.look_pan_deg / sizeof n_.look_pan_deg[0]);
-    const double lo = n_.look_pan_deg[0], hi = n_.look_pan_deg[pans - 1];
-    sweeping_ = act_.sweep;
-    if (!look(ctx, sweeping_ ? (act_.pan == hi ? lo : hi) : act_.pan, act_.tilt, sweeping_ ? 0 : n_.look_dwell_s)) {
+    // a look; from side to side, it begins at the side it does not end at (as far the other way)
+    sweeping_ = act_.sweep, sweep_at_ = 0;
+    if (!(sweeping_ ? sweep_to(ctx) : look(ctx, act_.pan, act_.tilt, n_.look_dwell_s))) {
       end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
       return;
     }
@@ -182,8 +190,11 @@ void Explore::step(Context& ctx, const state::Around& a) {
     case Phase::Look:
       // done when the head is believed there and has been for the dwell, not by the clock
       if (sweeping_ && head_there(ctx)) {
-        sweeping_ = false;
-        if (!look(ctx, act_.pan, act_.tilt, n_.look_dwell_s)) end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
+        // (the tilt told is the same all the way: straight across; else by way of half way and straight ahead)
+        const bool level = d_fabs(act_.tilt_side - act_.tilt) < n_.there_deg && d_fabs(act_.tilt_mid - act_.tilt) < n_.there_deg;
+        sweep_at_ = level ? kSweepPlaces - 1 : sweep_at_ + 1;
+        sweeping_ = sweep_at_ < kSweepPlaces - 1;
+        if (!sweep_to(ctx)) end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
         return;
       }
       if (!sweeping_ && dwelt(ctx)) end(ctx, KILO_ACT_EVENT_DONE);
@@ -233,16 +244,15 @@ void Explore::step(Context& ctx, const state::Around& a) {
       if (hears_ && head_there(ctx)) {
         const int mid = (int)(sizeof n_.look_pan_deg / sizeof n_.look_pan_deg[0]) / 2;
         walk_pan_ = walk_pan_ > 0 ? n_.look_pan_deg[mid - 1] : n_.look_pan_deg[mid + 1];
-        look(ctx, walk_pan_, n_.look_tilt_deg[1], 0);
+        look(ctx, walk_pan_, act_.walk_tilt, 0);
       }
       // how far his own steps have him along the leg, and how far ahead the floor he knows still holds his feet: for the
       // stop's own way, and what he goes before a stale place is seen to be one
-      const double gone = (f.x - from_x_) * (double)planner::m_cos((real)from_th_) + (f.y - from_y_) * (double)planner::m_sin((real)from_th_);
-      // (walked with the head down, the leg goes on only while the floor keeps answering ahead: where it stops
-      // answering it ends, whatever else says there is floor)
-      if (hears_ && !map::answers(num_, f, 0)) stop(ctx, gone >= n_.leg_least_mm - n_.stop_short_mm ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE);
-      else if (gone >= go_ - n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_DONE);
-      else if (map::footing_ahead(num_, f, n_.leg_most_mm) < n_.stop_short_mm + n_.fresh_s * n_.walk_mm_s)
+      const double gone = (back_ ? -1 : 1) * ((f.x - from_x_) * (double)planner::m_cos((real)from_th_) + (f.y - from_y_) * (double)planner::m_sin((real)from_th_));
+      // (walked with the head down, the floor he knows goes on ahead of him as it is heard: the leg ends where it no
+      // longer holds his feet, which is where the floor stopped answering)
+      if (gone >= go_ - n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_DONE);
+      else if (map::footing_ahead(num_, f, n_.leg_most_mm, back_) < n_.stop_short_mm + n_.fresh_s * n_.walk_mm_s)
         stop(ctx, gone >= n_.leg_least_mm - n_.stop_short_mm ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE);  // (the leg is as long as the floor he heard)
       else if (now >= until_) stop(ctx, KILO_ACT_EVENT_TIMEOUT);
       return;
@@ -306,7 +316,7 @@ Status Explore::do_tick(Context& ctx) {
   }
   if (sweep_ >= 0) {
     act_ = state::Choice();
-    act_.act = KILO_ACT_LOOK, act_.pan = (float)n_.look_pan_deg[sweep_], act_.tilt = (float)n_.look_tilt_deg[0];
+    act_.act = KILO_ACT_LOOK, act_.pan = (float)n_.look_pan_deg[sweep_], act_.tilt = (float)n_.look_tilt_deg;
     act_.cost_s = (float)(d_fabs(n_.look_pan_deg[1] - n_.look_pan_deg[0]) / (head_dps_ > 0 ? head_dps_ : 1) + n_.look_dwell_s);
     sweep_ = sweep_ + 1 < (int)(sizeof n_.look_pan_deg / sizeof n_.look_pan_deg[0]) ? sweep_ + 1 : -1;
     begin(ctx, a != nullptr ? *a : nothing);

@@ -36,8 +36,8 @@ class BodyIface {
   // ---- for the exploring mode (behaviour/explore.h) ----
   // What is around him now: where he is, the grid of the floor, what he would best do next. Null: nothing says.
   virtual const state::Around* around() { return nullptr; }
-  // A walk asked of the request path: a turn on the spot (to the left or not), or ahead at mm_s. NONE: it began; else why
-  // not (enum key_reason).
+  // A walk asked of the request path: a turn on the spot (to the left or not), or ahead at mm_s (under 0: straight back
+  // at that). NONE: it began; else why not (enum key_reason).
   virtual uint8_t walk(bool /*turn*/, bool /*left*/, double /*mm_s*/) { return KILO_KEY_REASON_OTHER; }
   virtual void walk_stop() {}                 // the walk it began: the quick stop
   virtual bool walking() { return false; }   // a walk has him

@@ -1931,13 +1931,13 @@ bool Mind::Body::head(double* pan, double* tilt, double* dps) {
 // holds or something is nearer than a walk would stop for (guard/guard.h).
 uint8_t Mind::Body::walk(bool turn, bool left, double mm_s) {
   char why[112];
-  if (!turn && m_.guard_.refuses_forward(why, sizeof why)) {
+  if (!turn && mm_s > 0 && m_.guard_.refuses_forward(why, sizeof why)) {
     m_.guard_.count_refused();
     return KILO_KEY_REASON_DISTANCE_GUARD;
   }
   engine::WalkGoal g;
-  g.direction = turn ? (left ? engine::Direction::Left : engine::Direction::Right) : engine::Direction::Forward;
-  if (!turn) g.speed_mm_s = (planner::real)mm_s;
+  g.direction = turn ? (left ? engine::Direction::Left : engine::Direction::Right) : mm_s < 0 ? engine::Direction::Back : engine::Direction::Forward;
+  if (!turn) g.speed_mm_s = (planner::real)(mm_s < 0 ? -mm_s : mm_s);
   const request::Answer a = m_.req_.ask(request::Request::walking(request::Asker::Behaviour, g));
   return a.accepted ? (uint8_t)KILO_KEY_REASON_NONE : a.reason != KILO_KEY_REASON_NONE ? a.reason : (uint8_t)KILO_KEY_REASON_OTHER;
 }

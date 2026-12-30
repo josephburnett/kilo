@@ -8,14 +8,16 @@
 //   LOOK, FIND  the head to the pan and tilt, at the rate the body gives a look (while sight is in use: one at which the
 //               points he follows live through it), over when the head is believed there and has been for look_dwell_s:
 //               not by the clock. A look from side to side (the choice's sweep, down at the floor) goes to the one side,
-//               then across to the other: the floor's echo is taken on the way.
+//               then across to the other by way of half way and straight ahead, the tilt told at each as the choice has
+//               it (the beam is held as far below level all the way): the floor's echo is taken on the way.
 //   TURN        standing (he is stood up first), the head level and ahead: a turn on the spot, stopped when his own turn
 //               (the gyro's) has him that far.
 //   WALK, PASS  the turn to face the place first when it lies further off his heading than aim_deg, then ahead at
-//               walk_mm_s, the head level and ahead, for the leg the choice gave: as far as the floor he knew as it began
-//               holds his feet, stopped stop_short_mm before its end by his own steps. A walk into something is the
-//               guard's to stop, as any walk. (The floor is heard again at the next stand, not on the way: with the head
-//               down the guard takes the floor's echo for a thing, worklist 516.)
+//               walk_mm_s for the leg the choice gave, stopped stop_short_mm before its end by his own steps. Where the
+//               floor answers the shallow look his head is held so and goes from side to side: the floor is heard on the
+//               way and the leg goes on while what he hears holds his feet; else the head is level and ahead, and the
+//               leg is as long as the floor he knew as it began. A leg under 0 goes straight back, the head level, over
+//               the floor he knows behind him. A walk into something is the guard's to stop, as any walk.
 // What moves his feet goes by the floor he knows from where he stands, never by where the map has him (map/footing.h):
 // a turn begins only when that floor holds all four feet through its whole swing, a leg goes no further than it holds
 // them, and a leg under way is stopped when it no longer holds them for the stop's own way: there the leg ends
@@ -81,10 +83,14 @@ class Explore : public Node {
   double head_until_ = 0;        // ... and when it is there at the latest
   double was_pan_ = 0, was_tilt_ = 0, was_at_ = 0;  // where it was believed to be when it last moved, and when
   double ahead_at_ = -1;         // the head has dwelt there from then on; < 0: it is not believed there yet
-  bool sweeping_ = false;        // Look: the head is on its way to the side the look from side to side begins at
+  bool sweeping_ = false;        // Look: the head is on its way through a look from side to side, not yet to its last place
+  static constexpr int kSweepPlaces = 5;
+  int sweep_at_ = 0;             // ... the place of it the head was last asked to
+  bool sweep_to(Context& ctx);
 
   double turn_ = 0;              // Turn: how far to go
   double go_ = 0;                // Walk: how far the leg goes
+  bool back_ = false;            // ... straight back
   double from_x_ = 0, from_y_ = 0, from_th_ = 0;  // where the turn or the leg began, in the frame his steps carry him through (state::Footing)
   uint8_t jumps_ = 0;            // Here::jumps as the act's legs began
   uint16_t known_before_ = 0, placed_before_ = 0;

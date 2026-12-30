@@ -97,11 +97,16 @@ struct Choice {
   uint8_t act = KILO_ACT_NONE; // enum act
   bool lost = false;           // chosen while he did not know where he is
   uint32_t frame = 0;          // the picture it was chosen at
-  float pan = 0, tilt = 0;     // LOOK, FIND: degrees
-  bool sweep = false;          // LOOK, FIND: from the other side to pan at that tilt: the floor's echo is taken on the way
+  float pan = 0, tilt = 0;     // LOOK, FIND: degrees, as told
+  // LOOK, FIND: from as far the other side to pan, down at the floor: its echo is taken on the way. The tilt told goes
+  // with the pan so that the beam stays as far below level as the look has it (the neck tips the head as it pans): `tilt`
+  // straight ahead, tilt_mid at half of pan, tilt_side at pan.
+  bool sweep = false;
+  float tilt_mid = 0, tilt_side = 0;
   float turn = 0;              // TURN: degrees, + left; WALK, PASS: the turn to face the target, as he then stood
   float x = 0, y = 0;          // WALK, PASS: where to (mm, the world's), as the map has it: said, not steered by
-  float leg_mm = 0;            // WALK, PASS: how far ahead the leg goes once he faces it
+  float leg_mm = 0;            // WALK, PASS: how far ahead the leg goes once he faces it; under 0: that far straight back, as he stands
+  float walk_tilt = 0;         // WALK, PASS: the tilt told for the shallow look down straight ahead: his head is held so on a leg where the floor answers it
   float gain = 0, cost_s = 0;  // what it is expected to give (cells' worth), and how long it should take
   uint16_t placed = 0;         // landmarks placed then
 };
@@ -114,22 +119,25 @@ struct Footing {
   // a foot of his stands or stood there; the distance sensor heard the floor there; a mark on the floor is seen there; nothing
   // has said it: taken as floor on assumption, on a floor that gives the sensor no echo (map/footing.h)
   enum : uint8_t { STOOD, HEARD, SEEN, ASSUMED };
-  // The looks down at the floor he chooses among ([loops.explore] look_tilt_deg past the level one), the steepest last.
+  // The looks down at the floor he chooses among ([loops.explore] look_down_deg: by how far below level the beam looks), the steepest last.
   static constexpr int kLooks = 2;
   struct Spot {
     float x = 0, y = 0;        // mm, in that frame
     float off = 0;             // mm: how far off that its source may have it, any way ...
     float tx = 0, ty = 0;      // ... and how far more along this line alone (mm, the frame's axes): an echo's place lies somewhere across the beam
-    float cx = 0, cy = 0;      // `cx`, `cy` as it was taken
+    float carried = 0, mxx = 0, mxy = 0, myy = 0;  // `carried` and `mxx`, `mxy`, `myy` as it was taken
     float swung = 0;           // `swung` as it was taken
     uint8_t kind = STOOD;
     uint16_t stand = 0;        // the stand it was taken in or after (`stand` then)
   };
   double x = 0, y = 0, th = 0; // his body's origin in the frame (mm, rad + left)
-  // How far off his steps may have carried him so far, in all: along each of the frame's axes (mm: a step may carry him
-  // further or less far than the model has it, along the way he goes, not aside), how far the gyro's turn may be off
-  // (rad), and the two as one length (mm) for what is said of it.
-  double cx = 0, cy = 0, swung = 0, carried = 0;
+  // How far off his steps may have carried him so far, in all (mm: `carried`), and along which ways: a step may carry
+  // him further or less far than the model has it along the way he goes, not aside, and a turn on the spot aside of the
+  // way he heads. mxx, mxy, myy add up each such length times its way's own square (the frame's axes), so that between
+  // two moments the most he may be off across a line with the normal n is the root of the length carried between them
+  // times n' M n of what was added: exactly that along one straight way, whichever way the frame's axes lie, and no
+  // less over a bent one. And how far the gyro's turn may be off (rad).
+  double carried = 0, mxx = 0, mxy = 0, myy = 0, swung = 0;
   uint16_t stand = 0;          // counts on each time he has come to stand somewhere else
   // Whether the floor answers the sensor here: for each look down, the share of its last readings (head at rest) that were
   // the floor's echo, 0 to 1; whether it has been looked that way at all, and where he had got to when last
@@ -140,7 +148,8 @@ struct Footing {
   bool looked[kLooks] = {};
   double looked_at[kLooks] = {};
   bool answers = false;
-  bool assumed = false;        // ... and it rests on such ground now
+  bool silent = false;         // the steepest look, held from side to side, got no echo of it, and it has not answered since
+  bool assumed = false;        // ... and what he knows rests on ground nothing has heard: taken on assumption about his feet, or where a mark on the floor is seen
   int n = 0;
   Spot spot[kSpots];
   // The ground those places enclose, taken as floor (what lies between places that are floor is floor): the lines

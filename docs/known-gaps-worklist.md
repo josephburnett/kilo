@@ -2562,11 +2562,13 @@ Where the code is not yet one path, one model and one stream.
       floor that may lie off by how far his place was moved; no foot goes by it.
     - To close: `GRID_CELLS` of the first runs against where things stood (data/observations).
 
-618. **The two looks down are told angles nobody has seen him hold.**
-    - Gap: `[loops.explore]` look_tilt_deg: told 30 down (23 degrees by the neck straight ahead, 20 at 30 to a side, not at the
-      floor at 60 to a side) and told 80 down (62 degrees straight ahead, 41 at 60 to a side). Whether his head goes to 80, what
-      the sensor reads there (the floor is expected at 5 to 12 cm, near the least it measures), and whether his own chest or
-      feet come into the beam, no recording says. By the model they do not.
+618. **The two looks down are beams nobody has seen him hold.**
+    - Gap: `[loops.explore]` look_down_deg: the looks are stated by how far below level the sensor's beam looks (21 and 60
+      degrees), and the tilt told for each pan is worked out from the neck as the model has it (told 30 and 80 down straight
+      ahead; for the shallow one about 75 down with the head 90 to a side, since the neck tips the head as it pans). The tilt
+      servo goes no further than 80 down, so the steep look is steep only within some 30 degrees of straight ahead. Whether
+      his head goes there, what the sensor reads there (the floor is expected at 5 to 12 cm, near the least it measures),
+      and whether his own chest or feet come into the beam, no recording says. By the model they do not.
     - To close: the first run: `RANGE_GRID_RESIDUAL` at the steep look on a floor that is known to answer (a rug), and a look at
       him from the side while he does it.
 
@@ -2577,8 +2579,64 @@ Where the code is not yet one path, one model and one stream.
       not see at all; the leg keeps half his width and a margin clear of what his grid has standing.
     - To close: the first runs toward a wall with his head down: `GUARD` and how near he came (data/observations).
 
-620. **The unit tests of what moves him by sight run on the frozen model, whose neck is upright.**
-    - Gap: `kernel/host/tests` are built on `protocol/frozen_model.toml`. The made rooms and tables can be run on the live model
-      (`make -C kernel/host build/live/test_explore`), and that run is where the neck as measured showed its faults; it is not
-      part of `tools/check-all.sh`, and its checks of exact figures are the frozen model's.
-    - To close: the made tables and the furnished room as a suite of their own on the live model, with checks that hold on both.
+620. **Only the made rooms and tables run on the live model.**
+    - Gap: `kernel/host/tests/test_explore.cpp` is built and run on both models (`kernel/host/test.sh`, sections
+      `test_explore` and `live_test_explore`), and its checks hold on both. The other unit tests of sight (`test_sight`,
+      `test_map`, `test_vision`) run on the frozen model only, whose neck is upright.
+    - To close: those suites on the live model as well, with what is pinned to the frozen geometry stated by meaning.
+
+621. **A look down goes 90 degrees to each side, where the neck was never measured.**
+    - Gap: `[loops.explore]` sweep_pan_deg. The neck's tip and the servos' shares were learned from pans up to 60 degrees
+      (boots 51, 57); where the beam meets the floor with the head further round rests on the model. The floor heard there,
+      beside his shoulders, is what later holds a turn's swing.
+    - To close: the head's slow sweep to 90 each way (`kilo measure head`), `python -m kilo.logs neck`; and
+      `RANGE_GRID_RESIDUAL` of the wide looks on a floor that answers.
+
+622. **Nothing sees behind him when he steps back.**
+    - Gap: in the exploring mode he may walk straight back (`[loops.explore]` back_mm, 12 cm at most) when no way on and no
+      turn is on offer: over the floor he knows behind him, and not where his grid has something standing. The sensor looks
+      ahead; a thing put behind him since he came is walked into.
+    - To close: the owner's decision whether he should step back at all (it is what frees him from before a thing he stands
+      too near to turn away from); a look back over his shoulder first, if the neck allows it.
+
+623. **How soon a look is worth repeating is chosen.**
+    - Gap: `[loops.explore]` looked_s (60 s): a way he has looked from where he stands is looked again after it, so that with
+      no way on he still looks about, hears the floor anew, and can find himself when lost.
+    - To close: what each repeated look gave (`ACT` expected against got) over exploring runs.
+
+624. **By hearing alone he rarely turns, and on a floor that answers only a steep beam he does not walk.**
+    - Gap: where the floor answers his sensor, a foot goes only where the floor was heard or stood on (a mark in the
+      picture says floor only through where the map has him, and frees nothing there). The sensor is on his head: it hears
+      the floor ahead of his shoulders and beside them, never where his hind feet swing in a turn (up to 128 mm aside,
+      behind his shoulders). So a turn is held only after some 19 cm straight ahead with the floor heard wide at both ends,
+      and by little margin; with nothing ahead to walk on he stands, looks, and steps back. In the made furnished room he
+      walked 0.6 to 2.3 m in ten minutes and turned in some runs and not in others; with marks counted he walked 2 m and
+      turned 475 degrees. A floor that answers only the steep look is heard no further than 95 mm ahead of his feet, where
+      a leg with its margins needs 110: there he does not walk at all.
+    - To close: what a turn turns him about, measured (556): about the middle of his feet it needs 71 mm aside, not 128. A
+      sensor that looks down beside or behind him. Or the owner's decision to take floor from marks again where he will
+      not be on a table.
+
+625. **On the live model he does not find himself after a trick of his own.**
+    - Gap: in the made furnished room on the live model, after a trick threw him (he stood where he had stood), no track of
+      the picture looked like any landmark of his map (268 tried, 50 to 125 tracks with a look, 0 pairs) for the 120 s
+      after which the map is let go and begun anew; once he found himself after 9.6 s, 371 mm off. On the frozen model: 1.4
+      to 6 s, 20 mm off. The cause is not found: what his map keeps (512 landmarks, most of them floor marks seen with his
+      head down) may not be what a level look sees.
+    - To close: over the made run, which landmarks the map holds as he is thrown and which of them the next pictures show;
+      then what is kept, or which looks he takes to find himself.
+
+626. **A trick of his own seldom has room on a floor he knows by hearing.**
+    - Gap: a trick plays in the exploring mode only with `[loops.footing]` trick_room_mm of known floor about each foot.
+      Heard floor lies ahead of his shoulders, so about his hind feet that room is there only after a straight walk: on a
+      floor that answers, tricks come seldom (in the made room: none in 4 minutes in some runs).
+    - To close: each trick's own reach in the model (566), and the owner's decision whether tricks belong in this mode.
+
+627. **The least leg worth taking is chosen, and a short leg falls shorter.**
+    - Gap: `[loops.explore]` leg_least_mm (40 mm) is not derived. What it should be: the step that moves a point he follows
+      far enough in the picture for the estimator to give it a distance: for a point at distance d seen at an angle a off
+      his way, a step b moves it b sin(a) / d of the lens's length, so b is the track's noise times d over the lens and
+      sin(a); the noise of a track on Kilo and how far the nearest things stand are not measured. And the stop is asked
+      stop_short_mm (30) before a leg's end where the made walk stops within some 5: a leg of 48 mm came to 22.
+    - To close: `WHERE` (placed) against the steps of boots with sight; the stop's own way from `STEP_RESIDUAL` at walks' ends.
+

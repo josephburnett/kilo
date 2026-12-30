@@ -6,8 +6,10 @@
 //   STOOD  where his four feet stand, [loops.footing] stood_mm about them, while he stands level;
 //   HEARD  where the distance sensor, looking down, heard the floor (map/grid.h says what an echo of the floor is): as far
 //          ahead of the sensor as the echo is long, and off by no more than the sensor's cone is wide there;
-//   SEEN   where a mark on the floor is in the picture now: the place its ray meets the floor. The map says only that it
-//          is on the floor, and the two must agree on where it lies from him ([loops.footing] seen_off_mm);
+//   SEEN   where a mark on the floor is in the picture now: the place its ray meets the floor, when the map agrees on
+//          where it lies from him ([loops.footing] seen_off_mm). That it lies on the floor is known only through the map
+//          and where it has him: so a mark says floor only on a floor that gives the sensor no echo (Footing::silent),
+//          and there as ground taken on assumption, recorded so. Where the sensor can answer, the echo is the evidence;
 //   ASSUMED  on a floor that gives the sensor no echo, and only there: the ground [loops.footing] assumed_mm about his
 //          feet, once he has looked steeply down from side to side at this stand and heard nothing. Nothing says it is
 //          floor: he walks on it in short legs with the distance guard as for a key's walk, and nothing holds him at an
@@ -27,8 +29,8 @@
 // How far off a place may be has a direction. An echo is as far from the sensor as it is long, and somewhere across the
 // beam, as far as the cone is wide there. And none of it goes through where the map has him: the places lie in a frame of
 // their own that his feet's push, at the model's share, and the gyro's turn alone carry him through (the gyro's only while
-// a stream of keys has his legs: held by a posture, his feet stand and he has not turned), and each is as much
-// further off as those may have carried him wrong since it was taken: along the way he went by a share of that way (the
+// his feet push him or it turns him as fast as a turn on the spot does: else his feet stand and he has not turned), and
+// each is as much further off as those may have carried him wrong since it was taken: along the way he went by a share of that way (the
 // furthest a recorded walk's share lay from the model's: [loops.map] share_off_most), aside of the way he headed in a turn
 // on the spot by the way between his shoulders and the middle of his feet for each radian (what a turn turns him about
 // is not measured), and by how unsure the gyro's rest reading is for as long as it lasts. A line about what he knows is
@@ -74,11 +76,13 @@ struct Footed {
   double swung_said = 0;         // how far the gyro's turn may be off more since the lines about what he knows were last drawn
   uint32_t breaks = 0, thrown = 0;
   double stood_at = -1;          // Footing::carried when his feet's places were last taken; < 0: never
+  bool stepped = false;          // his feet have pushed him, or he has turned, since then: the next stand is another one
   double assumed_at = -1;        // ... and when the ground about them was last taken as floor on assumption
   bool vertex[Footing::kSpots] = {};
   // Since he last stepped: the new readings taken in each look down, and how many of them were the floor's echo
   uint16_t sounded[Footing::kLooks] = {}, echoed[Footing::kLooks] = {};
   uint32_t lifted = 0;           // Estimate::Heard::lifted as the last picture had it
+  uint32_t let_go = 0;           // counts on each time all he knew was let go: what he looked at down at the floor is to be looked at again
   bool changed = false;          // its places or what they enclose are not as the picture before had them
   bool unsaid = false;           // ... nor as the record was last worked out from
   // ---- what the last picture made, as its record ----
@@ -90,9 +94,16 @@ struct Footed {
 
 // One picture (part of the stage grid_now).
 void footing_now(const state::Body& body, const Estimate& e, const Sounding& echo, Footed* out);
-// Which of the looks down his head is held in (0: the first; -1: none of them): [loops.explore] look_tilt_deg past the level
-// one, to [loops.footing] head_rest_deg.
-int look_down(const ModelNumbers& n, double tilt_deg);
+// How far below level the distance sensor's beam looks with his head told so (degrees; under 0: up), by the neck as the
+// model has it. how: his height, pitch and roll.
+double beam_down_deg(const state::Body& body, const state::Where& how, const state::Head& head);
+// Which of the looks down a beam is of, by how far below level it looks (0: the shallowest; -1: it does not look at the
+// floor, state/view.h floor_echo): [loops.explore] look_down_deg, each look's beams being those nearer its own angle than
+// the next one's. Whether a floor answers is a matter of how steeply the beam meets it, whatever the head was told.
+int look_down(const ModelNumbers& n, double beam_down_deg);
+// The tilt to tell his head, panned to `pan`, for the beam to look down_deg below level: found on the neck as the model
+// has it; where the tilt servo does not go so far down, the lowest it goes.
+double tilt_for(const state::Body& body, const state::Where& how, double pan, double down_deg);
 // Whether the floor is taken to answer that look here: its share of echoes is at least [loops.footing] answer_share.
 inline bool answers(const ModelNumbers& n, const Footing& f, int look) {
   return look >= 0 && look < Footing::kLooks && f.heard_share[look] >= n.loops.footing.answer_share;

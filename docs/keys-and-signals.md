@@ -78,8 +78,8 @@ put for a few seconds and goes on), the watch stops a walk that goes wrong, a lo
 recovered, and after a fall he gets up, does not know where he is, and looks about until he does.
 
 He puts a foot only where something has told him there is floor, as it lies from his own body and not from where his
-map has him: where his four feet stand, where his distance sensor, looking down, heard the floor, where a mark on the
-floor is in his picture now, and the ground between such places. He cannot see a drop, and a hole or a notch in a
+map has him: where his four feet stand, where his distance sensor, looking down, heard the floor, and the ground
+between such places. A mark he sees on the floor counts only on a floor that gives his sensor no echo. He cannot see a drop, and a hole or a notch in a
 table's top between two places he heard he would not notice. What he knows of the floor he does not keep for long: at
 each place he stops he looks down and turns his head slowly from one side to the other, hears the floor again, and then
 walks.
@@ -87,8 +87,9 @@ walks.
 He looks down in two ways. One is shallow, and hears the floor a leg ahead where the floor answers it: a rug, a rough
 floor. There he then walks with his head held down so, turning it from side to side, hears the floor as he goes, and a
 leg goes on for up to 25 cm while the floor keeps answering ahead; where it stops answering, the leg ends. The other is as steep as his head goes, just ahead of his feet: a smooth floor
-throws a shallow sound away and may still answer that one. Where only the steep look is answered a leg is short, as far
-as that look heard. Where the floor has answered and then stops answering, it ends there for him, and he does not go on.
+throws a shallow sound away and may still answer that one. Where only the steep look is answered he hears too little
+ground ahead for a step, and he stands and looks and does not walk. Where the floor has answered and then stops
+answering, it ends there for him, and he does not go on.
 
 A floor that gives his sensor no echo at all, however he looks, he walks on anyway, on assumption: after one steep look
 from side to side that hears nothing he takes the ground 15 cm about his feet as floor, walks a leg of some 8 cm or
@@ -97,7 +98,9 @@ echo. The recording says each time that the ground was assumed and not heard. On
 steep look he no longer assumes anything, until a hand has lifted him or his servos were off.
 
 He turns on the spot only where the floor he knows holds all four feet through the turn; a turn may be less than he
-wanted. His head turns slowly while sight is in use (about 40 degrees a second in a dim room), so that the points he
+wanted. On a floor he knows by hearing alone that is seldom: his sensor cannot hear the ground where his hind feet
+swing, so he turns only after a straight walk. With no way ahead and no turn he walks a few centimetres straight back
+over the ground he came by, and he looks each way again about once a minute. His head turns slowly while sight is in use (about 40 degrees a second in a dim room), so that the points he
 follows are not smeared; a look is over when the head is there. A walk or a turn stops at once when his pictures stop,
 when he no longer knows where he is, or when his place is corrected under him. After a fall, a lift by hand and a trick
 he does not know where he is and only looks until he does; a sit and a stand of his own do not cost him that. With his

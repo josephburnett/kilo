@@ -155,15 +155,20 @@ struct Heard {
   // echo: it is where the floor would answer from (state/view.h floor_echo); is_floor: and is taken for the floor
   bool echo = false, is_floor = false, no_floor = false, thing = false;
 };
-// look: which of the looks down his head is held in (map/footing.h look_down; -1: none); answers: the floor is taken to
-// answer that look here. Where it is not, an echo from where the floor would answer may be the floor's or of something
-// that stands there and says nothing, and no echo says nothing: a floor that gives no echo has no end he could hear.
-Heard heard_of(const state::Body& body, const Estimate& e, const Grid& g, int look, bool answers) {
+// rests: his head is at rest. *look: which of the looks down the beam is then of (map/footing.h look_down, by how far below
+// level it looks; -1: none). Where the floor is not taken to answer that look here, an echo from where the floor would
+// answer may be the floor's or of something that stands there and says nothing, and no echo says nothing: a floor that
+// gives no echo has no end he could hear.
+Heard heard_of(const state::Body& body, const Estimate& e, const Grid& g, bool rests, const Footing& floor, int* look_out) {
   const ModelNumbers& num = body.numbers;
   Heard h;
   h.b = beam_of(body, e, e.last_view);
   const Beam& b = h.b;
+  *look_out = -1;
   if (!b.any) return h;
+  const int look = rests ? look_down(num, b.down_deg) : -1;
+  const bool answers = map::answers(num, floor, look);
+  *look_out = look;
   const double mm = e.scale, most = num.loops.range.max_mm;
   h.reading = e.heard.range_echo ? (double)e.heard.range_mm : 0;
   const double reach = b.ground(b.floor_in_reach ? d_min(b.axis_mm, most) : most);
@@ -220,7 +225,9 @@ void beam(const state::Body& body, const Estimate& e, const Heard& h, Pen& pen, 
 }
 
 // A few landmarks, each in its turn.
-void landmarks(const ModelNumbers& num, const Estimate& e, Pen& pen, uint16_t* at) {
+// silent: the floor gives the sensor no echo (Footing::silent). Only there does a mark at the floor's height say floor,
+// and on assumption: where the sensor can answer, the echo alone says floor.
+void landmarks(const ModelNumbers& num, const Estimate& e, bool silent, Pen& pen, uint16_t* at) {
   const auto& n = num.loops.grid;
   const double floor = num.loops.map.range_floor_mm;
   for (int k = 0; k < n.landmarks_a_picture; k++) {
@@ -231,7 +238,7 @@ void landmarks(const ModelNumbers& num, const Estimate& e, Pen& pen, uint16_t* a
     const double far = e.scale / l.rho, sd = far * root(l.var) / l.rho;
     int i, j;
     if (!(sd <= n.landmark_sd_mm) || !cell_at(pen.g, p[0] / e.scale, p[1] / e.scale, &i, &j)) continue;
-    if (d_fabs(p[2]) < floor) pen.free(i, j, true);
+    if (d_fabs(p[2]) < floor) pen.free(i, j, silent, true);
     else if (p[2] >= floor && p[2] <= n.over_mm && pen.g.at[i][j].odds < n.sure_most - n.landmark_step) pen.block(i, j, n.landmark_step, false);
   }
 }
@@ -389,14 +396,14 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
   // A new reading of the distance sensor with his head at rest: what it is, for the grid and for the floor about his feet.
   const double rest = num.loops.footing.head_rest_deg;
   const double swept = d_max(d_fabs(e.heard.head.pan - out->head_pan), d_fabs(e.heard.head.tilt - out->head_tilt));
-  const bool rests = swept < rest && d_fabs(e.heard.head.tilt - out->head_tilt) < rest / 4;  // (its tilt says what an echo of the floor is)
+  const bool rests = swept < rest;
   out->head_pan = e.heard.head.pan, out->head_tilt = e.heard.head.tilt;
   Heard h;
   Sounding echo;
   if (e.heard.level && e.heard.range_fresh) {
     const Footing& floor = out->footed.now;
-    const int look = rests ? look_down(num, e.heard.head.tilt) : -1;
-    h = heard_of(body, e, out->own, look, answers(num, floor, look));
+    int look = -1;
+    h = heard_of(body, e, out->own, rests, floor, &look);
     echo.fresh = h.b.any && h.b.floor_mm > 0 && look >= 0, echo.look = look;
     if (echo.fresh && h.echo) {
       double px, py;
@@ -415,7 +422,7 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
     out->was = true, out->was_x = e.x, out->was_y = e.y, out->was_s = e.time_s;
     follow(n, e.x, e.y, e.frame, out);
     if (e.heard.range_fresh) beam(body, e, h, pen, &out->told);
-    landmarks(num, e, pen, &out->landmark_at);
+    landmarks(num, e, out->footed.now.silent, pen, &out->landmark_at);
   }
   footing_now(body, e, echo, &out->footed);
   if (!e.astray() && e.heard.level && (out->footed.changed || e.pictures % (uint32_t)(num.loops.footing.floor_every > 0 ? num.loops.footing.floor_every : 1) == 0))

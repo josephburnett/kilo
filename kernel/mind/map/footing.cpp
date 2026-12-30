@@ -27,12 +27,13 @@ void feet_of(const ModelNumbers& n, double feet[4][2]) {
 // it off, and what his steps and the gyro may have carried him wrong since it was taken.
 double off_across(const Footing& f, const Footing::Spot& s, double nx, double ny) {
   const double far = root((s.x - f.x) * (s.x - f.x) + (s.y - f.y) * (s.y - f.y));
-  return s.off + d_fabs(s.tx * nx + s.ty * ny) + (f.cx - s.cx) * d_fabs(nx) + (f.cy - s.cy) * d_fabs(ny) + far * (f.swung - s.swung);
+  const double across = nx * nx * (f.mxx - s.mxx) + 2 * nx * ny * (f.mxy - s.mxy) + ny * ny * (f.myy - s.myy);
+  return s.off + d_fabs(s.tx * nx + s.ty * ny) + root(d_max((f.carried - s.carried) * across, 0)) + far * (f.swung - s.swung);
 }
 // ... and at most, whichever way.
 double age(const Footing& f, const Footing::Spot& s) {
   const double far = root((s.x - f.x) * (s.x - f.x) + (s.y - f.y) * (s.y - f.y));
-  return root((f.cx - s.cx) * (f.cx - s.cx) + (f.cy - s.cy) * (f.cy - s.cy)) + far * (f.swung - s.swung);
+  return f.carried - s.carried + far * (f.swung - s.swung);
 }
 double unsure(const Footing& f, const Footing::Spot& s) { return s.off + root((double)s.tx * s.tx + (double)s.ty * s.ty) + age(f, s); }
 
@@ -96,14 +97,20 @@ bool put(Footed* out, double same, uint8_t kind, double ahead, double left, doub
   double x, y;
   in_frame(f, ahead, left, &x, &y);
   const double c = cosine(f.th), sn = sine(f.th);
-  const Footing::Spot is = {(float)x,    (float)y,    (float)off,     (float)(c * across_ahead - sn * across_left), (float)(sn * across_ahead + c * across_left),
-                            (float)f.cx, (float)f.cy, (float)f.swung, kind,                                         f.stand};
+  Footing::Spot is;
+  is.x = (float)x, is.y = (float)y, is.off = (float)off;
+  is.tx = (float)(c * across_ahead - sn * across_left), is.ty = (float)(sn * across_ahead + c * across_left);
+  is.carried = (float)f.carried, is.mxx = (float)f.mxx, is.mxy = (float)f.mxy, is.myy = (float)f.myy, is.swung = (float)f.swung;
+  is.kind = kind, is.stand = f.stand;
   for (int i = 0; i < f.n; i++) {
     Footing::Spot& s = f.spot[i];
     const double apart2 = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
     if (s.kind != kind || apart2 > same * same) continue;
-    // (it stands for this one too, unless this says it better by more than the two lie apart)
-    if (unsure(f, s) <= unsure(f, is) + root(apart2)) return false;
+    // (it stands for this one too, unless this says it better by more than the two lie apart. Taken before his steps
+    // last carried him, it gives way to this one when this says it no worse: so what he hears as he walks goes on
+    // ahead of him, and each stand's places take the place of the last stand's beside them)
+    const bool before = s.carried < is.carried;
+    if (before ? unsure(f, is) > unsure(f, s) + root(apart2) : unsure(f, s) <= unsure(f, is) + root(apart2)) return false;
     s = is;
     return true;
   }
@@ -173,6 +180,7 @@ bool marks(const state::Body& body, const Estimate& e, Footed* out) {
     if ((mx - ahead) * (mx - ahead) + (my - left) * (my - left) > n.seen_off_mm * n.seen_off_mm) continue;
     any = put(out, n.same_mm, Footing::SEEN, ahead, left, num.loops.grid.landmark_sd_mm) || any;
   }
+  if (any) out->now.assumed = true;
   return any;
 }
 
@@ -203,12 +211,31 @@ double step_mm(const ModelNumbers& n) {
   return most / 2;
 }
 
-int look_down(const ModelNumbers& n, double tilt_deg) {
-  const auto& tilts = n.loops.explore.look_tilt_deg;
-  static_assert(sizeof tilts / sizeof tilts[0] == Footing::kLooks + 1, "the looks down are [loops.explore] look_tilt_deg past the level one");
-  for (int k = 0; k < Footing::kLooks; k++)
-    if (d_fabs(tilt_deg - tilts[k + 1]) <= n.loops.footing.head_rest_deg) return k;
-  return -1;
+double beam_down_deg(const state::Body& body, const state::Where& how, const state::Head& head) {
+  const View v = view_of(body, how, head);
+  return (double)planner::m_atan2((real)-v.beam[2], planner::m_sqrt((real)(v.beam[0] * v.beam[0] + v.beam[1] * v.beam[1]))) / kRad;
+}
+
+int look_down(const ModelNumbers& n, double down_deg) {
+  const auto& looks = n.loops.explore.look_down_deg;
+  static_assert(sizeof looks / sizeof looks[0] == Footing::kLooks, "the looks down are [loops.explore] look_down_deg");
+  if (!(down_deg > n.model.sensor.ultrasonic_floor_tilt_deg)) return -1;
+  int k = 0;
+  for (int i = 1; i < Footing::kLooks; i++)
+    if (down_deg >= (looks[i - 1] + looks[i]) / 2) k = i;
+  return k;
+}
+
+double tilt_for(const state::Body& body, const state::Where& how, double pan, double down_deg) {
+  // (the further down the head is told, the further down the beam looks: halved until it is found to a tenth of a degree)
+  double lo = KILO_JOINT_HEAD_TILT_LO, hi = 0;
+  if (beam_down_deg(body, how, {pan, lo}) <= down_deg) return lo;
+  if (beam_down_deg(body, how, {pan, hi}) >= down_deg) return hi;
+  for (int k = 0; k < 10; k++) {
+    const double mid = (lo + hi) / 2;
+    (beam_down_deg(body, how, {pan, mid}) > down_deg ? lo : hi) = mid;
+  }
+  return (lo + hi) / 2;
 }
 
 double footing_room(const Footing& f, double ahead, double left) {
@@ -301,21 +328,23 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   // (not while a posture of his own has him sit: his feet stay where they stand, and what he knew is kept for when he is up)
   const bool tipped = !e.heard.posed && (d_fabs(e.heard.how.pitch) > level || d_fabs(e.heard.how.roll) > level);
   const double ahead = e.stepped.ahead - out->ahead;
-  // While a posture holds him and his feet push him nowhere, his feet stand where they stood: he has not turned, whatever
-  // the gyro reads (what it reads at rest is not known to the last, and would turn the floor he knows under him and let
-  // it go while he only stands and looks). The gyro's turn counts while a stream of keys has his legs.
-  const bool planted = !e.heard.streams && ahead == 0;
+  // While his feet push him nowhere and the gyro turns him less than a turn on the spot does (still_deg a picture), his
+  // feet stand where they stood: he has not turned, whatever the gyro reads (what it reads at rest is not known to the
+  // last, and would turn the floor he knows under him and let it go while he only stands and looks, or plays a small
+  // move of his own).
+  const bool planted = ahead == 0 && d_fabs(e.stepped.turned - out->turned) < n.still_deg * kRad;
   const double turned = planted ? 0 : e.stepped.turned - out->turned;
   if (!out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || tipped) {
     cleared = f.n > 0;
     forget(out);
+    out->let_go++;
   } else if (!planted) {
     if (ahead != 0 || turned != 0) {
       // a step is off along the way he goes; a turn has him go aside of the way he heads, by where it turned him about
       const double mid = f.th + turned / 2, c = cosine(mid), s = sine(mid);
       const double step = d_fabs(ahead) * carry_mm_mm(num), swing = d_fabs(turned) * carry_mm_rad(num);
       f.x += ahead * c, f.y += ahead * s, f.th = wrapped(f.th + turned);
-      f.cx += step * d_fabs(c) + swing * d_fabs(s), f.cy += step * d_fabs(s) + swing * d_fabs(c);
+      f.mxx += step * c * c + swing * s * s, f.mxy += (step - swing) * c * s, f.myy += step * s * s + swing * c * c;
       f.carried += step + swing;
       changed = true;
     }
@@ -332,11 +361,13 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   if (e.heard.lifted != out->lifted) {  // a hand had him, or his servos were off: he may stand on another floor
     out->lifted = e.heard.lifted;
     for (int k = 0; k < Footing::kLooks; k++) f.heard_share[k] = 0, f.looked[k] = false, f.looked_at[k] = 0;
-    f.answers = false;
+    f.answers = f.silent = false;
   }
   const bool stepped = ahead != 0 || d_fabs(turned) >= n.still_deg * kRad;
-  if (stepped)
+  if (stepped) {
+    out->stepped = true;
     for (int k = 0; k < Footing::kLooks; k++) out->sounded[k] = out->echoed[k] = 0;
+  }
   // (whether this look's echo is taken for the floor is judged before this reading is counted in: one echo makes no floor)
   const bool taken = echo.fresh && echo.any && answers(num, f, echo.look);
   if (echo.fresh && echo.look >= 0 && echo.look < Footing::kLooks && !e.thrown_now && !e.heard.posed) {
@@ -350,8 +381,9 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     const bool sure = echo.look == kSteep ? answers(num, f, kSteep) : out->echoed[echo.look] >= n.assume_readings;
     if (!f.answers && echo.any && sure) {
       f.answers = true;
-      f.assumed = false;
+      f.assumed = f.silent = false;
       changed = drop(out, Footing::ASSUMED) || changed;
+      changed = drop(out, Footing::SEEN) || changed;
     }
   }
   for (int i = 0; i < f.n;) {
@@ -369,8 +401,11 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   if (e.thrown_now) {
     // (nothing is taken while something his steps do not explain has him)
   } else {
-    if (still && stands(body, e) && out->stood_at != f.carried) {
-      if (out->stood_at >= 0) f.stand++;  // (he stands somewhere else than last)
+    // (he stands somewhere else than last once his feet have pushed him or he has turned: not for what the gyro's noise
+    // adds to how far he may have been carried while a stream of keys has him and he stands)
+    if (still && stands(body, e) && (out->stood_at < 0 || out->stepped)) {
+      if (out->stood_at >= 0) f.stand++;
+      out->stepped = false;
       const double about = n.stood_mm, back = num.params.leg_lb_mm + about, half = num.params.leg_w_mm / 2.0 + about;
       const double corner[4][2] = {{about, half}, {about, -half}, {-back, half}, {-back, -half}};
       for (const auto& c : corner) more = put(out, n.same_mm, Footing::STOOD, c[0], c[1], 0) || more;
@@ -386,7 +421,9 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       if (far > 0) more = put(out, n.heard_apart_mm, Footing::HEARD, echo.ahead, echo.left, n.same_mm, -dy / far * across, dx / far * across);
     }
     if (more) enclose(out), more = false, changed = true;
-    if (!e.astray() && e.last_level && !e.heard.posed && marks(body, e, out)) enclose(out), changed = true;
+    // A mark is known to lie on the floor only through the map and where it has him: never where the sensor can say
+    // floor. On a floor that has been looked at steeply and stayed silent, marks widen what is taken on assumption.
+    if (f.silent && !e.astray() && e.last_level && !e.heard.posed && marks(body, e, out)) enclose(out), changed = true;
     // A floor that has never answered: once the steepest look has been held from side to side at this stand
     // (assume_readings new readings of it) with no echo of the floor, the ground assumed_mm about his feet is taken as
     // floor on assumption.
@@ -395,13 +432,13 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       const double corner[4][2] = {{about, half}, {about, -half}, {-back, half}, {-back, -half}};
       if (drop(out, Footing::ASSUMED)) enclose(out);  // (what was assumed at the last stand is taken anew from this one)
       for (const auto& c : corner) put(out, n.same_mm, Footing::ASSUMED, c[0], c[1], 0);
-      f.assumed = true, out->assumed_at = f.carried;
+      f.assumed = f.silent = true, out->assumed_at = f.carried;
       enclose(out), changed = true;
     }
   }
   if (f.assumed) {  // (it holds while such a place is still among what he knows)
     bool any = false;
-    for (int i = 0; i < f.n; i++) any = any || f.spot[i].kind == Footing::ASSUMED;
+    for (int i = 0; i < f.n; i++) any = any || f.spot[i].kind == Footing::ASSUMED || f.spot[i].kind == Footing::SEEN;
     f.assumed = any;
   }
   out->changed = changed || cleared;

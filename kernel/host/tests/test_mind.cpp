@@ -182,12 +182,13 @@ void test_percepts_and_snapshot() {
   r.run_ms(1000);
   CHECK(!r.mind.percepts().tilted() && r.mind.percepts().last_event_time(perception::Percept::Level, &at));
   CHECK(r.mind.guard().range().mm() == 300.0);
-  // boot 22: the head tilted down, the sensor sees the floor; where the model has the floor (here about 70
-  // mm with the head 60 deg down) that is not someone near, for the percepts as for the guard
+  // boot 22: the head tilted down, the sensor sees the floor; from where the model has the floor's echo begin (by the
+  // one rule, state/view.h floor_echo: as he is here, with the head 60 deg down, nearer than the reading) that is
+  // not someone near, for the percepts as for the guard
   CHECK(client_look(r.mind.link(), 0, -60));
   r.body.dist_mm = 75;
   r.run_ms(1500);
-  CHECKF(!r.mind.percepts().near() && r.mind.kilo().now.sensed.floor_mm > 60, "floor %.0f", r.mind.kilo().now.sensed.floor_mm);
+  CHECKF(!r.mind.percepts().near() && r.mind.kilo().now.sensed.floor_mm > 0 && r.mind.kilo().now.sensed.floor_mm <= 75, "floor %.0f", r.mind.kilo().now.sensed.floor_mm);
   CHECK(client_look(r.mind.link(), 0, 0));  // the head level: the same reading is near
   r.run_ms(1500);
   CHECK(r.mind.percepts().near());

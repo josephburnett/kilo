@@ -1581,7 +1581,7 @@ POSED = 5                      # he sits, or is on his way between standing and 
 ANY = 0                        # there is floor he knows from where he stands
 CLEARED = 1                    # what he knew was let go at this picture: something his steps do not explain moved him, or nothing said how he went
 ANSWERS = 2                    # the floor he is on has answered the steepest look down since a hand last had him: a foot goes only where it was heard, and where it stops answering it ends
-ASSUMED = 3                    # it rests on ground nothing has said is floor: the floor here gives the distance sensor no echo, and he walks on assumption
+ASSUMED = 3                    # it rests on ground nothing has heard: the floor here gives the distance sensor no echo, and he walks on assumption (the ground about his feet after a silent steep look, and where a mark on the floor is seen)
 
 [enums.act]                    # rec_act_choice.act, rec_act.act (kernel/mind/map/choose.h)
 NONE = 0                       # nothing is worth its cost now
@@ -1594,7 +1594,7 @@ FIND = 5                       # he is lost: look to where the map has most to k
 [flags.act_flags]              # rec_act_choice.flags
 LOST = 0                       # he does not know where he is in the map
 NO_GRID = 1                    # there is no grid yet
-SWEEP = 2                      # LOOK, FIND: the head goes from one side to the other at that tilt and ends at pan, slowly enough for the floor's echo to be taken on the way
+SWEEP = 2                      # LOOK, FIND: the head goes from as far the other side to pan, slowly enough for the floor's echo to be taken on the way; tilt is what it is told straight ahead (the tilt told goes with the pan, so that the beam stays as far below level)
 
 [enums.own_move]               # rec_own_move.what
 BODY = 0                       # his legs: nothing he feels meanwhile is judged but the tilt
@@ -2862,7 +2862,7 @@ fields = [
   { name = "frame", type = "u32" },
   { name = "stood", type = "u8", note = "places it rests on: where his feet stand or stood ..." },
   { name = "heard", type = "u8", note = "... where the distance sensor heard the floor ..." },
-  { name = "seen", type = "u8", note = "... and where a mark on the floor is seen" },
+  { name = "seen", type = "u8", note = "... and where a mark on the floor is seen (only on a floor that gives no echo: with the flag ASSUMED)" },
   { name = "assumed", type = "u8", note = "... and places nothing has said are floor: ground taken on assumption, on a floor that gives the distance sensor no echo" },
   { name = "flags", type = "u8", flags = "footing_flags" },
   { name = "ahead", type = "u16", unit = "mm", note = "how far straight ahead it holds all four feet" },

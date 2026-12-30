@@ -240,7 +240,6 @@ struct Estimate {
     uint32_t off_feet = 0; // OffFeet::count as the last picture had it
     uint32_t lifted = 0;   // counts on each time a hand came to have him, or his servos went off (enum off_feet HAND, LIMP): he may stand on another floor since
     bool in_hand = false;  // ... as the last picture had it
-    bool streams = false;  // a stream of keys has his legs (a walk, a turn, a play): else a posture holds him where his feet stand
     bool posed = false;    // he sits or is on his way between standing and sitting by a posture of his own (enum off_feet POSED): tipped, and where he was
     // The distance sensor at the last picture, for the grid (map/grid.h): a reading new at it (fresh), whether it is an
     // echo, and how far; and how he held his head, for the looks that can be chosen (map/choose.h).

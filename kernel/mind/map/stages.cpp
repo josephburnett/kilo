@@ -96,7 +96,6 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
   heard.level = s.level;
   s.thrown = off_feet.moves() || off_feet.count != heard.off_feet;
   heard.posed = off_feet.by == KILO_OFF_FEET_POSED;
-  heard.streams = telemetry.any() && state::streams(telemetry.t);
   const bool in_hand = off_feet.by == KILO_OFF_FEET_HAND || off_feet.by == KILO_OFF_FEET_LIMP;
   if (in_hand && !heard.in_hand) heard.lifted++;
   heard.in_hand = in_hand;
