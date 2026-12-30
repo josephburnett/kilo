@@ -1350,7 +1350,8 @@ landmark_step = 3              # steps towards blocked each time a landmark abov
 sure_most = 40                 # steps at most, either way: how long a cell that is no longer looked at stays what it was
 free_at = 8                    # steps towards free from which a cell is free ...
 blocked_at = 12                # ... and towards blocked from which it is blocked: one echo
-decay_s = 8.0                  # s: every cell goes one step back towards unknown in this, so a thing that has gone goes from the grid and floor not looked at is to be looked at again
+decay_s = 8.0                  # s: a cell's evidence that something stands there, or that the floor ends there, goes one step back towards unknown in this: a thing that has gone goes from the grid within some minutes
+free_decay_s = 120.0           # s: ... and its evidence that nothing stands there in this: a floor does not stop being one, so what he has found free stays so for as long as he is likely to be near (a cell just found free for 2 minutes, one he has looked at often for over an hour). CHOSEN on the made furnished room (item 617)
 clear_deg = 5.0                # deg: the beam clears cells this far to each side of its axis (its cone is wider: a thing in the cone's rim may give the echo)
 block_deg = 4.0                # deg: ... and blocks them this far to each side where it ended
 clear_short_mm = 60.0          # mm: the beam clears up to this much before its echo
@@ -1382,6 +1383,11 @@ level_deg = 10.0               # deg: where his feet stand is taken as floor onl
 height_pct = 10.0              # ... and within this share of as high as he stands: not sitting, lying or in a trick. Both CHOSEN (item 565)
 trick_room_mm = 60.0           # mm: a trick of his own may play in the exploring mode when there is floor this far about each of his feet. CHOSEN: no trick's own reach is in the model yet (item 566)
 floor_every = 15               # pictures: the floor about his feet is put into the grid when it has changed, and again every this many (a cell falls back towards unknown otherwise)
+answer_readings = 4            # new readings of a look down over which its share of floor echoes is kept (each counts a quarter): the third echo in a row makes it a floor that answers, the second silence in a row one that does not. CHOSEN on made floors (item 616)
+answer_share = 0.5             # the floor is taken to answer a look down while at least this share of that look's last readings were its echo: one echo from something that stands where the floor would answer makes no floor. CHOSEN (item 616)
+assume_readings = 10           # new readings of the steepest look down at one stand (a picture has a new one some five times a second), none of them the floor's echo, after which a floor that has never answered is taken on assumption: two seconds, most of a look from side to side. As many echoes of a shallower look at one stand make the floor one that answers. CHOSEN (item 616)
+assumed_mm = 150.0             # mm: ... the ground this far about his feet. It lets him go a leg of some 8 cm ([loops.map] share_off_most and a step's length come off it) and turn on the spot. CHOSEN: the owner's decision that he walks on a floor he cannot hear, in short legs (item 615)
+retry_mm = 500.0               # mm: a shallow look down that the floor did not answer is looked again once his steps have carried him this far (as `carried` counts it: a quarter of the way walked, so some 2 m): the floor may be another there. CHOSEN (item 616)
 told_mm = 10.0                 # mm: FOOTING is said when how far it lets him go changes by this ...
 told_deg = 5.0                 # deg: ... or how far it lets him turn by this
 
@@ -1393,7 +1399,7 @@ told_deg = 5.0                 # deg: ... or how far it lets him turn by this
 choose_every = 6               # pictures between two choices
 reach_mm = 600.0               # mm: cells further off than this are not counted for a look or a turn: the beam's echo is too wide to place there
 look_pan_deg = [-60.0, -30.0, 0.0, 30.0, 60.0]  # deg: the looks he chooses among: the head's pan ...
-look_tilt_deg = [0.0, -20.0]  # deg: ... and tilt: level for what stands, down for the floor before him. No further down: from about 27 the floor's echo is nearer than the guard's blue while he stands ([loops.range] stand_blue_mm), and the guard takes it for a thing (item 516)
+look_tilt_deg = [0.0, -30.0, -80.0]  # deg: ... and tilt, as told: level for what stands; down for the floor before him, where a floor that answers a shallow beam is heard a leg ahead (told 30 down it looks 23 degrees down straight ahead and 20 at 30 to a side by the neck as his recordings have it, and at 60 to a side under 12: not at the floor. Told 20, it looked at the floor straight ahead only; told 40, the floor is heard too near his feet for a leg); and as far down as the head goes ([[joints]] head_tilt lo), where a smooth floor that throws a shallow beam away may still answer, just ahead of his feet. Where each really looks is the neck's to say (state/view.h); which of the two a floor answers he learns from the readings ([loops.footing] answer_share). CHOSEN (item 618)
 look_dwell_s = 0.7             # s: a look is held this long once the head is there: pictures and readings at rest
 there_deg = 2.0                # deg: the head is there when it is believed this near where the look asked it. CHOSEN
 look_blur_share = 0.75         # while sight is in use a look turns the head at this share of the rate at which a picture is smeared as far as [model.follow] blur_px for the time the sensor gathers light (vision/follow.h follow_dps): the rest is for his body's own sway. CHOSEN: to measure it: the share of pictures said BLURRED during looks in a run with sight (item 576)
@@ -1409,7 +1415,7 @@ aim_deg = 8.0                  # deg: a walk's target further off his heading th
 settle_s = 1.2                 # s: after a walk or a turn before the next act: he stands still and the estimate settles
 margin_mm = 30.0               # mm: room kept between the swing of his feet in a turn and anything blocked or a floor that ends, beside what he is unsure of his place
 leg_most_mm = 250.0            # mm: a walk no longer than this before he looks again
-leg_least_mm = 60.0            # mm: ... and no shorter: nearer a border of the floor he knows he is at it
+leg_least_mm = 40.0            # mm: ... and no shorter: nearer a border of the floor he knows he is at it. CHOSEN: a step and a half; what one look down hears, less its margins, is often no more
 arrive_mm = 25.0               # mm: nearer the target than this he is there
 stop_short_mm = 30.0           # mm: the walk's stop is asked this far before the target: the stop's own way
 see_mm = 250.0                 # mm: the cells not known within this of a border of the floor he knows are what going there is expected to show
@@ -2049,7 +2055,6 @@ damping_g_s = 15000.0
 # downward tilt past which the floor is in view. Where its front is from the neck (ahead, left, up: the head's own frame,
 # state/view.h), and how far off its axis it still hears an echo.
 [model.sensor]
-ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
 ultrasonic_place_mm = [38.0, 0.0, -19.0]
 ultrasonic_cone_deg = 15.0
@@ -2222,13 +2227,13 @@ noise = "NONE: a flag"
 lag = "NONE: it is asked once a second, and keeps what came between (the since-boot bits)"
 
 [sources.camera]
-against = "the gyro and the head's keys"
+against = "the gyro, while his head is still"
 noise_ms = 0.001
 lag_ms = 0.0
 [sources.camera.says]
 offset = "UNMEASURED: how it sits in the head (model.camera place_mm, turned_deg): what is left of the picture's turn when he pans"
 noise = "MEASURED: from one frame's time to the next, 61.704 ms: b44 and b45, 5500 frames; the lines of one frame are read one after another over most of that"
-lag = "UNMEASURED: three boots show the picture 22 ms ahead of the gyro (sd 17.9), found with the neck's axis modelled upright; a picture ahead of what it is held against cannot be used as it comes, and the tests of sight fail with it: to be found again with the head's geometry right (worklist 599)"
+lag = "UNMEASURED: two boots show it, +3.2 ms (b51) and +1.9 ms (b52), from the pictures his body alone turned with his head still (learn/lag.h); it is said from three boots on. The 22 ms lead read earlier was the head, which follows its keys sooner than the model's servos (model.head.late_ms). To measure it: a run with sight in use in which he turns on the spot with his head still"
 exposure_lag = "UNMEASURED: how many frames after EXPOSURE a picture is the first exposed so: the pictures' brightness against EXPOSURE in that boot"
 
 # What each number is, for `kilo model show`: [what, unit, where it comes from].
@@ -2298,7 +2303,6 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "contact.foot_mu" = ["friction of the feet and the tail's tip on the floor he stands on", "", "CHOSEN: the tricks are checked from 0.3 to 1.0; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
 "contact.stiffness_g_s2" = ["a contact with the floor as a spring", "g/s^2", "CHOSEN: stiff enough that he sinks under a millimetre; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
 "contact.damping_g_s" = ["...and its damping", "g/s", "CHOSEN: about half of critical; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
-"sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "CHOSEN: estimate (taken a little low); to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "CHOSEN: estimate; to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
 "sensor.ultrasonic_place_mm" = ["the distance sensor's front from the neck: ahead, left, up", "mm", "CHOSEN: as far ahead as the outline's nose, which the walks at a wall are read with (learn/wall.cpp), level with the shoulder axles (88 mm up as he stands, where ultrasonic_height_mm has 80, taken low); to measure it: a ruler from the neck to the sensor (item 455)"]
 "sensor.ultrasonic_cone_deg" = ["how far off its axis the sensor still hears an echo", "deg", "CHOSEN: the usual reach of its kind; to measure it: a box moved into the beam from the side at a known distance until it reads (item 455)"]

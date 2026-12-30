@@ -34,6 +34,9 @@ struct Face {
   double w = 0, h = 0;
   Pattern on;
   int thing = 0;  // which of the room's things it belongs to
+  // The flattest angle at which it still throws the distance sensor's sound back, degrees between the beam and the face;
+  // 0: the model's (state/view.h sensor_hears). A smooth floor answers only a steep beam; 90 and more: never.
+  double steep = 0;
 };
 
 struct Room {
@@ -80,7 +83,7 @@ enum class Seen { YES, HIDDEN, OUTSIDE };  // behind something, or his face; pas
 Hit cast(const Room& room, const P3& from, const P3& way);
 // What the distance sensor hears in a room from where he is, his head as it is: the nearest thing in its cone that throws
 // the sound back, mm; 0: nothing. A face it meets at a flatter angle than the floor's when it first hears that ([model.sensor]
-// ultrasonic_floor_tilt_deg) throws it away. (Scene::echo_mm is this along a run; a room he moves through by himself,
+// ultrasonic_floor_tilt_deg), or than the face's own (Face::steep), throws it away. (Scene::echo_mm is this along a run; a room he moves through by himself,
 // tests/explore_rig.h, asks here.)
 double echo_mm(const Room& room, const kilo::state::Body& body, const Where& where, const Head& head);
 

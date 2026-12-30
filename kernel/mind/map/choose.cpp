@@ -95,15 +95,29 @@ struct Scorer {
       // is not kept for long: this is what renews it, at every stand). What it is worth: the ground between his feet and
       // where each way would hear the floor that is not floor he knows now.
       if (beam_of(body, e, view_of(body, e.heard.how, {0, tilt})).floor_mm > 0) {
+        // Which look down it is, and whether the floor answers it here (map/footing.h). The steepest is the one that
+        // hears a floor where any can. A shallower one is worth its time on a floor that answers, when it has not been
+        // tried, and on a floor that has not answered again once he has gone retry_mm since it last heard nothing.
+        const int look = look_down(body.numbers, tilt), steep = Footing::kLooks - 1;
+        const auto& fn = body.numbers.loops.footing;
+        if (look < 0) continue;
+        if (look != steep && !floor.answers && floor.looked[look] && !answers(body.numbers, floor, look) && floor.carried - floor.looked_at[look] < fn.retry_mm) continue;
         double gain = 0;
         bool any = false;
         for (int p = 0; p < kPans; p++) {
           if (out->looked[p][t].any) continue;
           any = true;
           const Beam b = beam_of(body, e, view_of(body, e.heard.how, {n.look_pan_deg[p], tilt}));
-          if (b.any) gain += floor_shown(b);
+          if (b.any && (look != steep || floor.answers || !floor.looked[look])) gain += floor_shown(b);
         }
         if (!any) continue;
+        // (on a floor that has not answered, the steepest look is what lets the ground about his feet be taken on
+        // assumption: worth the ground ahead that he does not hold as floor now)
+        if (look == steep && !floor.answers && floor.looked[look]) {
+          const double cell = body.numbers.loops.grid.cell_mm;
+          for (double at = cell / 2; at <= fn.assumed_mm; at += cell) gain += n.floor_gain * (footing_room(floor, at, 0) < 0);
+        }
+        if (!(gain > 0)) continue;
         const double lo = n.look_pan_deg[0], hi = n.look_pan_deg[kPans - 1], at = e.heard.head.pan;
         const bool from_lo = d_fabs(at - lo) <= d_fabs(at - hi);
         state::Choice c;
@@ -310,11 +324,15 @@ struct Scorer {
       turn = 0;
     }
     const double far = root((x - e.x) * (x - e.x) + (y - e.y) * (y - e.y)) * e.scale;
-    const double go = d_min(far, footing_ahead(body.numbers, floor, n.leg_most_mm, false, turn) - n.fresh_s * n.walk_mm_s);
-    if (go < n.leg_least_mm) return false;
+    const double held = footing_ahead(body.numbers, floor, n.leg_most_mm, false, turn) - n.fresh_s * n.walk_mm_s;
+    const double go = d_min(far, hears() ? n.leg_most_mm : held);
+    if (held < n.leg_least_mm || go < n.leg_least_mm) return false;
     c->turn = (float)turn, c->leg_mm = (float)go;
     return true;
   }
+  // The floor answers the first look down here: he walks with his head held so (behaviour/explore.h), the floor is heard
+  // on the way, and a leg goes on while it keeps answering ahead. Else a leg is as long as the floor he knows now holds.
+  bool hears() const { return answers(body.numbers, floor, 0); }
   double leg_cost(const state::Choice& c, double way_mm) const {
     const double turn = d_fabs(c.turn) > n.aim_deg ? d_fabs(c.turn) / n.turn_dps + n.settle_s : 0;
     return turn + way_mm / n.walk_mm_s + n.settle_s;
@@ -367,13 +385,16 @@ struct Scorer {
     {
       const double hold = footing_ahead(body.numbers, floor, n.leg_most_mm) - n.fresh_s * n.walk_mm_s;
       const double c = cosine(e.th), s = sine(e.th), cell = g.cell_mm;
-      double go = d_min(n.leg_most_mm, hold);
-      for (double t = cell / 2; t <= (go + swing_mm()) / e.scale; t += cell / 2) {
-        int i, j;
-        if (!cell_at(g, e.x + c * t, e.y + s * t, &i, &j) || (g.at[i][j].is() != Floor::BLOCKED && g.at[i][j].is() != Floor::DROP)) continue;
-        go = t * e.scale - swing_mm();
-        break;
-      }
+      double go = hears() ? n.leg_most_mm : d_min(n.leg_most_mm, hold);
+      // (nothing the grid has standing, and no end of the floor, on the way or beside it as far as his feet stand apart,
+      // the margin and what he is unsure of)
+      const double aside = (body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale;
+      for (double t = cell / 2; t <= (go + swing_mm()) / e.scale && go > 0; t += cell / 2)
+        for (double a = -aside; a <= aside + cell / 4; a += cell / 2) {
+          int i, j;
+          if (!cell_at(g, e.x + c * t - s * a, e.y + s * t + c * a, &i, &j) || (g.at[i][j].is() != Floor::BLOCKED && g.at[i][j].is() != Floor::DROP)) continue;
+          go = d_min(go, t * e.scale - swing_mm());
+        }
       int i, j;
       if (hold >= n.leg_least_mm && go >= n.leg_least_mm && cell_at(g, e.x + c * go / e.scale, e.y + s * go / e.scale, &i, &j)) {
         double gain = 0;

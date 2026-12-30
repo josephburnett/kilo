@@ -62,7 +62,9 @@ class Explore : public Node {
   bool look(Context& ctx, double pan, double tilt, double dwell_s);
   bool head_there(Context& ctx);
   bool dwelt(Context& ctx);
-  void head_for(Context& ctx);
+  bool hears_ = false;     // the leg at hand is walked with the head down: the floor answers that look here
+  double walk_pan_ = 0;    // ... and where his head was last asked to as he walks, from side to side
+  void head_for(Context& ctx, const state::Around& a);
   void stop(Context& ctx, uint8_t event);
   uint8_t unfit(Context& ctx, const state::Around& a) const;
   void step(Context& ctx, const state::Around& a);

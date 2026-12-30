@@ -156,8 +156,24 @@ void tilts(const Gathered& g, Pair* pitch, Pair* roll) {
   }
 }
 
-// How each picture moved against how the camera turned.
-void sights(const Gathered& g, Pair* x, Pair* y, Pair* roll) {
+// How far the keys moved the head between two moments (degrees: the pan's and the tilt's span together); NAN: not known.
+double head_moved(const std::vector<Way>& w, double from_us, double to_us) {
+  double lo[2] = {between(w, from_us, &Way::pan), between(w, from_us, &Way::tilt)}, hi[2] = {lo[0], lo[1]};
+  const double end[2] = {between(w, to_us, &Way::pan), between(w, to_us, &Way::tilt)};
+  if (!isfinite(lo[0]) || !isfinite(end[0])) return NAN;
+  for (int k = 0; k < 2; k++) lo[k] = std::min(lo[k], end[k]), hi[k] = std::max(hi[k], end[k]);
+  auto at = std::lower_bound(w.begin(), w.end(), from_us, [](const Way& x, double t) { return (double)x.at_us < t; });
+  for (; at != w.end() && (double)at->at_us <= to_us; ++at)
+    lo[0] = std::min(lo[0], at->pan), hi[0] = std::max(hi[0], at->pan), lo[1] = std::min(lo[1], at->tilt), hi[1] = std::max(hi[1], at->tilt);
+  return hi[0] - lo[0] + hi[1] - lo[1];
+}
+
+// How each picture moved against how the camera turned, by who turned it. While his head is still (its keys move it nowhere
+// over the pictures and every lag looked at) only his body turns the picture, and the gyro says how: that is the camera's
+// own lag (x, y, roll). While his body is still (the gyro turns it less than [loops.cross] least_deg) and the keys move
+// his head, the picture follows the head: how much later than the model has the head follow its keys (head: three pairs,
+// with the camera's own lag in them). A picture both turned says neither.
+void sights(const Gathered& g, Pair* const camera[3], Pair* const head[3]) {
   const auto& c = g.body.numbers.loops.cross;
   const auto when = [&](uint32_t seq) {
     const auto f = std::lower_bound(g.frames.begin(), g.frames.end(), std::make_pair(seq, INT64_MIN));
@@ -167,7 +183,7 @@ void sights(const Gathered& g, Pair* x, Pair* y, Pair* roll) {
     const double a = when(m.before), b = when(m.seq);
     if (m.quality == 0 || !(b > a)) continue;
     std::vector<std::array<double, 3>> by(g.ls.size());
-    double most = 0;
+    double most = 0, body_most = 0;
     for (size_t l = 0; l < g.ls.size(); l++) {
       const double from = a - g.ls[l] * 1000, to = b - g.ls[l] * 1000;
       double turned[3] = {0, 0, 0}, way[3];
@@ -177,10 +193,14 @@ void sights(const Gathered& g, Pair* x, Pair* y, Pair* roll) {
       cross::picture_turn(g.body, turned, {between(g.ways, from, &Way::pan), between(g.ways, from, &Way::tilt)},
                           {between(g.ways, to, &Way::pan), between(g.ways, to, &Way::tilt)}, way);
       for (size_t k = 0; k < 3; k++) by[l][k] = any ? way[k] : NAN, most = std::max(most, any && isfinite(way[k]) ? fabs(way[k]) : 0);
+      for (int k = 0; k < 3; k++) body_most = std::max(body_most, any ? fabs(turned[k]) : 0);
     }
     if (most < c.least_deg) continue;
+    const double moved = head_moved(g.ways, a - g.ls.back() * 1000, b - g.ls.front() * 1000);
+    if (!isfinite(moved)) continue;
+    Pair* const* to = moved == 0 ? camera : body_most < c.least_deg ? head : nullptr;
+    if (to == nullptr) continue;
     const double seen[3] = {m.shift_x / 256.0, m.shift_y / 256.0, m.roll / 256.0};
-    Pair* const to[3] = {x, y, roll};
     for (size_t k = 0; k < 3; k++) {
       to[k]->at_s.push_back(b / 1e6), to[k]->seen.push_back(seen[k]);
       for (size_t l = 0; l < g.ls.size(); l++) to[k]->said[l].push_back(by[l][k]);
@@ -228,15 +248,22 @@ std::vector<Pair> pairs(const Recording& r, const state::Body& body, const std::
   if (g.motions.empty()) g.motions = motions;
   const auto& s = body.numbers.sources;
   const char* const attitude = "the board's attitude (PITCH, ROLL)";
-  const char* const camera = "the gyro and the head's keys";
+  const char* const camera = "the gyro, while his head is still";
+  const char* const head = "its keys as late as the model has the head follow them, while his body is still";
   const size_t n = g.ls.size();
+  // (held against the head as the model's servos alone have it follow; its pictures carry the camera's own lag too)
+  const double head_ms = body.numbers.model.head.late_ms + s.camera.lag_ms;
   std::vector<Pair> out = {empty("gyro pitch", "gyro", attitude, "deg", s.gyro.lag_ms, n), empty("gyro roll", "gyro", attitude, "deg", s.gyro.lag_ms, n),
                            g.joints,
                            empty("picture x", "camera", camera, "px", s.camera.lag_ms, n), empty("picture y", "camera", camera, "px", s.camera.lag_ms, n),
                            empty("picture roll", "camera", camera, "deg", s.camera.lag_ms, n),
-                           empty("distance", "ultrasonic", "his feet's push (POSE)", "mm", s.ultrasonic.lag_ms, n)};
+                           empty("distance", "ultrasonic", "his feet's push (POSE)", "mm", s.ultrasonic.lag_ms, n),
+                           empty("head x", "head", head, "px", head_ms, n), empty("head y", "head", head, "px", head_ms, n),
+                           empty("head roll", "head", head, "deg", head_ms, n)};
   tilts(g, &out[0], &out[1]);
-  sights(g, &out[3], &out[4], &out[5]);
+  Pair* const of_camera[3] = {&out[3], &out[4], &out[5]};
+  Pair* const of_head[3] = {&out[7], &out[8], &out[9]};
+  sights(g, of_camera, of_head);
   range(g, &out[6]);
   return out;
 }

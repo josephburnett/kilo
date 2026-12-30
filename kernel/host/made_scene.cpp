@@ -314,7 +314,7 @@ double echo_mm(const Room& room, const state::Body& body, const Where& where, co
       const Hit h = cast(room, at.at, way);
       if (!h.any || (best != 0 && h.far >= best)) continue;
       const Face& f = room.faces[(size_t)h.face];
-      if (fabs(dot(crossed(f.u, f.v), way)) >= least) best = h.far;
+      if (fabs(dot(crossed(f.u, f.v), way)) >= (f.steep > 0 ? sin(std::min(f.steep, 90.0) * kPi / 180) + (f.steep >= 90 ? 1 : 0) : least)) best = h.far;
     }
   }
   return best;

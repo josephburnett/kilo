@@ -120,12 +120,15 @@ def grid(s: flight.Stream) -> dict[str, Any] | None:
     events = Counter(P.GridEvent(r["event"]).name for r in ats)
     is_ = Counter(F(v & 3).name for v in cells.values())
     floor = sum(1 for v in cells.values() if v & 3 == F.FREE and v & 4)
+    # (floor taken on assumption, on a floor that gives no echo: bit 3, which before host.walk_format 40 was part of how sure)
+    new = any(r["walk_format"] >= 40 for r in s.records("START"))
+    assumed = sum(1 for v in cells.values() if v & 3 == F.FREE and v & 4 and v & 8) if new else 0
     rs = s.records("RANGE_GRID_RESIDUAL")
     G = P.RangeGridFlags
     both = [r for r in rs if r["flags"] & G.ECHO and r["flags"] & G.EXPECTED and not r["flags"] & G.FLOOR]
     ws = s.records("WHERE")
     return {"cell_mm": cell, "x0": x0, "y0": y0, "events": dict(events), "said": len(s.records("GRID_CELLS")),
-            "free": is_["FREE"], "blocked": is_["BLOCKED"], "floor_ends": is_["DROP"], "walkable": floor,
+            "free": is_["FREE"], "blocked": is_["BLOCKED"], "floor_ends": is_["DROP"], "walkable": floor, "assumed": assumed,
             "cells": {f"{i},{j}": v for (i, j), v in sorted(cells.items()) if v & 3},
             "he": [ws[-1]["x"], ws[-1]["y"], ws[-1]["heading"]] if ws else None,
             "range": {"readings": len(rs), "echoes": sum(bool(r["flags"] & G.ECHO) for r in rs), "floor": sum(bool(r["flags"] & G.FLOOR) for r in rs),
@@ -168,7 +171,8 @@ def footing(s: flight.Stream) -> dict[str, Any] | None:
             "ahead_most_mm": max((f["ahead"] for f in held), default=0), "back_most_mm": max((f["back"] for f in held), default=0),
             "turn_most_deg": max((max(f["left"], f["right"]) for f in held), default=0), "room_most_mm": max((f["room"] for f in held), default=0),
             "could_walk": sum(f["ahead"] > 0 for f in held), "could_turn": sum(max(f["left"], f["right"]) > 0 for f in held),
-            "last": ({k: fs[-1][k] for k in ("frame", "stood", "heard", "seen", "ahead", "back", "left", "right", "room", "carried")} if fs else None),
+            "answered": sum(bool(f["flags"] & G.ANSWERS) for f in fs), "assumed": sum(bool(f["flags"] & G.ASSUMED) for f in fs),
+            "last": ({k: fs[-1][k] for k in ("frame", "stood", "heard", "seen", "assumed", "ahead", "back", "left", "right", "room", "carried")} if fs else None),
             "off_feet": dict(Counter(P.OffFeet(o["by"]).name for o in off if o["by"] not in (P.OffFeet.NONE, P.OffFeet.POSED)))}
 
 
@@ -272,7 +276,7 @@ def text(r: dict[str, Any]) -> str:
             out.append(f"  truth      the made run '{x['made']}': where he said he was, {x['held']} pictures: {_n(x['place_mm'])} mm rms, {_n(x['place_most_mm'])} at most; "
                        f"{_n(x['heading_deg'], 2)} deg rms, {_n(x['heading_most_deg'], 2)} at most; no further off than he said in {100 * x['place_covered']:.0f} % and {100 * x['heading_covered']:.0f} %")
     if (g := r["grid"]) is not None:
-        out.append(f"  grid       {g['free']} cells free ({g['walkable']} of them floor he may walk on), {g['blocked']} blocked, {g['floor_ends']} where the floor did not "
+        out.append(f"  grid       {g['free']} cells free ({g['walkable']} of them floor he may walk on, {g['assumed']} of those on assumption), {g['blocked']} blocked, {g['floor_ends']} where the floor did not "
                    f"answer; a cell is {g['cell_mm']:.0f} mm; said in {g['said']} records; " + ", ".join(f"{k.lower().replace('_', ' ')} {v}" for k, v in g["events"].items()))
         out += ["             " + row for row in drawn(g)]
         if (x := g["range"]) is not None:
@@ -285,7 +289,8 @@ def text(r: dict[str, Any]) -> str:
             out.append(f"  footing    the floor he knew from where he stood, said {f['said']} times ({f['none']} with none, let go {f['cleared']} times): it let him walk in "
                        f"{f['could_walk']} and turn in {f['could_turn']}; at most {f['ahead_most_mm']} mm ahead, {f['back_most_mm']} back, a turn of {f['turn_most_deg']:.0f} deg; "
                        f"at the end {x['ahead']} mm ahead, {x['back']} back, {x['left']:.0f} deg left, {x['right']:.0f} right, from {x['stood']} places stood on, "
-                       f"{x['heard']} heard and {x['seen']} seen")
+                       f"{x['heard']} heard, {x['seen']} seen and {x['assumed']} assumed; the floor had answered in {f['answered']} of them, and the ground was taken on "
+                       f"assumption in {f['assumed']}")
         if f["off_feet"]:
             out.append("  off feet   moved by what his steps do not explain: " + ", ".join(f"{v} by a {k.lower()}" for k, v in f["off_feet"].items()))
     if (a := r["acts"]) is not None:

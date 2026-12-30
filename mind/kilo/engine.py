@@ -460,12 +460,6 @@ def roll_to_go(roll: float, left: bool) -> float:
     return core.lib().kc_roll_to_go(roll, int(left))
 
 
-def floor_mm(tilt_down_deg: float) -> float:
-    """The distance from which a reading is the floor, the beam tilted down this much (kernel/mind/perception/range.h
-    Range::floor_from); 0: the floor is not in view."""
-    return core.lib().kc_floor_mm(tilt_down_deg)
-
-
 def changed(body: BodyModel | None = None, **kw) -> BodyModel:
     """The model with fields changed for a study, a part's as ``tail__len=...``."""
     m = body or BODY

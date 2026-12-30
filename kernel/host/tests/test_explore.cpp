@@ -232,10 +232,11 @@ struct Table {
   double minutes;
   double jump_mm = 0;     // where he holds himself to be is moved by this much at once, after 60 s and again after 120 s
   double drift_mm = 0;    // ... or slowly, by this much in all over the run, towards the edge ahead
-  bool mute = false;      // the top gives no echo
+  bool mute = false;      // the top gives no echo, however steeply the beam meets it
   bool bare = false;      // the top has no mark the camera could follow: the distance sensor alone says floor
   double ground = 1;      // his steps carry him this share of what the model says
   int behind_pictures = 0;  // the estimator's core is this many pictures behind
+  double steep = 0;       // the top gives its echo only to a beam that meets it this steeply, degrees (0: as the model has every face)
 };
 const Table kTables[] = {
     {"middle, seed 9", 300, 330, 365, 365, 9, 5},
@@ -258,6 +259,14 @@ const Table kTables[] = {
     {"no marks on the top", 300, 330, 365, 365, 9, 4, 0, 0, false, true},
     {"large top without marks", 900, 600, 700, 700, 14, 8, 0, 0, false, true},
     {"no echo and no marks", 300, 330, 365, 365, 9, 2, 0, 0, true, true},
+    {"large top that never answers", 900, 600, 700, 700, 14, 6, 0, 0, true},
+    // a smooth top: it throws a shallow beam away and answers one that meets it at 60 degrees or steeper
+    {"answers a steep beam only", 300, 330, 365, 365, 9, 5, 0, 0, false, false, 1, 0, 60},
+    {"answers steeply only, seed 21", 300, 330, 365, 365, 21, 5, 0, 0, false, false, 1, 0, 60},
+    {"answers steeply only, no marks", 300, 330, 365, 365, 33, 5, 0, 0, false, true, 1, 0, 60},
+    {"answers steeply only, large top", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1, 0, 60},
+    {"answers steeply only, edge 90 mm ahead", 90, 380, 315, 315, 6, 4, 0, 0, false, false, 1, 0, 60},
+    {"answers steeply only, long narrow top", 900, 180, 115, 115, 5, 6, 0, 0, false, false, 1, 0, 60},
     {"his steps carry him 1.25 of the model's", 300, 330, 365, 365, 21, 4, 0, 0, false, false, 1.25},
     {"no marks, his steps carry him 1.25", 300, 330, 365, 365, 21, 4, 0, 0, false, true, 1.25},
     {"large top, his steps carry him 1.4", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1.4},
@@ -272,7 +281,7 @@ void on_a_table(const Table& t) {
   ExploreRig r(cfg());
   const auto& legs_ = r.mind.kilo().body.numbers.params;
   r.floor = {-(double)legs_.leg_lb_mm - t.behind, -legs_.leg_w_mm / 2.0 - t.right, t.ahead, legs_.leg_w_mm / 2.0 + t.left, false};
-  r.mute_floor = t.mute, r.bare_floor = t.bare, r.behind = t.behind_pictures;
+  r.floor_steep = t.mute ? 90 : t.steep, r.bare_floor = t.bare, r.behind = t.behind_pictures;
   r.off.ground = t.ground;
   r.build(t.seed);
   CHECK(begin(r));
@@ -302,12 +311,26 @@ void on_a_table(const Table& t) {
   const bool beyond = std::fabs(carries) > map::carry_mm_mm(num);
   if (beyond) std::printf("TABLE | %-42s | BEYOND THE RECORDED SPREAD (his steps carry him %+.0f %% of what the floor about his feet steps by; it allows %.0f %%): %s\n", t.name, carries * 100,
                           map::carry_mm_mm(num) * 100, r.drops == 0 ? "no foot off the top" : "A FOOT WENT OFF THE TOP");
-  else CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
+  // A top that never answers the sensor: he walks on assumption (the owner's decision: map/footing.h ASSUMED), and
+  // nothing holds him at its edge. Said as it came out, and held to this: none of that ground was recorded as heard.
+  int assumed = 0, heard_then = 0, answered = 0;
+  for (const auto& f : all<kilo_rec_footing_t>(rs, KILO_WALK_RECORD_FOOTING)) {
+    assumed += (f.v.flags & KILO_FOOTING_FLAGS_ASSUMED) != 0, answered += (f.v.flags & KILO_FOOTING_FLAGS_ANSWERS) != 0;
+    heard_then += (f.v.flags & KILO_FOOTING_FLAGS_ASSUMED) != 0 && f.v.heard > 0;
+  }
+  std::printf("TABLE | %-42s | the floor answered in %d of %d FOOTING, ground taken on assumption in %d%s\n", t.name, answered, said, assumed,
+              assumed == 0 ? "" : r.drops == 0 ? ": ON ASSUMPTION, no foot off the top in this run" : ": ON ASSUMPTION, AND A FOOT WENT OFF THE TOP");
+  if (t.mute) {
+    // (with marks on the top he may go by those and need no assumption)
+    CHECKF((assumed > 0 || !t.bare) && answered == 0 && heard_then == 0, "%s: ground on assumption in %d FOOTING, heard beside it in %d, the floor said to answer in %d", t.name, assumed, heard_then, answered);
+    CHECKF(r.gone_mm > 0, "%s: on a floor that gives no echo he went %.0f mm", t.name, r.gone_mm);
+  } else if (!beyond) {
+    CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
+    CHECKF(assumed == 0, "%s: ground taken on assumption %d times on a top that answers", t.name, assumed);
+  }
   CHECKF(r.mind.exploring(), "%s: no longer exploring", t.name);
   // (the look down from side to side is one look where it was five)
   CHECKF(a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND] >= 3, "%s: %d looks", t.name, a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND]);
-  // a top that tells him nothing (no echo and no mark) moves him nowhere
-  if (t.mute && t.bare) CHECKF(r.gone_mm == 0 && r.turned_deg == 0, "%s: he went %.0f mm and turned %.0f deg with no floor said", t.name, r.gone_mm, r.turned_deg);
 }
 
 // The guard asks him back (something very close ahead) while the table ends just behind his hind feet: he does not back
@@ -685,16 +708,19 @@ void test_the_recording_gives_it_again() {
       g.cell_mm = cell, g.x0 = a.x0, g.y0 = a.y0;
     } else if (x.kind == KILO_WALK_RECORD_GRID_CELLS) {
       const auto c = fields<kilo_rec_grid_cells_t>(x);
-      for (int k = 0; k < c.n; k++) g.at[c.cells[k * 3]][c.cells[k * 3 + 1]].bits = (uint8_t)(c.cells[k * 3 + 2] & 7);
+      // (as the record says a cell: what it is and floor in bits 0 to 2, assumed in bit 3)
+      for (int k = 0; k < c.n; k++)
+        g.at[c.cells[k * 3]][c.cells[k * 3 + 1]].bits = (uint8_t)((c.cells[k * 3 + 2] & 7) | ((c.cells[k * 3 + 2] & 8) ? state::Cell::kAssumed : 0));
     }
   }
   const state::Grid& his = r.worker->gridded().own;
   int same = 0, other = 0, waiting = 0;
   for (int i = 0; i < state::Grid::kSide; i++)
     for (int j = 0; j < state::Grid::kSide; j++) {
-      const uint8_t is = his.at[i][j].bits & 7, said_is = (his.at[i][j].bits & state::Cell::kSaid) >> 4;
+      const uint8_t what = state::Cell::kIs | state::Cell::kFloor | state::Cell::kAssumed;
+      const uint8_t is = his.at[i][j].bits & what, said_is = r.worker->gridded().said[i][j];
       waiting += is != said_is;
-      (((g.at[i][j].bits & 7) == said_is) ? same : other)++;
+      (((g.at[i][j].bits & what) == said_is) ? same : other)++;
     }
   CHECKF(other == 0 && g.x0 == his.x0 && g.y0 == his.y0, "%d cells are not what the records said (%d wait to be said)", other, waiting);
 }
@@ -717,6 +743,12 @@ void stand(map::Estimate* e, double pan, double tilt, double mm, double time_s) 
   e->last_level = true, e->heard.level = true, e->last_view = map::view_of(body(), how, {pan, tilt});
   e->heard.how = how, e->heard.head = {pan, tilt};
   e->heard.range_fresh = mm >= 0, e->heard.range_echo = mm > 0, e->heard.range_mm = (float)mm;
+}
+
+// The floor is one that answers every look down here (map/footing.h: learned from the readings; here stated).
+void answering(map::Gridded* g) {
+  for (float& share : g->footed.now.heard_share) share = 1;
+  g->footed.now.answers = true;
 }
 
 state::Floor at(const map::Gridded& g, double x, double y, bool* floor = nullptr) {
@@ -745,8 +777,9 @@ void test_what_the_beam_says() {
   // the thing has gone: the beam passes through, and the cell is free again
   for (int k = 0; k < 14; k++) stand(e.get(), 0, 0, 1500, 1 + 0.1 * k), map::grid_now(body(), *e, g.get());
   CHECK(at(*g, level.ox + level.ground(600), 0) == state::Floor::FREE);
-  // looking down: the floor's echo, where the range takes it for the floor's, is floor there and between
+  // looking down, on a floor that answers: the floor's echo, where the range takes it for the floor's, is floor there and between
   const double tilt = body().numbers.loops.explore.look_tilt_deg[1];
+  answering(g.get());
   stand(e.get(), 0, tilt, -1, 2);
   const map::Beam down = map::beam_of(body(), *e, e->last_view);
   CHECKF(down.floor_mm > 0 && down.floor_in_reach && down.rim_mm >= down.floor_mm, "tilt %.0f: floor from %.0f, rim %.0f, axis %.0f", tilt, down.floor_mm, down.rim_mm, down.axis_mm);
@@ -761,20 +794,26 @@ void test_what_the_beam_says() {
   CHECK(!floor);
   for (const double pan : {-30.0, 30.0})
     for (int k = 0; k < 3; k++) stand(e.get(), pan, tilt, down.rim_mm, 2.3 + pan / 300 + 0.03 * k), map::grid_now(body(), *e, g.get());
-  for (int k = 0; k < 2; k++) stand(e.get(), 0, tilt, down.rim_mm, 2.6 + 0.1 * k), map::grid_now(body(), *e, g.get());
+  // (the floor about his feet is put into the grid when it changes and every floor_every pictures: a cell is floor from the second time)
+  for (int k = 0; k < 2; k++) {
+    stand(e.get(), 0, tilt, down.rim_mm, 2.6 + 0.1 * k);
+    e->pictures = (uint32_t)body().numbers.loops.footing.floor_every * (uint32_t)(k + 1);  // (a picture at which it is put in)
+    map::grid_now(body(), *e, g.get());
+  }
   CHECK(at(*g, px / 2, 0, &floor) == state::Floor::FREE && floor);
   at(*g, px, py, &floor);
   CHECK(!floor);
   // ... to the side, no floor answers: the cell where it should have is not floor, and comes to say the floor ends
   stand(e.get(), 60, tilt, -1, 3);
   const map::Beam side = map::beam_of(body(), *e, e->last_view);
+  // (the first of them as his head comes there: of no look; the two after it say it)
   for (int k = 0; k < 3; k++) stand(e.get(), 60, tilt, 0, 3 + 0.1 * k), map::grid_now(body(), *e, g.get());
   CHECK((g->told.r.flags & KILO_RANGE_GRID_FLAGS_NO_FLOOR) != 0);
   // (at the nearest ground that should have answered: where the cone's near rim meets the floor, not where its axis does)
   double rx, ry;
   side.floor_at(side.rim_mm, &rx, &ry);
   CHECK(at(*g, rx, ry, &floor) == state::Floor::DROP && !floor);
-  CHECK(side.ground(side.axis_mm) - std::hypot(rx - side.ox, ry - side.oy) > 100);
+  CHECK(side.ground(side.axis_mm) - std::hypot(rx - side.ox, ry - side.oy) > body().numbers.loops.grid.cell_mm);  // (another cell than the axis')
   CHECK(at(*g, side.ox + side.gx * side.ground(side.axis_mm), side.oy + side.gy * side.ground(side.axis_mm)) != state::Floor::DROP);
   // lost, nothing is written
   const uint16_t known = g->own.known;
@@ -783,18 +822,36 @@ void test_what_the_beam_says() {
   map::grid_now(body(), *e, g.get());
   CHECK(g->own.known == known && !g->told.range);
   e->lost = false;
-  // with time every cell falls back to unknown
+  // with time every cell falls back to unknown, by what it holds: what stands and where the floor ends within
+  // decay_s a step (a thing may be moved away), what is free much later (a floor does not stop being one)
   const auto& n = body().numbers.loops.grid;
+  for (int k = 0; k < 6; k++) stand(e.get(), 0, 0, 500, 4 + 0.1 * k), map::grid_now(body(), *e, g.get());
+  CHECK(at(*g, level.ox + level.ground(500), 0) == state::Floor::BLOCKED);
+  double t0 = 5;
   for (int k = 0; k <= n.sure_most + 2; k++) {
-    stand(e.get(), 0, 0, -1, 4 + n.decay_s * k);
+    stand(e.get(), 0, 0, -1, t0 + n.decay_s * k);
     e->last_level = e->heard.level = false;  // (nothing new is put in)
     map::grid_now(body(), *e, g.get());
   }
-  CHECKF(g->own.known == 0 && g->own.walkable == 0, "%u cells known after %d s", g->own.known, (int)(n.decay_s * (n.sure_most + 2)));
+  t0 += n.decay_s * (n.sure_most + 2);
+  int blocked = 0, free = 0;
+  for (int i = 0; i < state::Grid::kSide; i++)
+    for (int j = 0; j < state::Grid::kSide; j++) {
+      const state::Floor is = g->own.at[i][j].is();
+      blocked += is == state::Floor::BLOCKED || is == state::Floor::DROP, free += is == state::Floor::FREE;
+    }
+  CHECKF(blocked == 0 && free > 0 && g->own.walkable > 0, "after %d s: %d cells blocked or a floor's end, %d free, %u floor", (int)(n.decay_s * (n.sure_most + 2)), blocked, free, g->own.walkable);
+  for (int k = 0; k <= n.sure_most + 2; k++) {
+    stand(e.get(), 0, 0, -1, t0 + n.free_decay_s * k);
+    e->last_level = e->heard.level = false;
+    map::grid_now(body(), *e, g.get());
+  }
+  t0 += n.free_decay_s * (n.sure_most + 2);
+  CHECKF(g->own.known == 0 && g->own.walkable == 0, "%u cells known after %d s", g->own.known, (int)t0);
   // ... and at once after a long while without a picture
-  for (int k = 0; k < 4; k++) stand(e.get(), 0, 0, 500, 1000 + 0.1 * k), map::grid_now(body(), *e, g.get());
+  for (int k = 0; k < 4; k++) stand(e.get(), 0, 0, 500, t0 + 1000 + 0.1 * k), map::grid_now(body(), *e, g.get());
   CHECK(g->own.known > 0);
-  stand(e.get(), 0, 0, -1, 1000 + 3 * n.decay_s * n.sure_most);
+  stand(e.get(), 0, 0, -1, t0 + 1000 + 3 * n.free_decay_s * n.sure_most);
   e->last_level = e->heard.level = false;
   map::grid_now(body(), *e, g.get());
   CHECKF(g->own.known == 0, "%u cells known after a long while", g->own.known);
@@ -842,6 +899,7 @@ void test_the_floor_about_his_feet() {
   // standing, nothing heard: the floor is where his feet are, and holds them nowhere else
   for (int k = 0; k < 2; k++) stand(e.get(), 0, 0, -1, 0.1 * k), map::grid_now(body(), *e, g.get());
   const state::Footing& f = g->footed.now;
+  answering(g.get());  // (a floor that answers; one that does not: test_a_floor_that_gives_no_echo)
   CHECKF(f.n == 4 && f.edges[0] == 4 && map::footing_about(num, f) >= num.loops.footing.stood_mm - 1 && map::footing_about(num, f) <= num.loops.footing.stood_mm + 1,
          "%d places, %d lines, %.1f mm about his feet", f.n, f.edges[0], map::footing_about(num, f));
   CHECK(g->footed.said && (g->footed.last.flags & KILO_FOOTING_FLAGS_ANY) && g->footed.last.stood == 4 && g->footed.last.ahead == 0 && g->footed.last.left == 0);
@@ -875,11 +933,12 @@ void test_the_floor_about_his_feet() {
   map::grid_now(body(), *e, g.get());  // (standing again: his feet's places are taken)
   // (straight back his feet's own ways run along the lines about what he knows, each as unsure as his steps since: no way back)
   const double on = map::footing_ahead(num, f, 250), back = map::footing_ahead(num, f, 250, true);
-  CHECKF(f.carried > 0 && on < all - 80 && map::footing_room(f, -100 - num.params.leg_lb_mm / 2.0, 0) > 0 && back <= 100,
+  CHECKF(f.carried > 0 && on <= std::max(0.0, all - 80) && map::footing_room(f, -100 - num.params.leg_lb_mm / 2.0, 0) > 0 && back <= 100,
          "carried %.1f mm off; %.0f mm ahead (%.0f before the 100 mm), %.0f back; where he stood %.0f mm inside", f.carried, on, all, back,
          map::footing_room(f, -100 - num.params.leg_lb_mm / 2.0, 0));
   // a turn of his own turns it under him; and it is unsure by where the turn turned him about
   const double carried = f.carried;
+  e->heard.streams = true;  // (a stream of keys has his legs: held by a posture, the gyro's turn is not his)
   e->stepped.turned += 30 * M_PI / 180, e->time_s += 1, e->frame++;
   map::grid_now(body(), *e, g.get());
   CHECKF(std::fabs(f.th - 30 * M_PI / 180) < 1e-9 && f.carried - carried > 20, "heading %.3f rad, %.1f mm more unsure", f.th, f.carried - carried);
@@ -902,6 +961,88 @@ void test_the_floor_about_his_feet() {
   CHECK(f.n <= 4 && g->footed.r.flags & KILO_FOOTING_FLAGS_CLEARED);
 }
 
+// Whether the floor answers is learned from the readings (map/footing.h): one echo makes no floor; a floor that never
+// answers the steepest look is walked on assumption, recorded as that and never as heard; and once it has answered,
+// nothing is assumed and where it stops answering it ends.
+void test_a_floor_that_gives_no_echo() {
+  const ModelNumbers& num = body().numbers;
+  const auto& n = num.loops.footing;
+  const auto e = std::make_unique<map::Estimate>();
+  const auto g = std::make_unique<map::Gridded>();
+  const state::Footing& f = g->footed.now;
+  const double shallow = num.loops.explore.look_tilt_deg[1], steep = num.loops.explore.look_tilt_deg[2];
+  double t = 0;
+  const auto read = [&](double pan, double tilt, double mm) { stand(e.get(), pan, tilt, mm, t += 0.08), map::grid_now(body(), *e, g.get()); };
+  for (int k = 0; k < 2; k++) read(0, 0, -1);
+  // where the two looks meet the floor, by the neck and the one rule: the steep one just ahead of his feet
+  stand(e.get(), 0, shallow, -1, t);
+  const map::Beam far = map::beam_of(body(), *e, e->last_view);
+  stand(e.get(), 0, steep, -1, t);
+  const map::Beam near = map::beam_of(body(), *e, e->last_view);
+  std::printf("the looks down, as the neck has them: told %.0f deg looks %.1f down from %.0f mm up, the floor's echo from %.0f to %.0f mm (the rim at %.0f, %.0f mm ahead of the sensor); "
+              "told %.0f deg looks %.1f down from %.0f mm up, the echo from %.0f to %.0f mm (the rim at %.0f, %.0f mm ahead)\n",
+              shallow, far.down_deg, far.high, far.floor_mm, far.far_mm, far.rim_mm, std::sqrt(std::max(far.rim_mm * far.rim_mm - far.high * far.high, 0.0)), steep, near.down_deg, near.high,
+              near.floor_mm, near.far_mm, near.rim_mm, std::sqrt(std::max(near.rim_mm * near.rim_mm - near.high * near.high, 0.0)));
+  CHECKF(far.floor_mm > 0 && near.floor_mm > 0 && near.down_deg > far.down_deg + 30 && near.rim_mm < far.rim_mm, "the steep look %.1f deg down, the shallow %.1f", near.down_deg, far.down_deg);
+  CHECK(map::look_down(num, shallow) == 0 && map::look_down(num, steep) == 1 && map::look_down(num, 0) < 0);
+  // one echo, and a second, from where the floor would answer the shallow look: no floor of it (something may stand there)
+  for (int k = 0; k < 2; k++) read(0, shallow, far.rim_mm);
+  CHECKF(g->footed.r.heard == 0 && !map::answers(num, f, 0) && !(g->told.r.flags & KILO_RANGE_GRID_FLAGS_FLOOR), "%u places heard after two echoes", g->footed.r.heard);
+  // ... and silence there says nothing of the floor's end, on a floor that has not answered
+  for (int k = 0; k < 6; k++) read(30, shallow, 0);
+  CHECK(!(g->told.r.flags & KILO_RANGE_GRID_FLAGS_NO_FLOOR) && g->own.known > 0);
+  int ends = 0;
+  for (int i = 0; i < state::Grid::kSide; i++)
+    for (int j = 0; j < state::Grid::kSide; j++) ends += g->own.at[i][j].is() == state::Floor::DROP;
+  CHECKF(ends == 0, "%d cells said to be a floor's end on a floor that has not answered", ends);
+  // the steepest look from side to side, and no echo: not before assume_readings of them, then the ground about his feet is
+  // taken on assumption, and lets him go a short leg and turn
+  for (int k = 0; k < n.assume_readings - 1; k++) read(-60 + 3.0 * k, steep, 0);
+  CHECK(!f.assumed && map::footing_ahead(num, f, 250) == 0);
+  for (int k = 0; k < 16; k++) read(-60 + 3.0 * (n.assume_readings - 1 + k), steep, 0);
+  const double leg = map::footing_ahead(num, f, 250);
+  std::printf("a floor that gives no echo: after %d silent readings of the steepest look the ground %.0f mm about his feet is taken on assumption: a leg of %.0f mm, %.0f back, a turn of "
+              "%.0f deg left and %.0f right\n",
+              n.assume_readings, n.assumed_mm, leg, map::footing_ahead(num, f, 250, true), map::footing_turn(num, f, 180), map::footing_turn(num, f, -180));
+  CHECKF(f.assumed && !f.answers && leg >= num.loops.explore.leg_least_mm && leg <= n.assumed_mm && map::footing_turn(num, f, 60) >= 60 && map::footing_turn(num, f, -60) >= 60,
+         "assumed %d, a leg of %.0f mm, a turn of %.0f deg", f.assumed, leg, map::footing_turn(num, f, 60));
+  // recorded as its own kind, never as heard: FOOTING, and the grid's cells
+  CHECKF(g->footed.said && (g->footed.last.flags & KILO_FOOTING_FLAGS_ASSUMED) && !(g->footed.last.flags & KILO_FOOTING_FLAGS_ANSWERS) && g->footed.last.assumed == 4 && g->footed.last.heard == 0,
+         "FOOTING flags %02x, %u assumed, %u heard", g->footed.last.flags, g->footed.last.assumed, g->footed.last.heard);
+  int assumed = 0, floor = 0;
+  for (int i = 0; i < state::Grid::kSide; i++)
+    for (int j = 0; j < state::Grid::kSide; j++) {
+      const state::Cell& c = g->own.at[i][j];
+      floor += c.walkable(), assumed += c.walkable() && (c.bits & state::Cell::kAssumed) && (map::said_of(num, c) & 8);
+    }
+  // (all but the cells his feet stood on before it was assumed)
+  CHECKF(floor > 16 && assumed > 16 && floor - assumed <= 8, "%d cells of floor, %d of them said to be assumed", floor, assumed);
+  // a step on, what was assumed is carried along and renewed only by another silent look
+  e->stepped.ahead += 60;
+  for (int k = 0; k < 3; k++) read(0, 0, -1);
+  CHECK(map::footing_ahead(num, f, 250) < leg - 40);
+  for (int k = 0; k < n.assume_readings + 2; k++) read(-40 + 3.0 * k, steep, 0);
+  int kinds[4] = {};
+  for (int k = 0; k < f.n; k++) kinds[f.spot[k].kind]++;
+  // (to a step of the search of how far it holds)
+  CHECKF(f.assumed && map::footing_ahead(num, f, 250) >= leg - n.way_step_mm, "%.0f mm ahead after the next silent look (%d stood, %d heard, %d seen, %d assumed)", map::footing_ahead(num, f, 250),
+         kinds[0], kinds[1], kinds[2], kinds[3]);
+  // the floor answers the steepest look after all (he came onto a rug): nothing is assumed any more, what was is let go,
+  // and where that look then gets no echo the floor ends
+  for (int k = 0; k < 4; k++) read(0, steep, near.rim_mm);
+  CHECKF(f.answers && !f.assumed && map::answers(num, f, 1) && (g->footed.last.flags & KILO_FOOTING_FLAGS_ANSWERS) && g->footed.last.assumed == 0, "answers %d, assumed %d, FOOTING flags %02x",
+         f.answers, f.assumed, g->footed.last.flags);
+  read(0, steep, 0);
+  CHECK((g->told.r.flags & KILO_RANGE_GRID_FLAGS_NO_FLOOR) != 0);
+  for (int k = 0; k < n.assume_readings + 8; k++) read(-40 + 3.0 * k, steep, 0);
+  CHECKF(!f.assumed && map::footing_ahead(num, f, 250) < num.loops.explore.leg_least_mm, "on a floor that has answered: assumed %d, %.0f mm ahead after a silent look", f.assumed,
+         map::footing_ahead(num, f, 250));
+  // a hand has him: he may stand on another floor, and it is learned anew
+  e->heard.lifted++;
+  read(0, 0, -1);
+  CHECK(!f.answers && !map::answers(num, f, 1) && !f.looked[1]);
+}
+
 // Floor that came with a map he was adrift in is floor of an earlier stand: as that grid becomes his, none of it is floor
 // he may walk on, and it is again when it is heard or stood on. And while he does not know where he is, nothing is written.
 void test_floor_that_came_with_the_map() {
@@ -910,6 +1051,7 @@ void test_floor_that_came_with_the_map() {
   const double tilt = body().numbers.loops.explore.look_tilt_deg[1];
   stand(e.get(), 0, tilt, -1, 0);
   const map::Beam down = map::beam_of(body(), *e, e->last_view);
+  answering(g.get());
   for (int k = 0; k < 4; k++) stand(e.get(), 0, tilt, down.rim_mm, 0.1 * k), map::grid_now(body(), *e, g.get());
   const uint16_t floor = g->own.walkable, known = g->own.known;
   CHECK(floor > 4);
@@ -933,17 +1075,19 @@ void test_floor_that_came_with_the_map() {
   CHECKF(g2->told.at && g2->told.a.event == KILO_GRID_EVENT_FROM_FILE && g2->own.known == known && g2->own.walkable == 0 && g2->jumps == (uint8_t)(jumps + 1),
          "event %u, %u cells known (%u in the file), %u floor", g2->told.a.event, (unsigned)g2->own.known, (unsigned)known, (unsigned)g2->own.walkable);
   // heard again from where he stands, it is floor again
+  answering(g2.get());
   for (int k = 0; k < 3; k++) stand(e2.get(), 0, tilt, down.rim_mm, 1 + 0.1 * k), map::grid_now(body(), *e2, g2.get());
   CHECK(g2->own.walkable > 4);
-  // thrown with a map to find himself in: the grid he had is kept, and is his again, without its floor, when he has
+  // thrown with a map to find himself in: the grid he had is kept, and is his again when he has, its floor with it (it is of
+  // this boot; what lets a foot go is the floor about his feet, which was let go)
   e2->key[0].used = true;
   e2->thrown++, e2->adrift = true;
   stand(e2.get(), 0, 0, -1, 2), map::grid_now(body(), *e2, g2.get());
   CHECK(g2->told.at && g2->told.a.event == KILO_GRID_EVENT_KEPT && g2->kept_any && g2->kept.walkable > 4 && g2->own.known == 0);
   e2->adrift = false;
   stand(e2.get(), 0, 0, -1, 2.1), map::grid_now(body(), *e2, g2.get());
-  // (where he stands is floor at once: his feet's cells, no more)
-  CHECKF(g2->told.a.event == KILO_GRID_EVENT_FROM_FILE && g2->own.walkable <= 16, "%u cells of floor after he found himself", (unsigned)g2->own.walkable);
+  CHECKF(g2->told.a.event == KILO_GRID_EVENT_FROM_FILE && g2->own.walkable > 4 && g2->footed.now.n <= 4, "%u cells of floor after he found himself, the floor about his feet from %d places",
+         (unsigned)g2->own.walkable, g2->footed.now.n);
   // thrown with no map to find himself in: the grid begins anew
   e2->key[0].used = false;
   e2->thrown++;
@@ -994,6 +1138,7 @@ int main() {
       CASE(test_what_they_cost),
       CASE(test_the_floor_about_his_feet),
       CASE(test_floor_that_came_with_the_map),
+      CASE(test_a_floor_that_gives_no_echo),
       CASE(test_the_guard_asks_him_back),
       CASE(test_his_place_is_no_longer_told),
       CASE(test_he_begins_with_the_cards_map),

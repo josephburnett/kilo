@@ -44,10 +44,6 @@ inline bool adjust_due(const Estimate& where) { return where.key_new || where.as
 
 void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out);
 
-// How high his body's origin is, as where_now takes it: by the legs' keys at that tick while a stream has them, else as he
-// stands (pitch, roll: the body's own, state/view.h Where).
-double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll);
-
 }  // namespace map
 }  // namespace kilo
 

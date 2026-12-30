@@ -33,6 +33,7 @@
 #include "proto/kilo_protocol.h"
 #include "state/pose.h"
 #include "state/reading.h"
+#include "state/view.h"
 
 namespace kilo {
 namespace state {
@@ -49,7 +50,7 @@ struct Sensed {
   perception::Range range;
   perception::Approach approach;
   intent::Estimator estimator;
-  // From where on a reading of the distance sensor is the floor: 0 no floor in view, < 0 every reading.
+  // From where on a reading of the distance sensor is the floor (floor_seen()): 0 no floor in view, < 0 every reading.
   double floor_mm = 0;
   bool reflex = false;
   bool board_rest = false;
@@ -82,6 +83,9 @@ struct Sensed {
 
 // The stage. sensed: what it made of the readings before.
 void state_estimate(const Body& body, const Reading& reading, const Prior& prior, const Sent& sent, Sensed* sensed);
+// The floor's echo for the beam at a reading (state/view.h floor_echo, the one rule): the sensor as high above the floor
+// as the keys of his legs have him stand. Nothing: the beam does not look at the floor.
+FloorEcho floor_seen(const Body& body, const Reading& r, const Sent& sent, const Beam& beam);
 // What the stage says at that reading, as it is recorded: how still he is (STILL), how far off what is ahead is
 // (RANGE), whether it comes at him (APPROACH: when its state changes), how far his attitude is from the model's for the
 // posture he is held to be in (POSTURE_ERROR: intent/estimate.h Residual).

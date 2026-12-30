@@ -316,6 +316,12 @@ $(MADE_TESTS:%=$(B)/%): $(B)/%: tests/%.cpp $(MADE_OBJS) $(FAST_OBJS) $(FROZEN_H
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -MMD -MP $< $(MADE_OBJS) $(FAST_OBJS) -o $@
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
+# The made rooms on the live model (the neck, the lens and the delays as his recordings have them): `make build/live/test_explore`.
+# Not part of `check`, whose tests stay on the frozen model: run by hand, to hold what moves him by sight to the body he has.
+# (the library's own objects: the mind, the made runs and rooms)
+$(B)/live/%: tests/%.cpp $(LIB_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP $< $(LIB_OBJS) -o $@
 EXACT_TEST_OBJS := $(EXACT_SRCS:%.cpp=$(B)/frz/dbl/%.o) $(B)/frz/mind/proto/crc16.o
 $(B)/test_fit: tests/test_fit.cpp $(EXACT_TEST_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(DBL) -MMD -MP $< $(EXACT_TEST_OBJS) -o $@

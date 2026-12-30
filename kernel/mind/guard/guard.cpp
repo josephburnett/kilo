@@ -172,6 +172,7 @@ void DistanceGuard::set_action(Action a, const char* why) {
 
 // The quick stop of whatever walk runs, then (Stopping) sit and the sitting variant.
 void DistanceGuard::quick_stop(uint64_t now, const char* why) {
+  stop_known_ = false;
   req_.halt_walk();
   deadline_ = now + (uint64_t)(remote::stop_timeout_s(walker_.solver().model(), (double)walker_.solver().timing().period_ms) * 1e6);
   set_action(Action::Stopping, why);
@@ -291,7 +292,11 @@ void DistanceGuard::poll() {
         stops_++;
         red_new_ = blue_new_ = false;
         decide(state, "the quick stop");
+        // (what he walks at is something he already has standing there: the walk is stopped as for anything, and he is
+        // not sat down for it afterwards)
+        const bool known = host_ != nullptr && host_->known_thing();
         quick_stop(now, zone_ == Zone::Red ? "very close: the quick stop" : "too close: the quick stop");
+        stop_known_ = known;
         return;
       }
       if (wk == Walk::Turn) {
@@ -343,6 +348,10 @@ void DistanceGuard::poll() {
       decide(state, "stopping");
       if (owner_.walking() && now < deadline_) return;
       if (owner_.walking()) req_.abort_walk("the guard's stop took too long");
+      if (stop_known_) {
+        set_action(Action::Holding, "stopped at what stands there in his grid: he stays up");
+        return;
+      }
       if (host_ != nullptr) host_->sit_and_behave();
       set_action(Action::Holding, "stopped: sitting, the behaviour runner's sitting variant");
       return;

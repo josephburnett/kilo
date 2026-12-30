@@ -60,8 +60,9 @@ struct ExploreRig : MindRig {
     uint32_t gathered_us() const override { return us; }
   } dim;
   made::Room room;
-  made::Room quiet;             // the same without the floor he stands on: what the sensor hears when that floor gives no echo
-  bool mute_floor = false;      // the floor he stands on throws the sound away
+  // The floor he stands on throws the distance sensor's sound back only to a beam that meets it this steeply (degrees; 0: as
+  // the model has every face, made_scene.h Face::steep): a smooth floor answers a steep look and not a shallow one; 90: never.
+  double floor_steep = 0;
   bool bare_floor = false;      // ... and has no mark on it that the camera could follow
   double drift_mm_s[2] = {0, 0};  // where he holds himself to be is moved this fast, by a hand on the estimator (RigWorker::shift)
   int behind = 0;               // the estimator's core is this many pictures behind: it gets each that much later
@@ -95,7 +96,7 @@ struct ExploreRig : MindRig {
   // ---- the room ----
   void build(uint32_t seed) {
     made::Dice d(seed);
-    room = made::Room(), quiet = made::Room();
+    room = made::Room();
     points.clear();
     const auto pattern = [&] { return made::Pattern{d.next() | 1u, 60, 120, 80}; };
     room.floor(floor.x0, floor.y0, floor.x1, floor.y1, pattern());
@@ -112,7 +113,7 @@ struct ExploreRig : MindRig {
       room.wall(floor.x0 - 1500, floor.y0 - 1500, floor.x0 - 1500, floor.y1 + 1500, 1500, pattern(), -700);
     }
     for (const Stands& s : things) room.box(s.x, s.y, s.heading, s.deep, s.wide, s.high, pattern());
-    quiet.faces.assign(room.faces.begin() + 1, room.faces.end());  // (the floor he stands on is the first face)
+    room.faces[0].steep = floor_steep;  // (the floor he stands on is the first face)
     // points on every face: about one to each 60 mm square of it (the patterns of the drawn rooms give as many corners), at least six
     for (size_t f = 0; f < room.faces.size(); f++) {
       const made::Face& face = room.faces[f];
@@ -155,7 +156,7 @@ struct ExploreRig : MindRig {
     state::Where w;
     state::body_attitude(mind.kilo().body, t.pitch / 16.0, t.roll / 16.0, &w);
     // (as high as the estimator itself has him by the keys of his legs: the truth here is the model's)
-    w.height = map::height_at(mind.kilo().body, mind.kilo().now.sent, mind.kilo().now.reading, t.tick, w.pitch, w.roll);
+    w.height = cross::height_at(mind.kilo().body, mind.kilo().now.sent, mind.kilo().now.reading, t.tick, w.pitch, w.roll);
     w.x = x, w.y = y, w.heading = heading;
     for (size_t k = 1; t_us != 0 && k < was.size(); k++) {
       const Was &a = was[k - 1], &b = was[k];
@@ -246,7 +247,7 @@ struct ExploreRig : MindRig {
     body.rate_yaw = (int16_t)std::lround(turn_dps * 16);
     // the distance sensor: a new reading every fourth tick, as the board has it
     if (body.tick % 4 == 0) {
-      double mm = made::echo_mm(mute_floor ? quiet : room, mind.kilo().body, where(), head());
+      double mm = made::echo_mm(room, mind.kilo().body, where(), head());
       if (mm > mind.kilo().body.numbers.loops.range.max_mm) mm = 0;
       body.dist_mm = (uint16_t)std::lround(mm);
       body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
@@ -257,6 +258,13 @@ struct ExploreRig : MindRig {
     const auto& p = mind.kilo().body.numbers.params;
     const double a = heading * M_PI / 180, fx = x - std::cos(a) * p.leg_lb_mm / 2, fy = y - std::sin(a) * p.leg_lb_mm / 2;
     const bool hit = blocked(fx, fy, p.leg_w_mm / 2.0) || blocked(x, y, p.leg_w_mm / 2.0);
+    if (hit && !in_thing) {  // (said as it happens: what he was doing, and what the guard had)
+      const engine::Walker& w = mind.walker();
+      const state::Head h = head();
+      std::printf("  BUMP at %.1f s: he at %.0f, %.0f heading %.0f; %s; head pan %.0f tilt %.0f; the sensor read %u mm, the guard had the floor from %.0f mm and %s\n",
+                  (double)body.clock.t / 1e6, x, y, heading, !w.active() ? "not walking" : w.goal().direction == engine::Direction::Forward ? "walking ahead" : w.goal().direction == engine::Direction::Back ? "walking back" : "turning",
+                  h.pan, h.tilt, (unsigned)body.dist_mm, mind.kilo().now.sensed.floor_mm, guard::action_name(mind.guard().action()));
+    }
     bumps += hit && !in_thing, in_thing = hit;
     // his four feet, as the model has his legs: each against the floor's end
     bool fell = false;
@@ -265,6 +273,21 @@ struct ExploreRig : MindRig {
       const double tx = x + std::cos(a) * ahead - std::sin(a) * left, ty = y + std::sin(a) * ahead + std::cos(a) * left;
       least_edge = std::min(least_edge, std::min(std::min(tx - floor.x0, floor.x1 - tx), std::min(ty - floor.y0, floor.y1 - ty)));
       fell = fell || no_floor(tx, ty);
+    }
+    if (fell && !off_floor) {  // (said as it happens: what he was doing, and the floor he held to know)
+      const engine::Walker& w = mind.walker();
+      const state::Head h = head();
+      const state::Around& ar = *mind.kilo().around;
+      const state::Footing& f = ar.footing;
+      int kinds[4] = {};
+      for (int k = 0; k < f.n; k++) kinds[f.spot[k].kind]++;
+      const ModelNumbers& num = mind.kilo().body.numbers;
+      std::printf("  FOOT OFF at %.1f s: he at %.0f, %.0f heading %.0f (the floor from %.0f, %.0f to %.0f, %.0f); %s; head pan %.0f tilt %.0f; he held himself at %.0f, %.0f heading %.0f; "
+                  "the floor about his feet: %d stood, %d heard, %d seen, %d assumed; it held %.0f mm ahead, %.0f back, a turn of %.0f left, %.0f right; answers %d, shares %.2f %.2f\n",
+                  (double)body.clock.t / 1e6, x, y, heading, floor.x0, floor.y0, floor.x1, floor.y1,
+                  !w.active() ? "not walking" : w.goal().direction == engine::Direction::Forward ? "walking ahead" : w.goal().direction == engine::Direction::Back ? "walking back" : "turning",
+                  h.pan, h.tilt, ar.here.x, ar.here.y, ar.here.heading, kinds[0], kinds[1], kinds[2], kinds[3], map::footing_ahead(num, f, 250), map::footing_ahead(num, f, 250, true),
+                  map::footing_turn(num, f, 180), map::footing_turn(num, f, -180), f.answers, f.heard_share[0], f.heard_share[1]);
     }
     drops += fell && !off_floor, off_floor = fell;
   }

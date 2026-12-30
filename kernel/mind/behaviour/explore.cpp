@@ -95,9 +95,12 @@ bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
       return false;
     }
   } else {
-    // as far as the floor he knows holds his feet, less what he goes before a stale place is seen to be one
-    go_ = d_min((double)act_.leg_mm, map::footing_ahead(num_, f, n_.leg_most_mm) - n_.fresh_s * n_.walk_mm_s);
-    if (go_ < n_.leg_least_mm) {
+    // as far as the floor he knows holds his feet, less what he goes before a stale place is seen to be one; where the
+    // floor answers the look he walks with (head_for), as far as was chosen: it is heard on the way, and the leg ends
+    // where it stops answering ahead (step)
+    const double held = map::footing_ahead(num_, f, n_.leg_most_mm) - n_.fresh_s * n_.walk_mm_s;
+    go_ = map::answers(num_, f, 0) ? (double)act_.leg_mm : d_min((double)act_.leg_mm, held);
+    if (held < n_.leg_least_mm || go_ < n_.leg_least_mm) {
       end(ctx, KILO_ACT_EVENT_UNSAFE);
       return false;
     }
@@ -121,11 +124,14 @@ void Explore::stop(Context& ctx, uint8_t event) {
   phase_ = Phase::Stop, phase_at_ = ctx.now;
 }
 
-// The head for what his legs do next: level and straight ahead (the distance sensor is on it: the guard sees what he
-// walks into).
-void Explore::head_for(Context& ctx) {
-  if (!look(ctx, 0, n_.look_tilt_deg[0], n_.look_dwell_s)) head_until_ = ctx.now;
+// The head for what his legs do next: straight ahead, and level (the distance sensor is on it: the guard sees what he
+// walks into). Where the floor answers the first look down he walks with his head held so: the floor is heard on the way,
+// and the guard still sees what stands nearer than the floor's echo (state/view.h floor_echo: the one rule both go by).
+void Explore::head_for(Context& ctx, const state::Around& a) {
+  const bool hears = walks(act_.act) && map::answers(num_, a.footing, 0);
+  if (!look(ctx, 0, n_.look_tilt_deg[hears ? 1 : 0], n_.look_dwell_s)) head_until_ = ctx.now;
   ahead_at_ = -1;
+  hears_ = hears, walk_pan_ = 0;
 }
 
 void Explore::begin(Context& ctx, const state::Around& a) {
@@ -155,7 +161,7 @@ void Explore::begin(Context& ctx, const state::Around& a) {
     return;
   }
   // his legs are asked for: standing, and the head where the turn or the leg wants it
-  head_for(ctx);
+  head_for(ctx, a);
   phase_ = Phase::Stand, phase_at_ = ctx.now, until_ = ctx.now + n_.stand_wait_s;
 }
 
@@ -222,10 +228,20 @@ void Explore::step(Context& ctx, const state::Around& a) {
         stop(ctx, no);
         return;
       }
+      // Hearing the floor as he goes: his head, held down, goes from one side to the other and back (the pans next to
+      // straight ahead), so that the floor is heard as wide as both front feet's ways and not along one line.
+      if (hears_ && head_there(ctx)) {
+        const int mid = (int)(sizeof n_.look_pan_deg / sizeof n_.look_pan_deg[0]) / 2;
+        walk_pan_ = walk_pan_ > 0 ? n_.look_pan_deg[mid - 1] : n_.look_pan_deg[mid + 1];
+        look(ctx, walk_pan_, n_.look_tilt_deg[1], 0);
+      }
       // how far his own steps have him along the leg, and how far ahead the floor he knows still holds his feet: for the
       // stop's own way, and what he goes before a stale place is seen to be one
       const double gone = (f.x - from_x_) * (double)planner::m_cos((real)from_th_) + (f.y - from_y_) * (double)planner::m_sin((real)from_th_);
-      if (gone >= go_ - n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_DONE);
+      // (walked with the head down, the leg goes on only while the floor keeps answering ahead: where it stops
+      // answering it ends, whatever else says there is floor)
+      if (hears_ && !map::answers(num_, f, 0)) stop(ctx, gone >= n_.leg_least_mm - n_.stop_short_mm ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE);
+      else if (gone >= go_ - n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_DONE);
       else if (map::footing_ahead(num_, f, n_.leg_most_mm) < n_.stop_short_mm + n_.fresh_s * n_.walk_mm_s)
         stop(ctx, gone >= n_.leg_least_mm - n_.stop_short_mm ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE);  // (the leg is as long as the floor he heard)
       else if (now >= until_) stop(ctx, KILO_ACT_EVENT_TIMEOUT);

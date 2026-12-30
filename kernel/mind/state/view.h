@@ -87,11 +87,27 @@ Frame3 camera_in_world(const Body& body, const Where& w, const Head& h);
 Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h);
 
 // Which way the distance sensor's beam goes when the body's attitude is this (TELEMETRY's pitch and roll, degrees) and the
-// head's servos are told `h`: degrees below level, and to the left of where his body points.
+// head's servos are told `h`: degrees below level, and to the left of where his body points; and how far above his
+// body's origin it leaves (mm).
 struct Beam {
-  double down = 0, left = 0;
+  double down = 0, left = 0, rise = 0;
 };
 Beam beam_of(const Body& body, double pitch, double roll, const Head& h);
+
+// The floor's echo: the one rule of what the distance sensor reads of a level floor, for a beam that leaves `high` mm
+// above it and looks `down` degrees below level. The range (and so the guard), the grid, the floor about his feet and
+// the looks that are chosen all ask here. The floor comes into the beam where the cone's near rim meets it (rim), nearer
+// than the axis does (axis); a reading from [loops.range] floor_share of that on, and no further than where the cone's
+// far rim meets it (no shallower than the sensor hears a face at all: sensor_hears) and [loops.grid] floor_far_pct more,
+// is the floor's. Nearer, it is something that stands before the floor; further, the floor did not answer there.
+struct FloorEcho {
+  double from = 0;                   // mm along the beam; 0: the beam does not look at the floor
+  double rim = 0, axis = 0, far = 0;
+  bool in_reach = false;             // its axis meets the floor within what the sensor measures
+  bool looks() const { return from > 0; }
+  bool is(double reading_mm) const { return from > 0 && reading_mm >= from && reading_mm <= far; }
+};
+FloorEcho floor_echo(const Body& body, double down_deg, double high_mm);
 
 // How far clockwise what a camera sees is turned from upright, degrees: 0 when down in the world is down in its picture.
 double upright_deg(const Frame3& camera_in_world);

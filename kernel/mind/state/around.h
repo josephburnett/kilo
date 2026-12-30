@@ -62,9 +62,11 @@ enum class Floor : uint8_t {
   DROP = KILO_FLOOR_DROP,        // the floor did not answer where the beam should have met it: it may end there
 };
 struct Cell {
-  enum : uint8_t { kIs = 0x03, kFloor = 0x04, kNoFloor = 0x08, kSaid = 0x70 };
+  enum : uint8_t { kIs = 0x03, kFloor = 0x04, kNoFloor = 0x08, kAssumed = 0x10 };
   int8_t odds = 0;             // steps: + something stands there (kNoFloor: the floor ends there), - nothing does
-  uint8_t bits = 0;            // kIs: what it is (Floor); kFloor: floor he has stood on, heard or seen marks on; kSaid: as last recorded
+  // kIs: what it is (Floor); kFloor: floor he may walk on: he has stood on it, heard it or seen marks on it, or (kAssumed
+  // with it) nothing has said so and it is taken as floor on assumption (map/footing.h ASSUMED)
+  uint8_t bits = 0;
   Floor is() const { return (Floor)(bits & kIs); }
   // Floor he may walk on: nothing stands there, and something has said that there is floor.
   bool walkable() const { return (bits & (kIs | kFloor)) == ((uint8_t)Floor::FREE | kFloor); }
@@ -109,7 +111,11 @@ struct Choice {
 // him through. It does not go by where the map has him.
 struct Footing {
   static constexpr int kSpots = 64;
-  enum : uint8_t { STOOD, HEARD, SEEN };  // a foot of his stands or stood there; the distance sensor heard the floor there; a mark on the floor is seen there
+  // a foot of his stands or stood there; the distance sensor heard the floor there; a mark on the floor is seen there; nothing
+  // has said it: taken as floor on assumption, on a floor that gives the sensor no echo (map/footing.h)
+  enum : uint8_t { STOOD, HEARD, SEEN, ASSUMED };
+  // The looks down at the floor he chooses among ([loops.explore] look_tilt_deg past the level one), the steepest last.
+  static constexpr int kLooks = 2;
   struct Spot {
     float x = 0, y = 0;        // mm, in that frame
     float off = 0;             // mm: how far off that its source may have it, any way ...
@@ -125,6 +131,16 @@ struct Footing {
   // (rad), and the two as one length (mm) for what is said of it.
   double cx = 0, cy = 0, swung = 0, carried = 0;
   uint16_t stand = 0;          // counts on each time he has come to stand somewhere else
+  // Whether the floor answers the sensor here: for each look down, the share of its last readings (head at rest) that were
+  // the floor's echo, 0 to 1; whether it has been looked that way at all, and where he had got to when last
+  // (`carried` then). And `answers`: the floor has been heard for sure since a hand last had him (the steepest look, which
+  // hears the floor where any look can, had its echo; or a shallower one had it all through a look from side to side). On a floor that has answered, a foot goes only where it was heard, and where it stops answering
+  // is its end; on one that never has, the ground about him is taken as floor on assumption (ASSUMED).
+  float heard_share[kLooks] = {};
+  bool looked[kLooks] = {};
+  double looked_at[kLooks] = {};
+  bool answers = false;
+  bool assumed = false;        // ... and it rests on such ground now
   int n = 0;
   Spot spot[kSpots];
   // The ground those places enclose, taken as floor (what lies between places that are floor is floor): the lines
@@ -142,8 +158,9 @@ struct Footing {
 
 struct Around {
   Here here;
-  // The distance sensor's last reading is of something his grid already has standing there, to a cell (RANGE_GRID_RESIDUAL
-  // flag EXPECTED): nothing came close, he looked at what he knows.
+  // The distance sensor's last reading is of something his grid already has standing there (RANGE_GRID_RESIDUAL flag
+  // EXPECTED: no further than a cell beyond it and no nearer than a quarter of one): nothing came close, he looked at
+  // what he knows.
   bool range_known = false;
   Landmarks landmarks;
   Grid grid;

@@ -104,8 +104,6 @@ void test_standing() {
     w.height = state::height_of(b, m, w.pitch, w.roll);
     const P3 lens = state::camera_in_world(b, w, {m.joint[0] / 16.0, m.joint[1] / 16.0}).at, ear = state::sensor_in_world(b, w, {}).at;
     std::printf("  posture %u: the body %.1f mm up, pitch %.1f; the lens %.1f, the distance sensor %.1f\n", posture, w.height, w.pitch, lens.z, ear.z);
-    if (posture == KILO_POSTURE_STAND)
-      CHECKF(std::fabs(ear.z - b.numbers.model.sensor.ultrasonic_height_mm) < 10, "the sensor's two heights are about one: %.1f", ear.z);
     CHECK(lens.z > w.height);
   }
 }

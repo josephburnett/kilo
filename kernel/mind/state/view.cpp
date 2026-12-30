@@ -142,9 +142,26 @@ Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h) { return
 
 Beam beam_of(const Body& body, double pitch, double roll, const Head& h) {
   using planner::real;
-  const P3 way = turned_by(0, pitch, roll).of(sensor_in_body(body, h)).turned({1, 0, 0});
+  const Frame3 sensor = turned_by(0, pitch, roll).of(sensor_in_body(body, h));
+  const P3 way = sensor.turned({1, 0, 0});
   return {(double)planner::degrees(planner::m_atan2((real)-way.z, (real)d_sqrt(way.x * way.x + way.y * way.y))),
-          (double)planner::degrees(planner::m_atan2((real)way.y, (real)way.x))};
+          (double)planner::degrees(planner::m_atan2((real)way.y, (real)way.x)), sensor.at.z};
+}
+
+FloorEcho floor_echo(const Body& body, double down, double high) {
+  using planner::real;
+  const auto& n = body.numbers;
+  const Hears hears = sensor_hears(body);
+  FloorEcho f;
+  if (!(high > 0) || down <= n.model.sensor.ultrasonic_floor_tilt_deg) return f;
+  const auto sine = [](double deg) { return (double)planner::m_sin(planner::radians((real)deg)); };
+  const double most = n.loops.range.max_mm;
+  f.rim = high / sine(d_min(down + hears.cone, 90.0));
+  f.axis = high / sine(d_min(down, 90.0));
+  f.from = n.loops.range.floor_share * f.rim;
+  f.far = d_min(high / sine(d_min(d_max(down - hears.cone, hears.steep), 90.0)), most) * (1 + n.loops.grid.floor_far_pct / 100);
+  f.in_reach = f.axis <= most;
+  return f;
 }
 
 namespace {

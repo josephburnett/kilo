@@ -187,22 +187,50 @@ def told(s: Any, model: Any = None) -> list[dict[str, Any]]:
     return [{"source": k, "lag_ms": median(v), "pairs": len(v)} for k, v in of.items()]
 
 
+def usable(source: str, lag_ms: float) -> str:
+    """Why the stages cannot go by this lag of a source ("": they can). A picture ahead of the gyro would be held against
+    readings that have not come when it is worked on: the estimator's worker waits for the body up to the picture's own stamp
+    and no further (kernel/mind/map/worker.cpp), so it covers no lead at all."""
+    if source == "camera" and lag_ms < 0:
+        return ("not usable: a picture ahead of the gyro is held against readings that come after it, and the estimator's worker "
+                "waits for the body only up to the picture's stamp; a lead is a fault of the model or of the stamp, to be found, not a number to set")
+    return ""
+
+
 def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
-    """[learning] lag_learn: each source's lag, the middle over the boots, against the model's ([sources], kept by hand)."""
+    """[learning] lag_learn: each source's lag, the middle over the boots, against the model's ([sources], kept by hand); a lag
+    the stages cannot use is told as that and not asked for. The head's is no source's: how much later than the model's servos
+    it follows its keys ([model.head] late_ms, which the refresh writes), from the pictures only the head turned, less the
+    camera's own lag."""
     from kilo.logs import learning
 
     by: dict[str, dict[str, float]] = {}
     for boot, rows in sorted(kept.of("SOURCE_LAGS").items()):
         for r in rows:
             by.setdefault(r["source"], {})[str(boot)] = r["lag_ms"]
-    out = []
+    spec = kilo_spec.load(learned)
+    out, held = [], []
     for source, v in sorted(by.items()):
-        mid, model_ms = median(v.values()), float(kilo_spec.load(learned)["sources"][source]["lag_ms"])
+        mid = median(v.values())
         spread = 1.4826 * median(abs(x - mid) for x in v.values())
+        tol = max(P.LOOP_CROSS_LAG_TOL_MS, spread)
+        if source == "head":
+            # (its pairs are held against the head as the model's servos alone have it follow, with the camera's lag in them)
+            late, camera = float(spec["model"]["head"]["late_ms"]), float(spec["sources"]["camera"]["lag_ms"])
+            now = {b: x - camera for b, x in v.items()}
+            out.append(learning.Shows("model.head.late_ms", "lag_learn", sorted(map(int, v)), len(v), "boots in which pictures only the head turned show a lag", "ms",
+                                      late, mid - camera, spread, now, tol, 0, boots_min=P.LOOP_CROSS_LAG_BOOTS_MIN,
+                                      leaves=learning.leaves_middle(now.values(), late, median=True)))
+            continue
+        model_ms = float(spec["sources"][source]["lag_ms"])
+        why = usable(source, mid)
+        if why and abs(mid - model_ms) > tol and len(v) >= P.LOOP_CROSS_LAG_BOOTS_MIN:
+            held.append(f"sources.{source}.lag_ms {model_ms:+.1f} ms in the spec, the recordings {mid:+.1f} ({len(v)} boots, sd {spread:.1f}): {why}")
+            continue
         out.append(learning.Shows(f"sources.{source}.lag_ms", "lag_learn", sorted(map(int, v)), len(v), "boots that show a lag", "ms", model_ms, mid, spread, v,
-                                  max(P.LOOP_CROSS_LAG_TOL_MS, spread), sets=False, boots_min=P.LOOP_CROSS_LAG_BOOTS_MIN,
+                                  tol, sets=False, boots_min=P.LOOP_CROSS_LAG_BOOTS_MIN,
                                   leaves=learning.leaves_middle(v.values(), model_ms, median=True)))
-    return learned, out, []
+    return learned, out, held
 
 
 def _n(v: float | None, digits: int = 2, sign: bool = False) -> str:

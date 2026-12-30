@@ -107,7 +107,9 @@ bool put(Footed* out, double same, uint8_t kind, double ahead, double left, doub
     s = is;
     return true;
   }
-  if (kind != Footing::STOOD && footing_room(f, ahead, left) >= 0) return false;  // (it lies in floor he knows)
+  // (It lies in floor he knows. Not so for the floor's echo while that floor rests on assumption: what is heard is
+  // kept, for it is what is left when the floor is known to answer and what was assumed is let go.)
+  if (kind != Footing::STOOD && (kind != Footing::HEARD || !f.assumed) && footing_room(f, ahead, left) >= 0) return false;
   int at = f.n;
   if (f.n == kSpots) {  // full: the one that may be furthest off goes, of those no line runs through first
     at = 0;
@@ -125,7 +127,24 @@ void forget(Footed* out) {
   Footing& f = out->now;
   f.n = 0;
   for (int& edges : f.edges) edges = 0;
-  out->stood_at = -1;
+  f.assumed = false;
+  out->stood_at = out->assumed_at = -1;
+  for (int k = 0; k < Footing::kLooks; k++) out->sounded[k] = out->echoed[k] = 0;
+}
+
+// The places of a kind are let go. True: there were some.
+bool drop(Footed* out, uint8_t kind) {
+  Footing& f = out->now;
+  bool any = false;
+  for (int i = 0; i < f.n;) {
+    if (f.spot[i].kind != kind) {
+      i++;
+      continue;
+    }
+    f.spot[i] = f.spot[--f.n], out->vertex[i] = out->vertex[f.n];
+    any = true;
+  }
+  return any;
 }
 
 // Marks on the floor that are in the picture now: where each one's ray meets the floor, when the map has it there too.
@@ -182,6 +201,14 @@ double step_mm(const ModelNumbers& n) {
   double most = 0;
   for (const auto stride : n.loops.gaits.stride_mm) most = d_max(most, (double)stride);
   return most / 2;
+}
+
+int look_down(const ModelNumbers& n, double tilt_deg) {
+  const auto& tilts = n.loops.explore.look_tilt_deg;
+  static_assert(sizeof tilts / sizeof tilts[0] == Footing::kLooks + 1, "the looks down are [loops.explore] look_tilt_deg past the level one");
+  for (int k = 0; k < Footing::kLooks; k++)
+    if (d_fabs(tilt_deg - tilts[k + 1]) <= n.loops.footing.head_rest_deg) return k;
+  return -1;
 }
 
 double footing_room(const Footing& f, double ahead, double left) {
@@ -262,7 +289,7 @@ double footing_about(const ModelNumbers& n, const Footing& f) {
   return room;
 }
 
-void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& echo, Footed* out) {
+void footing_now(const state::Body& body, const Estimate& e, const Sounding& echo, Footed* out) {
   const ModelNumbers& num = body.numbers;
   const auto& n = num.loops.footing;
   Footing& f = out->now;
@@ -273,11 +300,16 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
   const double level = n.level_deg;
   // (not while a posture of his own has him sit: his feet stay where they stand, and what he knew is kept for when he is up)
   const bool tipped = !e.heard.posed && (d_fabs(e.heard.how.pitch) > level || d_fabs(e.heard.how.roll) > level);
-  const double ahead = e.stepped.ahead - out->ahead, turned = e.stepped.turned - out->turned;
+  const double ahead = e.stepped.ahead - out->ahead;
+  // While a posture holds him and his feet push him nowhere, his feet stand where they stood: he has not turned, whatever
+  // the gyro reads (what it reads at rest is not known to the last, and would turn the floor he knows under him and let
+  // it go while he only stands and looks). The gyro's turn counts while a stream of keys has his legs.
+  const bool planted = !e.heard.streams && ahead == 0;
+  const double turned = planted ? 0 : e.stepped.turned - out->turned;
   if (!out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || tipped) {
     cleared = f.n > 0;
     forget(out);
-  } else {
+  } else if (!planted) {
     if (ahead != 0 || turned != 0) {
       // a step is off along the way he goes; a turn has him go aside of the way he heads, by where it turned him about
       const double mid = f.th + turned / 2, c = cosine(mid), s = sine(mid);
@@ -295,6 +327,33 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
   }
   out->began = true, out->ahead = e.stepped.ahead, out->turned = e.stepped.turned, out->thrown = e.thrown, out->breaks = e.stepped.breaks;
   out->time_s = e.time_s;
+  // ---- whether the floor answers (footing.h) ----
+  constexpr int kSteep = Footing::kLooks - 1;
+  if (e.heard.lifted != out->lifted) {  // a hand had him, or his servos were off: he may stand on another floor
+    out->lifted = e.heard.lifted;
+    for (int k = 0; k < Footing::kLooks; k++) f.heard_share[k] = 0, f.looked[k] = false, f.looked_at[k] = 0;
+    f.answers = false;
+  }
+  const bool stepped = ahead != 0 || d_fabs(turned) >= n.still_deg * kRad;
+  if (stepped)
+    for (int k = 0; k < Footing::kLooks; k++) out->sounded[k] = out->echoed[k] = 0;
+  // (whether this look's echo is taken for the floor is judged before this reading is counted in: one echo makes no floor)
+  const bool taken = echo.fresh && echo.any && answers(num, f, echo.look);
+  if (echo.fresh && echo.look >= 0 && echo.look < Footing::kLooks && !e.thrown_now && !e.heard.posed) {
+    float& share = f.heard_share[echo.look];
+    share += (float)(((echo.any ? 1.0 : 0.0) - share) / (n.answer_readings > 1 ? n.answer_readings : 1));
+    f.looked[echo.look] = true, f.looked_at[echo.look] = f.carried;
+    if (out->sounded[echo.look] < 0xFFFF) out->sounded[echo.look]++, out->echoed[echo.look] = (uint16_t)(out->echoed[echo.look] + echo.any);
+    // It does answer: the steepest look has its echo (little else can stand where that is expected), or a shallower one
+    // has had it over as many readings at one stand as a silent floor is assumed after (nothing that stands is so wide).
+    // Nothing is assumed of it any more.
+    const bool sure = echo.look == kSteep ? answers(num, f, kSteep) : out->echoed[echo.look] >= n.assume_readings;
+    if (!f.answers && echo.any && sure) {
+      f.answers = true;
+      f.assumed = false;
+      changed = drop(out, Footing::ASSUMED) || changed;
+    }
+  }
   for (int i = 0; i < f.n;) {
     if (age(f, f.spot[i]) <= n.carry_most_mm) {
       i++;
@@ -318,7 +377,7 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
       out->stood_at = f.carried;
     }
     if (more) enclose(out), more = false, changed = true;
-    if (echo.any && !e.heard.posed) {
+    if (taken && !e.heard.posed) {
       // An echo of the floor: as far from the sensor as it is long (to same_mm: a place that near is the same one), and
       // somewhere across the beam: off its axis by no more than the cone is wide there and the head has moved since
       // the picture before.
@@ -328,6 +387,22 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
     }
     if (more) enclose(out), more = false, changed = true;
     if (!e.astray() && e.last_level && !e.heard.posed && marks(body, e, out)) enclose(out), changed = true;
+    // A floor that has never answered: once the steepest look has been held from side to side at this stand
+    // (assume_readings new readings of it) with no echo of the floor, the ground assumed_mm about his feet is taken as
+    // floor on assumption.
+    if (!f.answers && !stepped && stands(body, e) && out->sounded[kSteep] >= n.assume_readings && out->echoed[kSteep] == 0 && out->assumed_at != f.carried) {
+      const double about = n.assumed_mm, back = num.params.leg_lb_mm + about, half = num.params.leg_w_mm / 2.0 + about;
+      const double corner[4][2] = {{about, half}, {about, -half}, {-back, half}, {-back, -half}};
+      if (drop(out, Footing::ASSUMED)) enclose(out);  // (what was assumed at the last stand is taken anew from this one)
+      for (const auto& c : corner) put(out, n.same_mm, Footing::ASSUMED, c[0], c[1], 0);
+      f.assumed = true, out->assumed_at = f.carried;
+      enclose(out), changed = true;
+    }
+  }
+  if (f.assumed) {  // (it holds while such a place is still among what he knows)
+    bool any = false;
+    for (int i = 0; i < f.n; i++) any = any || f.spot[i].kind == Footing::ASSUMED;
+    f.assumed = any;
   }
   out->changed = changed || cleared;
   out->unsaid = out->unsaid || out->changed;
@@ -340,12 +415,14 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
   kilo_rec_footing_t& r = out->r;
   r = {};
   r.frame = e.frame;
-  for (int i = 0; i < f.n; i++) (f.spot[i].kind == Footing::STOOD ? r.stood : f.spot[i].kind == Footing::HEARD ? r.heard : r.seen)++;
+  for (int i = 0; i < f.n; i++)
+    (f.spot[i].kind == Footing::STOOD ? r.stood : f.spot[i].kind == Footing::HEARD ? r.heard : f.spot[i].kind == Footing::SEEN ? r.seen : r.assumed)++;
   const auto& x = num.loops.explore;
   r.ahead = u16(footing_ahead(num, f, x.leg_most_mm)), r.back = u16(footing_ahead(num, f, x.leg_most_mm, true));
   r.left = u16(footing_turn(num, f, 180) * 10), r.right = u16(footing_turn(num, f, -180) * 10);
   r.room = u16(footing_about(num, f)), r.carried = u16(f.carried);
-  r.flags = (uint8_t)((f.any() ? KILO_FOOTING_FLAGS_ANY : 0) | (cleared ? KILO_FOOTING_FLAGS_CLEARED : 0));
+  r.flags = (uint8_t)((f.any() ? KILO_FOOTING_FLAGS_ANY : 0) | (cleared ? KILO_FOOTING_FLAGS_CLEARED : 0) | (f.answers ? KILO_FOOTING_FLAGS_ANSWERS : 0) |
+                      (f.assumed ? KILO_FOOTING_FLAGS_ASSUMED : 0));
   const kilo_rec_footing_t& was = out->last;
   const auto far = [](uint16_t a, uint16_t b, double by) { return d_fabs((double)a - b) >= by; };
   if (out->said && !cleared && r.flags == was.flags && !far(r.ahead, was.ahead, n.told_mm) && !far(r.back, was.back, n.told_mm) && !far(r.left, was.left, n.told_deg * 10) &&

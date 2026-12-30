@@ -1,4 +1,5 @@
 #include "cross/checks.h"
+#include "engine/posture.h"
 #include "engine/rest.h"
 #include "planner/fmath.h"
 #include "state/kilo.h"
@@ -158,11 +159,26 @@ void joints_check(const state::Body& body, const Joints& joints, const state::Re
   }
 }
 
+double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll) {
+  state::Moment m;
+  engine::posture_moment(KILO_POSTURE_STAND, &m);
+  double angle[kDriven];
+  if (r.any() && joints_by_keys(body, sent, tick, state::streams(r.t), angle))
+    for (int j = 3; j < kDriven; j++)
+      if (angle[j] != kNoKey) m.joint[j] = (int16_t)d_iround(angle[j]);
+  return state::height_of(body, m, pitch, roll);
+}
+
+
 // ---- the picture against the gyro and the head -----------------------------------------------------
 
 bool head_turned(const state::Body& body, const state::Sent& sent, double tick0, double tick1, double pan[2], double tilt[2]) {
-  // as far behind its keys as a servo follows a way: the dead time and the response's
-  const double behind = (body.servo_lag_ms + body.servo_tau_ms) / KILO_TICK_MS;
+  return head_turned(body, sent, tick0, tick1, pan, tilt, body.numbers.model.head.late_ms);
+}
+
+bool head_turned(const state::Body& body, const state::Sent& sent, double tick0, double tick1, double pan[2], double tilt[2], double late_ms) {
+  // as far behind its keys as a servo follows a way (the dead time and the response's), and the head's own way of it
+  const double behind = (body.servo_lag_ms + body.servo_tau_ms + late_ms) / KILO_TICK_MS;
   const double at[2] = {tick0 - behind, tick1 - behind};
   for (int i = 0; i < 2; i++) {
     const int64_t t = (int64_t)at[i] - (at[i] < 0);

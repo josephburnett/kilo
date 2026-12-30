@@ -105,8 +105,11 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     if v:
         focal = float(kilo_spec.load(learned)["model"]["camera"]["focal"])
         by = {b: x * focal for b, x in v.items()}
+        # (the lens is another than the model's from the tolerance on, and from the boots' own spread on: two boots that say
+        # 0.92 and 1.13 do not say 1.03)
+        spread = learning.spread(list(by.values()))
         out.append(learning.Shows("model.camera.focal", "neck_learn", sorted(map(int, v)), sum(rows[int(b)]["pairs"] for b in v), "pairs of pictures with the head told to turn",
-                                  "", focal, median(by.values()), learning.spread(list(by.values())), by, P.LOOP_NECK_SHARE_TOL, 3, sets=False,
+                                  "", focal, median(by.values()), spread, by, max(P.LOOP_NECK_SHARE_TOL, spread or 0.0), 3, sets=False,
                                   leaves=learning.leaves_middle(by.values(), focal, median=True)))
     return learned, out, []
 

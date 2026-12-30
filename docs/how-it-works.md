@@ -1295,18 +1295,26 @@ design and not the program, nothing makes them and nothing reads them yet
 (`kernel/mind/map/grid.h`, the stage `grid_now` after `where_now` on the
 estimator's core): square cells in the map's frame, each free, blocked or
 unknown. A cell holds steps of evidence, towards "something stands there" or
-"nothing does", and every cell falls a step back towards unknown every few
-seconds: a thing that has gone goes from the grid in some minutes, sooner
-when the beam passes through where it was, and floor he has not looked at
-for long is to be looked at again. Three things tell it. The distance
-sensor's beam, along where it went at this picture: an echo from something
-that stands frees the cells up to it and blocks those where it ended; an
-echo from where the floor would answer (no nearer than the cone's near rim
-meets the floor, no further than its far rim does, or than the shallowest
-way the model has the floor answer) says there is floor
-where it came from; and when the beam looks at the floor and the floor does
-not answer, the nearest ground that should have answered (where the cone's
-near rim meets the floor) is marked as a place the floor may end. Landmarks
+"nothing does", and evidence falls a step back towards unknown with time, by
+what it is of: that something stands there, or that the floor ends there,
+every few seconds (a thing that has gone goes from the grid in some minutes,
+sooner when the beam passes through where it was); that nothing stands
+there, every two minutes (a floor does not stop being one, so what he has
+found free stays so for as long as he is likely to be about). Three things
+tell it. The distance sensor's beam, along where it went at this picture: an
+echo from something that stands frees the cells up to it and blocks those
+where it ended; an echo from where the floor would answer says there is
+floor where it came from; and when a look down that this floor answers gets
+no echo, or one from beyond, the nearest ground that should have answered
+(where the cone's near rim meets the floor) is marked as a place the floor
+may end. What the floor's echo is, is one rule that everything goes by
+(`state/view.h` `floor_echo`: the range and so the guard, the grid, the
+floor about his feet, the looks that are chosen): for the beam as the neck
+has it and the sensor as high as he stands, a reading from three quarters
+of where the cone's near rim meets the floor, and no further than where its
+far rim does (or than the shallowest way the model has a floor answer) and
+a little more, is the floor's; nearer, something stands before the floor.
+Landmarks
 whose place is known well: on the
 floor they free their cell, above it and no higher than he is they block
 it. And where he stands is floor. The grid is written only while he knows
@@ -1324,13 +1332,16 @@ was seen whose place is known to `landmark_sd_mm`.
 A cell the level beam passed over is free and not floor: nothing stands
 there as high as his head, and whether there is floor nobody has said. He
 cannot see a drop. A table's edge is where the cells that are floor end.
-And floor is only as good as where he holds himself to be: when that is
-moved between two pictures by more than his steps carry him (he found
-himself somewhere else, the map's size was told anew), all floor is taken
-back and is to be heard, seen or stood on again; and each such move is
-counted for whoever moves him. Floor that came with a kept grid is floor of
-an earlier stand: as that grid becomes his none of it is floor he may walk
-on, and it may only tell him where to look.
+The grid's floor is as good as where he holds himself to be, no better and
+no worse than its free and blocked cells, and no foot goes by it (below).
+When his place is moved between two pictures by more than his steps carry
+him (he found himself somewhere else, the map's size was told anew) the move
+is counted for whoever moves him, and a walk or a turn stops. Floor that
+came with the card's grid is floor of an earlier boot: as that grid becomes
+his none of it is floor he may walk on, and it may only tell him where to
+look. Ground taken as floor on assumption (below) is floor of its own kind
+in the grid, and a cell he heard, saw a mark on or stood on is never made
+that.
 
 **The floor a foot may go on.** The grid lies in the map, and the map's
 word on where he is can be off by more than a table's edge allows: by a
@@ -1353,7 +1364,10 @@ own body*. The rule:
   ground those places enclose, and each line about it is drawn in by what
   its two ends may be off across it.
 - His steps, at the model's share of his feet's push, and the gyro alone
-  carry those places with him; nothing of sight is in it. Each place is as
+  carry those places with him; nothing of sight is in it. The gyro's turn
+  counts while a stream of keys has his legs (a walk, a turn): held by a
+  posture, his feet stand where they stood, and what he knows is neither
+  turned under him nor let go by what the gyro reads at rest. Each place is as
   much further off as they may have carried him wrong since it was taken:
   along the way he went, by the furthest any recorded walk's share lay from
   the model's (`[loops.map] share_off_most`: five walks toward a wall, a
@@ -1374,17 +1388,44 @@ own body*. The rule:
 
 So the floor he knows is not trusted for long; it is renewed by looking.
 At each stand the chooser's look down is one look from side to side
-(`ACT_CHOICE` flag SWEEP), slow enough for the echo to be taken on the way,
-and a leg then goes as far as that look heard. With the floor heard only
-straight ahead he does not walk, since nothing has said that both front
-feet have floor. He turns on the spot where the floor he knows holds the
-swing of his hind feet: that is ground he heard beside him a leg ago, or
-marks; as much of a turn as it holds is offered. A floor that gives no echo
-and shows no mark moves him nowhere. While he walks his head is level and
-ahead, for the guard: with the head down the guard takes the floor's echo
-for a thing (the worklist has the two rules for the floor's echo), so the
-floor is not heard again within a leg, and no leg is longer than what the
-last look covers.
+(`ACT_CHOICE` flag SWEEP), slow enough for the echo to be taken on the way.
+There are two such looks. The shallow one hears a floor a leg ahead, where
+the floor answers it. The steep one, as far down as his head goes, hears
+the floor just ahead of his feet, and is the one a smooth floor may still
+answer: a smooth floor throws a shallow sound away. With the floor heard
+only straight ahead he does not walk, since nothing has said that both
+front feet have floor. He turns on the spot where the floor he knows holds
+the swing of his hind feet; as much of a turn as it holds is offered.
+
+Whether a floor answers is itself learned from the readings
+(`Footing::heard_share`, `FOOTING` flags). For each look down he keeps the
+share of its last readings that were the floor's echo. The echo of a look is
+taken as floor only while that share says the floor answers it here: one
+echo from something that stands where the floor would answer makes no floor.
+Where a look that the floor answers gets no echo, the floor ends, and he
+does not go past it. Where the floor answers the shallow look he walks with
+his head held so, going from one side to the other: the floor is heard on
+the way as wide as both front feet go, a leg is offered as far as
+`leg_most_mm`, and it goes on only while the floor keeps answering ahead:
+where it stops answering the leg ends, whatever else says there is floor.
+The guard, by the same rule, still sees what stands nearer than the floor's
+echo. Where it answers only the steep look, a leg is as long as that look
+heard, and his head is level as he walks.
+
+A floor that has never answered the steep look gives him nothing to go by,
+and by the owner's decision he walks on it all the same: after
+`assume_readings` silent readings of the steep look at a stand, the ground
+`assumed_mm` about his feet is taken as floor *on assumption* (`FOOTING`
+flag ASSUMED and its count `assumed`, the grid's cells ASSUMED: never as
+heard). It lets him go a leg of some 8 cm or turn, with the distance guard
+and everything else as for a key's walk, and it is taken anew at each stand
+by another silent look. Nothing holds him at an edge of such a floor.
+Silence there says nothing of where it ends, and neither does an echo from
+beyond: on the owner's wood floor a shallow look read 0.4 to 1.9 m where
+the floor should have answered at 0.15, which is the sound thrown on to
+something else. Once the steep look has had the floor's echo, nothing is
+assumed any more, until a hand has had him or his servos were off: he may
+then stand on another floor.
 
 A look's rate: while sight follows points the head turns no faster than a
 share (`[loops.explore] look_blur_share`) of the rate at which a picture is
@@ -1513,7 +1554,9 @@ where he says he is, what he chose, and that he walked into nothing and off
 nothing. On made tables each of his four feet is held against the top's
 edges at every tick: other sizes and seeds, starts at an edge and at a
 corner, his place forced off slowly and at once, steps that carry him
-further than the model says, a top that gives no echo or shows no mark, a
+further than the model says, a top that answers only a steep beam, one that
+gives no echo at all (on which he walks on assumption, and the run says
+whether a foot then left it), one that shows no mark, a
 card's map from another start, a fall, a lift and a trick, pictures that
 stop in a walk and in a turn, and the guard asking him back at an edge. Outside the exploring mode nothing sight believes moves him. In
 it, what sight would have him do is asked through the same check as any

@@ -101,13 +101,15 @@ struct Gathered {
     if (!attitudes.empty() && at <= attitudes.back().at_us) return;
     attitudes.push_back({at, r.t.pitch / 16.0, r.t.roll / 16.0, (r.t.flags & KILO_TELEMETRY_FLAGS_STREAM) != 0});
     double pan[2], tilt[2];
-    cross::head_turned(body, sent, (double)tick, (double)tick, pan, tilt);
+    // (as the model's servos alone have the head follow: how much later it really is is what the pairs of the head measure)
+    cross::head_turned(body, sent, (double)tick, (double)tick, pan, tilt, 0);
     const double behind = (body.servo_lag_ms + body.servo_tau_ms) / KILO_TICK_MS;
     const state::Sent::Own own = sent.at((uint16_t)(tick - (int64_t)(behind + 0.5)));
     const uint8_t both = 1u << state::Sent::kPan | 1u << state::Sent::kTilt;
     ways.push_back({at, pan[0], tilt[0], own.ahead_mm, (own.given & both) == both && !state::servos_off(r.t), state::streams(r.t)});
     const state::Beam beam = state::beam_of(body, r.t.pitch / 16.0, r.t.roll / 16.0, {pan[0], tilt[0]});
-    range.feed((double)at / 1e6, r.t, range.floor_from(beam.down), 0);
+    const state::FloorEcho floor = state::floor_seen(body, r, sent, beam);
+    range.feed((double)at / 1e6, r.t, floor.from, 0, floor.far);
     if (range.reading()) ranges.push_back({at, beam.left, beam.down, (double)range.raw()});
   }
 

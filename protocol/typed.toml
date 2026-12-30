@@ -50,6 +50,7 @@ owed = [1.5]
 
 ["kernel/mind/cross/checks.cpp"]
 "sizes of buffers, how often it is said, rounding, pi" = [1000000]
+"the first of his legs' joints in the order of the driven ones" = [3]
 
 ["kernel/mind/cross/samples.cpp"]
 "sizes of buffers, how often it is said, rounding, pi" = [3e-05]
@@ -299,7 +300,6 @@ owed = [10000]
 "pi" = [3.141592653589793]
 
 ["kernel/mind/map/stages.cpp"]
-"counts and sizes, a coin's half, rounding" = [3]
 "a quarter turn: past it he is on his back" = [90, 90]
 
 ["kernel/mind/map/store.cpp"]
@@ -371,7 +371,6 @@ owed = [25]
 
 ["kernel/mind/perception/range.cpp"]
 "sizes of buffers, rounding, pi" = [2, 3.14159265358979]
-"a quarter turn: straight down" = [90]
 
 ["kernel/mind/perception/stillness.h"]
 "sizes of buffers, rounding, pi" = [128]
@@ -480,7 +479,7 @@ owed = [0.6, 0.8]
 "the sound output's format and sizes" = [15, 256]
 
 ["kernel/mind/state/around.h"]
-"the sizes of its tables, and an enum's values" = [4, 64, 128, 512]
+"the sizes of its tables, and an enum's values" = [2, 4, 64, 128, 512]
 
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]
@@ -692,6 +691,9 @@ owed = [90]
 
 ["mind/kilo/logs/rerun.py"]
 "ports, sizes and colours of a drawing, half a cell" = [0.006, 0.015, 0.1, 0.5, 0.5, 1.5, 2.5, 90, 90, 160, 9090, 9876]
+
+["mind/kilo/logs/sight.py"]
+"units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [40]
 
 ["mind/kilo/logs/sources.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [1.4826, 1.4826, 2, 8, 12, 32768]
