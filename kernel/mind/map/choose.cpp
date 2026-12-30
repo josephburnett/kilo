@@ -122,7 +122,7 @@ struct Scorer {
   }
 
   void looks() {
-    const double speed = kSpec.head.speed_dps > 0 ? kSpec.head.speed_dps : 1;
+    const double own = kSpec.head.speed_dps > 0 ? kSpec.head.speed_dps : 1, speed = out->look_dps > 0 ? out->look_dps : own;
     const double see = angle(0.5, body.numbers.model.camera.focal) / kRad;  // half of what the picture is wide
     // Down at the floor: one look from side to side, the echo taken on the way (the floor he knows from where he stands
     // is not kept for long: this is what renews it, at every stand). What it is worth: the ground between his feet and
@@ -522,6 +522,18 @@ struct Scorer {
   int weak_n = 0, placed_n = 0;
 };
 
+// How fast his head turns in a look, from how it went between this picture and the one before (Chosen::look_dps).
+void head_rate(const state::Body& body, const Estimate& e, Chosen* out) {
+  const auto& n = body.numbers.loops.explore;
+  const double dt = e.time_s - out->head_s, moved = d_max(d_fabs(e.heard.head.pan - out->head_pan), d_fabs(e.heard.head.tilt - out->head_tilt));
+  if (out->head_any && e.heard.level && dt > 0 && dt < n.fresh_s) {
+    // (it moves while it goes further in a picture than a quarter of what counts as being there: behaviour/explore.h)
+    if (moved > n.there_deg / 4) out->moving_dps = d_max(out->moving_dps, moved / dt);
+    else if (out->moving_dps > 0) out->look_dps = d_min(out->moving_dps, (double)KILO_HEAD_SPEED_DPS), out->moving_dps = 0;
+  }
+  if (e.heard.level) out->head_any = true, out->head_pan = e.heard.head.pan, out->head_tilt = e.heard.head.tilt, out->head_s = e.time_s;
+}
+
 // The way the head looks now is one of the ways to choose among: he has looked it from here. And what he looked from
 // elsewhere is to be looked at again.
 void look_kept(const state::Body& body, const Estimate& e, Chosen* out) {
@@ -564,6 +576,7 @@ void act_choose(const state::Body& body, const Estimate& e, const Gridded& grid,
       for (int t = 1; t < kTilts; t++) out->looked[p][t].any = false;
   }
   look_kept(body, e, out);
+  head_rate(body, e, out);
   if (n.choose_every > 1 && e.pictures % (uint32_t)n.choose_every != 0) return;
   const Grid& g = grid.own;
   Scorer s{body, n, e, g, grid.footed.now, work, out, {}};

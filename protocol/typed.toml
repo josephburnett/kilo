@@ -443,6 +443,7 @@ owed = [1.5]
 
 ["kernel/mind/record/recorder.h"]
 "the recorder's format, sizes and times, and an older recording's words" = [256]
+"sizes of what it remembers of the last frames while nothing happens" = [32, 32]
 
 ["kernel/mind/record/saver.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [16, 16, 64, 64, 256]

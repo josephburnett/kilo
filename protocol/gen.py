@@ -673,6 +673,10 @@ def gen_streams_h(spec: dict) -> str:
           "// ... and a place for each that does, for what is kept of it.", f"constexpr uint32_t kGivers = {len(ways)};",
           "constexpr uint32_t giver(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {i}" for i, (_, k) in enumerate(ways)) + " : kGivers;", "}", ""]
+    streamed = sorted({r["msg"] for r in spec["streams"].values() if r["rec"] == "RX" and r["hz"] > 0})
+    L += ["// A frame from the board of a message that streams (its rows have a rate of their own): what the recorder keeps",
+          "// less often while he is in maintenance or asleep and nothing changes ([loops.record], record/recorder.h).",
+          "constexpr bool rx_streams(uint8_t msg) {", "  return " + " || ".join(f"msg == KILO_MSG_{m}" for m in streamed) + ";", "}", ""]
     shown = [r for r in spec["streams"].values() if r.get("live")]
     codes = [f"KILO_EVENT_{c}" for r in shown for c in r.get("codes", [])]
     L += ["// Shown to a laptop as it is recorded (LOG_RECORD): a record's kind and payload.",

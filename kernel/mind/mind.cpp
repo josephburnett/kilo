@@ -481,6 +481,8 @@ void Mind::sight_step() {
   } else {
     off_feet_now();  // (what moves him is his, whether or not anything of sight runs: the same record in every boot)
   }
+  // (in maintenance and asleep nothing happens: the recorder keeps the board's streams less often, [loops.record])
+  recorder_.quiet(kilo_.now.owner.maintenance() || kilo_.now.owner.asleep(), clock_.now_us());
   lap("the pictures into the recorder");
 }
 

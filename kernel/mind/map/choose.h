@@ -57,6 +57,12 @@ struct Chosen {
     double time_s = 0;  // when (Estimate::time_s)
   } looked[kPans][kTilts];
   bool astray = false;  // as the last picture had him
+  // How fast a look turns his head, as it was last seen to (deg/s; 0: not seen yet, the servo's own rate is taken): the
+  // fastest it went between two pictures the last time it moved. While sight is in use the request path turns it slower
+  // than the servo goes, so that the points he follows live through the turn; a look is costed at the rate it really has.
+  double look_dps = 0, moving_dps = 0;
+  bool head_any = false;
+  double head_pan = 0, head_tilt = 0, head_s = 0;  // where the head was at the picture before, and when
   uint32_t floor_let_go = 0;  // Footed::let_go as the last picture had it
   bool told = false;
   kilo_rec_act_choice_t c = {};

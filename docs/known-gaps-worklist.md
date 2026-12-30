@@ -2740,3 +2740,18 @@ Where the code is not yet one path, one model and one stream.
       (`state/sensed.cpp`). So a thing held before his nose in that second is not seen either; the guard may not act in
       a posture move or a trick in any case. What the sensor really reads under 4 cm is not measured.
     - To close: the sensor's readings against a ruler from 10 to 60 mm (item 455's measurement, carried on downward).
+
+638. **How seldom the board's streams are kept while nothing happens is chosen, and no recording made so has been gone over.**
+    - Gap: in maintenance and asleep the recorder keeps one frame a second of each of the board's streams
+      (`[loops.record]` quiet_every_s), and every frame for quiet_after_s after anything changes. By the bytes of boot
+      57's 2.3 hours of maintenance and sleep that takes 18.2 MB an hour to 7.8. What is left there is not the board's:
+      the status lines of the log every two seconds (2.5 MB an hour), a 16-byte record 30 times a second (2.3; its kind to
+      be named), `TIMES`, and the mind's own frames to the board five times a second. The learning stages that read
+      these streams take him at rest as means over minutes (`source_lags` counts only samples no further apart than
+      `[loops.cross]` gap_ms and only where something moved; the pack's stages go by `BATTERY_MV` once a second already;
+      the attitude's settling is of the first seconds after a start, which are kept whole): read from their rules, not
+      yet run over a boot recorded so. Over such a stretch `kilo.logs stages` has one reading a second where Kilo had
+      every one, so what it makes again there is not what he recorded.
+    - To close: the first boot recorded by this build with an hour of sleep: `python -m kilo.logs refresh`, each learning
+      stage's rows against the boots before; `kilo.logs stages` told which stretches were kept thin (the block's
+      `skipped`) so that it does not hold them against the recorded beliefs; then the log's status lines as records.

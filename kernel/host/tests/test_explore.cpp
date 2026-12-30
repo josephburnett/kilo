@@ -1416,6 +1416,28 @@ void test_where_the_looks_hear() {
          "with the middle look: a leg of %.0f mm at %.0f mm/s, the floor holds %.0f mm (the steepest alone %.0f mm, %.0f)", both.leg.mm, both.leg.mm_s, both.holds, steep.leg.mm, steep.holds);
 }
 
+// A look is costed at the rate his head really turns: the chooser takes it from how the head went between pictures the
+// last time it moved (while sight is in use the request path turns it at about a third of the servo's own rate).
+void test_a_look_costs_what_it_takes() {
+  const auto e = std::make_unique<map::Estimate>();
+  const auto g = std::make_unique<map::Gridded>();
+  const auto c = std::make_unique<map::Chosen>();
+  const auto w = std::make_unique<map::ChooseWork>();
+  const double hz = ExploreRig::kHz, dps = 41;
+  double t = 0;
+  // nothing seen of it yet: the servo's own rate
+  stand(e.get(), 0, 0, -1, t), map::grid_now(body(), *e, g.get()), map::act_choose(body(), *e, *g, *w, c.get());
+  CHECK(c->look_dps == 0);
+  // the head goes from 0 to 60 at 41 deg/s, picture by picture, and rests there
+  for (double pan = 0; pan < 60; pan += dps / hz) stand(e.get(), pan, 0, -1, t += 1 / hz), map::grid_now(body(), *e, g.get()), map::act_choose(body(), *e, *g, *w, c.get());
+  for (int k = 0; k < 3; k++) stand(e.get(), 60, 0, -1, t += 1 / hz), map::grid_now(body(), *e, g.get()), map::act_choose(body(), *e, *g, *w, c.get());
+  CHECKF(std::fabs(c->look_dps - dps) < 0.1 * dps, "the head went %.0f deg/s, the chooser has a look at %.1f", dps, c->look_dps);
+  // ... and never faster than the servo goes
+  for (double pan = 60; pan > -60; pan -= 2 * KILO_HEAD_SPEED_DPS / hz) stand(e.get(), pan, 0, -1, t += 1 / hz), map::grid_now(body(), *e, g.get()), map::act_choose(body(), *e, *g, *w, c.get());
+  for (int k = 0; k < 3; k++) stand(e.get(), -60, 0, -1, t += 1 / hz), map::grid_now(body(), *e, g.get()), map::act_choose(body(), *e, *g, *w, c.get());
+  CHECKF(c->look_dps <= KILO_HEAD_SPEED_DPS, "a look at %.0f deg/s", c->look_dps);
+}
+
 // Floor that came with a map he was adrift in is floor of an earlier stand: as that grid becomes his, none of it is floor
 // he may walk on, and it is again when it is heard or stood on. And while he does not know where he is, nothing is written.
 void test_floor_that_came_with_the_map() {
@@ -1515,6 +1537,7 @@ int main() {
       CASE(test_floor_that_came_with_the_map),
       CASE(test_a_floor_that_gives_no_echo),
       CASE(test_where_the_looks_hear),
+      CASE(test_a_look_costs_what_it_takes),
       CASE(test_the_guard_asks_him_back),
       CASE(test_his_place_is_no_longer_told),
       CASE(test_a_level_lift),

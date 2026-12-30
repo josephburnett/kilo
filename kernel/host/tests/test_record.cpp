@@ -143,6 +143,64 @@ void test_records_from_boot() {
 // Kilo's battery (power/battery.h Battery) is recorded when it changes, not with every reading: a PACK_STATE
 // record with the pack at rest and the level, which the laptop reads
 // (kilo.logs.battery.Pack). A sag under a load is no change.
+// In maintenance nothing happens: the board's streams are kept once in [loops.record] quiet_every_s and counted
+// otherwise, from quiet_after_s after the last thing that changed. A key is a change: it and the seconds after it are
+// kept in full. Out of maintenance every frame is kept again at once.
+void test_less_is_kept_while_nothing_happens() {
+  MindConfig cfg;
+  cfg.remote = true;
+  Rig r(cfg, 16u << 20);
+  const auto& n = kSpec.loops.record;
+  r.start();
+  r.run_ms(3000);
+  // how many of a kind were kept in a stretch (the recording's own times)
+  const auto kept = [&r](uint8_t msg, uint64_t from_us, uint64_t to_us) {
+    int k = 0;
+    for (const Rec& x : r.records()) k += x.kind == KILO_WALK_RECORD_RX && x.t_us >= from_us && x.t_us < to_us && !x.payload.empty() && (uint8_t)x.payload[0] == msg;
+    return k;
+  };
+  const uint64_t s = 1000000;
+  // (the recording's own clock: the time of its last record)
+  const auto now = [&r] { return r.records().back().t_us; };
+  uint64_t t = now();
+  const int awake = kept(KILO_MSG_TELEMETRY, t - 2 * s, t);  // every one: two seconds' worth
+  CHECKF(awake >= 45, "%d TELEMETRY kept in 2 s awake", awake);
+  kilo_host_maintenance_status_t m = {};
+  CHECK(r.mind.maintenance(1, &m) == nullptr);
+  // the change itself, and quiet_after_s after it: in full
+  r.run_ms((uint32_t)(n.quiet_after_s * 1000) - 1000);
+  t = now();
+  CHECKF(kept(KILO_MSG_TELEMETRY, t - 2 * s, t) >= awake - 5, "%d TELEMETRY kept in 2 s just after maintenance began", kept(KILO_MSG_TELEMETRY, t - 2 * s, t));
+  // ... then, quiet_after_s after the last thing that changed as he went into it (his servos off, the board's mode),
+  // once in quiet_every_s
+  r.run_ms((uint32_t)(n.quiet_after_s * 1000) + 3000);
+  const uint32_t skipped = r.mind.recorder().flight().skipped();
+  r.run_ms(20000);
+  t = now();
+  const int quiet = kept(KILO_MSG_TELEMETRY, t - 20 * s, t);
+  const double due = 20 / n.quiet_every_s;
+  CHECKF(quiet >= due - 2 && quiet <= due + 2, "%d TELEMETRY kept in 20 s of maintenance (one in %.1f s: %.0f)", quiet, n.quiet_every_s, due);
+  CHECKF(r.mind.recorder().flight().skipped() - skipped >= (uint32_t)(20 * (awake / 2) - due - 60), "%u frames counted and not kept", (unsigned)(r.mind.recorder().flight().skipped() - skipped));
+  // what the loop itself makes goes on as it did: he is still judged at every reading
+  CHECK(r.mind.kilo().now.owner.maintenance());
+  // a key: kept, and what follows it in full
+  const size_t events = count_kind(r.records(), KILO_WALK_RECORD_RX, KILO_MSG_EVENT);
+  r.key(0x02);
+  r.run_ms(2000);
+  t = now();
+  CHECKF(count_kind(r.records(), KILO_WALK_RECORD_RX, KILO_MSG_EVENT) > events && kept(KILO_MSG_TELEMETRY, t - 2 * s, t) >= awake - 5,
+         "after a key: %zu events more, %d TELEMETRY kept in 2 s", count_kind(r.records(), KILO_WALK_RECORD_RX, KILO_MSG_EVENT) - events, kept(KILO_MSG_TELEMETRY, t - 2 * s, t));
+  // out of maintenance: every frame at once, however quiet it was just before
+  r.run_ms((uint32_t)(n.quiet_after_s * 1000) + 3000);
+  t = now();
+  const int before = kept(KILO_MSG_TELEMETRY, t - 2 * s, t);
+  CHECK(r.mind.maintenance(0, &m) == nullptr);
+  r.run_ms(2000);
+  t = now();
+  CHECKF(before <= 2 / n.quiet_every_s + 2 && kept(KILO_MSG_TELEMETRY, t - 2 * s, t) >= awake - 5, "%d TELEMETRY in the 2 s before maintenance ended, %d in the 2 s after", before,
+         kept(KILO_MSG_TELEMETRY, t - 2 * s, t));
+}
+
 void test_battery_records() {
   MindConfig cfg;
   Rig r(cfg);
@@ -1572,6 +1630,7 @@ int main() {
   return run_cases("record", {
       CASE(test_flight_store),
       CASE(test_records_from_boot),
+      CASE(test_less_is_kept_while_nothing_happens),
       CASE(test_battery_records),
       CASE(test_the_recording_replays),
       CASE(test_choice_and_state_records),

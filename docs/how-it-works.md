@@ -860,7 +860,17 @@ behaviour, then the idle moves.
   he is in, those on no key and those played least more often (`[loops.alive]` `trick_no_key_weight`,
   `trick_plays_halve`). Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line, move and
-  picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
+  picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not. One
+  thing is kept less of: while he is in maintenance or asleep and nothing
+  changes, a frame of each of the board's streams (`TELEMETRY`, `IMU_RAW`,
+  `JOINTS`, `BATTERY_RAW`, `BOARD_TIMES`) is kept once a second
+  (`[loops.record] quiet_every_s`) and the rest are counted in the block's
+  `skipped`. Whatever changes is kept at once and in full, with the ten
+  seconds after it: a key or any other event, a frame to the board that is
+  not the last of its kind again, a `TELEMETRY` whose mode, owners, flags,
+  limits or support changed; and the moment he is neither in maintenance nor
+  asleep every frame is kept again. The stages on Kilo run on every frame
+  all the while; over such a stretch of a recording they have one a second. A
   save's card calls run on the Pi's second core (`kernel/src/cores.h`),
   handed over 16 KB at a time, so a card call of 30 to 100 ms never holds up
   the main loop or a pose, and a power cut loses about the last second, or up to

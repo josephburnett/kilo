@@ -1163,6 +1163,16 @@ floor_max_mm = 90              # mm: ...to this
 floor_fresh_ms = 2000          # ms: ...and that reading counts this long
 error_step_deg = 0.5           # deg: how far the attitude is from the posture's own is recorded again (POSTURE_ERROR) when it moved this much: chosen, well inside spread_deg
 
+# The flight recorder (kernel/mind/record/recorder.h): what of the board's streams is kept while nothing happens. In
+# maintenance and asleep, the frames of the messages that stream (protocol/streams.toml: TELEMETRY, IMU_RAW, JOINTS,
+# BATTERY_RAW, BOARD_TIMES) are kept once in quiet_every_s and counted otherwise (the block's `skipped`). Whatever
+# changes is kept at once and in full, with the quiet_after_s after it: a frame of any other kind from the board, a frame
+# to the board that is not the same as the last of its kind, a TELEMETRY whose mode, owners, flags, limits, support or
+# epoch are not the one before's. The moment he is neither in maintenance nor asleep, every frame is kept again.
+[loops.record]
+quiet_every_s = 1.0            # s: ... one frame of each kind in this long. CHOSEN: what the learning stages take of him at rest are means over minutes (the gyro's and the accelerometer's zeros, the pack at rest), and the pack's own filter is slower than this
+quiet_after_s = 10.0           # s: ... from this long after the last change, and after the start. CHOSEN: longer than the board's attitude takes to settle after a start (5 s at most in 28 starts, [sources.gyro] attitude_settle), which is learned from every frame
+
 # The distance reading (perception/range.h): one filter, and the zones it falls in. Walking forward and
 # otherwise he keeps different distances; each zone is entered under one number and left over another.
 [loops.range]
