@@ -593,6 +593,9 @@ owed = [2]
 "the most tracks there are, and an enum's values" = [2, 3, 160]
 "the looks said in a picture at most, and a look's bytes" = [8, 32]
 
+["kernel/mind/vision/worker.cpp"]
+"units: the microseconds of a second" = [1000000]
+
 ["kernel/mind/vision/working.h"]
 "the working picture's size: half the sensor's frame" = [240, 320]
 
