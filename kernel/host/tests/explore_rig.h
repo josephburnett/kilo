@@ -35,13 +35,42 @@ struct Floored {
   bool walled;
 };
 
+// The estimator's worker, with a hand on where he holds himself to be: the proof's way to make his place wrong.
+struct RigWorker : map::Worker {
+  using map::Worker::Worker;
+  // Where he holds himself to be is moved by this much (real mm), the whole map with him, so that sight holds him there;
+  // the grid stays where it was. A little a picture is a drift, much at once a jump.
+  void shift(double dx, double dy) {
+    map::Estimate& e = estimate_;
+    const double x = dx / e.scale, y = dy / e.scale;
+    e.x += x, e.y += y;
+    for (map::Key& k : e.key)
+      if (k.used) k.x += x, k.y += y;
+    for (int i = 0; i < adjusted_.keys; i++) adjusted_.key[i].x += x, adjusted_.key[i].y += y;
+    adjusted_.x += x, adjusted_.y += y;
+  }
+};
+
 struct ExploreRig : MindRig {
   static constexpr double kHz = 15;
+  // The sensor gathers light as long as it did in a dim room on Kilo (boot 57's EXPOSURE: 15.94 ms in every picture): a
+  // look then turns the head no faster than the points he follows live through.
+  struct Dim final : camera::Exposed {
+    uint32_t us = 15940;
+    uint32_t gathered_us() const override { return us; }
+  } dim;
   made::Room room;
+  // The floor he stands on throws the distance sensor's sound back only to a beam that meets it this steeply (degrees; 0: as
+  // the model has every face, made_scene.h Face::steep): a smooth floor answers a steep look and not a shallow one; 90: never.
+  double floor_steep = 0;
+  bool bare_floor = false;      // ... and has no mark on it that the camera could follow
+  double drift_mm_s[2] = {0, 0};  // where he holds himself to be is moved this fast, by a hand on the estimator (RigWorker::shift)
+  int behind = 0;               // the estimator's core is this many pictures behind: it gets each that much later
+  bool rises = false, rising = false;  // a get-up that plays to its end leaves him up, as one that works does
   Floored floor{};
   std::vector<Stands> things;
   made::Off off;                // how far his steps are off the model's
-  std::unique_ptr<map::Worker> worker;
+  std::unique_ptr<RigWorker> worker;
   made::Dice dice{11};
   double px = 0.3;              // a track's place is off by this (one deviation)
   bool dark = false;            // a hand over the lens
@@ -50,13 +79,18 @@ struct ExploreRig : MindRig {
   // ---- the truth ----
   double x = 0, y = 0, heading = 0;  // his body's origin, mm, and degrees + left
   double travelled = 0, last_travel = 0;
-  int bumps = 0, drops = 0;          // times he came to stand where something stands; where there is no floor
+  int bumps = 0, drops = 0;          // times he came to stand where something stands; times a foot of his came off the floor
+  int drops_back = 0;                // ... of them, while he walked back
+  double least_edge = 1e9;           // mm: the nearest any of his four feet came to the floor's end (under 0: past it)
   bool in_thing = false, off_floor = false;
   double gone_mm = 0, turned_deg = 0;
 
-  explicit ExploreRig(const MindConfig& cfg) : MindRig(cfg) {
-    worker = std::make_unique<map::Worker>(body.clock, mind.kilo().body);
+  // map: the card's map he begins with (map/store.h), or none.
+  explicit ExploreRig(const MindConfig& cfg, const std::vector<uint8_t>* map = nullptr) : MindRig(cfg) {
+    worker = std::make_unique<RigWorker>(body.clock, mind.kilo().body);
     mind.attach_map(*worker, false);
+    mind.attach_exposed(dim);
+    if (map != nullptr) worker->begin(map->data(), (uint32_t)map->size()), worker->step();  // (as the card's side hands it over, before the first picture)
     body.support = 0xF;
   }
 
@@ -80,9 +114,11 @@ struct ExploreRig : MindRig {
       room.wall(floor.x0 - 1500, floor.y0 - 1500, floor.x0 - 1500, floor.y1 + 1500, 1500, pattern(), -700);
     }
     for (const Stands& s : things) room.box(s.x, s.y, s.heading, s.deep, s.wide, s.high, pattern());
+    room.faces[0].steep = floor_steep;  // (the floor he stands on is the first face)
     // points on every face: about one to each 60 mm square of it (the patterns of the drawn rooms give as many corners), at least six
     for (size_t f = 0; f < room.faces.size(); f++) {
       const made::Face& face = room.faces[f];
+      if (bare_floor && f == 0) continue;
       const int n = std::max(6, (int)(face.w * face.h / (60.0 * 60.0)));
       for (int k = 0; k < std::min(n, 2500); k++) {
         const made::P3 at = face.at + face.u * d.between(0.03, 0.97) * face.w + face.v * d.between(0.03, 0.97) * face.h;
@@ -121,7 +157,7 @@ struct ExploreRig : MindRig {
     state::Where w;
     state::body_attitude(mind.kilo().body, t.pitch / 16.0, t.roll / 16.0, &w);
     // (as high as the estimator itself has him by the keys of his legs: the truth here is the model's)
-    w.height = map::height_at(mind.kilo().body, mind.kilo().now.sent, mind.kilo().now.reading, t.tick, w.pitch, w.roll);
+    w.height = cross::height_at(mind.kilo().body, mind.kilo().now.sent, mind.kilo().now.reading, t.tick, w.pitch, w.roll);
     w.x = x, w.y = y, w.heading = heading;
     for (size_t k = 1; t_us != 0 && k < was.size(); k++) {
       const Was &a = was[k - 1], &b = was[k];
@@ -146,6 +182,31 @@ struct ExploreRig : MindRig {
     MindRig::pass();
     planned();
     if (camera && body.clock.t >= next_picture_) picture();
+    if (!rises) return;
+    if (mind.kilo().now.owner.getting_up() && mind.player().playing()) rising = true;
+    else if (rising && !mind.player().playing()) {
+      rising = false;
+      body.roll = body.pitch = 0;
+      body.mode = KILO_MODE_IDLE;
+    }
+  }
+
+  // He goes over onto his right side (the board's fall reflex has him), and the fall moves him: by this much, and turned.
+  void fall(double dx, double dy, double turned_deg) {
+    rises = true;
+    body.roll = -89 * 16;
+    body.mode = KILO_MODE_FALLEN;
+    body.event(KILO_EVENT_FELL, -1);
+    x += dx, y += dy, heading += turned_deg;
+  }
+  // A hand lifts him, tipped as a hand tips him, and puts him down elsewhere.
+  void lift(double to_x, double to_y, double to_heading) {
+    for (int k = 0; k < 24; k++) {  // (rocked in the hand, some degrees each way, for six seconds)
+      body.pitch = (int16_t)((k % 2 != 0 ? 22 : 3) * 16), body.roll = (int16_t)((k % 3 - 1) * 10 * 16);
+      run_ms(250);
+      if (k == 12) x = to_x, y = to_y, heading = to_heading;
+    }
+    body.pitch = body.roll = 0;
   }
 
   // What the walker planned in this pass: how far each new tick of its plan carries and turns him, by its own odometer and sway.
@@ -198,8 +259,38 @@ struct ExploreRig : MindRig {
     const auto& p = mind.kilo().body.numbers.params;
     const double a = heading * M_PI / 180, fx = x - std::cos(a) * p.leg_lb_mm / 2, fy = y - std::sin(a) * p.leg_lb_mm / 2;
     const bool hit = blocked(fx, fy, p.leg_w_mm / 2.0) || blocked(x, y, p.leg_w_mm / 2.0);
+    if (hit && !in_thing) {  // (said as it happens: what he was doing, and what the guard had)
+      const engine::Walker& w = mind.walker();
+      const state::Head h = head();
+      std::printf("  BUMP at %.1f s: he at %.0f, %.0f heading %.0f; %s; head pan %.0f tilt %.0f; the sensor read %u mm, the guard had the floor from %.0f mm and %s\n",
+                  (double)body.clock.t / 1e6, x, y, heading, !w.active() ? "not walking" : w.goal().direction == engine::Direction::Forward ? "walking ahead" : w.goal().direction == engine::Direction::Back ? "walking back" : "turning",
+                  h.pan, h.tilt, (unsigned)body.dist_mm, mind.kilo().now.sensed.floor_mm, guard::action_name(mind.guard().action()));
+    }
     bumps += hit && !in_thing, in_thing = hit;
-    const bool fell = no_floor(x, y) || no_floor(x - std::cos(a) * p.leg_lb_mm, y - std::sin(a) * p.leg_lb_mm);
+    // his four feet, as the model has his legs: each against the floor's end
+    bool fell = false;
+    for (int k = 0; k < 4; k++) {
+      const double ahead = k < 2 ? 0 : -(double)p.leg_lb_mm, left = (k % 2 == 0 ? 0.5 : -0.5) * p.leg_w_mm;
+      const double tx = x + std::cos(a) * ahead - std::sin(a) * left, ty = y + std::sin(a) * ahead + std::cos(a) * left;
+      least_edge = std::min(least_edge, std::min(std::min(tx - floor.x0, floor.x1 - tx), std::min(ty - floor.y0, floor.y1 - ty)));
+      fell = fell || no_floor(tx, ty);
+    }
+    if (fell && !off_floor) {  // (said as it happens: what he was doing, and the floor he held to know)
+      const engine::Walker& w = mind.walker();
+      const state::Head h = head();
+      const state::Around& ar = *mind.kilo().around;
+      const state::Footing& f = ar.footing;
+      int kinds[4] = {};
+      for (int k = 0; k < f.n; k++) kinds[f.spot[k].kind]++;
+      const ModelNumbers& num = mind.kilo().body.numbers;
+      std::printf("  FOOT OFF at %.1f s: he at %.0f, %.0f heading %.0f (the floor from %.0f, %.0f to %.0f, %.0f); %s; head pan %.0f tilt %.0f; he held himself at %.0f, %.0f heading %.0f; "
+                  "the floor about his feet: %d stood, %d heard, %d seen, %d assumed; it held %.0f mm ahead, %.0f back, a turn of %.0f left, %.0f right; answers %d, shares %.2f %.2f\n",
+                  (double)body.clock.t / 1e6, x, y, heading, floor.x0, floor.y0, floor.x1, floor.y1,
+                  !w.active() ? "not walking" : w.goal().direction == engine::Direction::Forward ? "walking ahead" : w.goal().direction == engine::Direction::Back ? "walking back" : "turning",
+                  h.pan, h.tilt, ar.here.x, ar.here.y, ar.here.heading, kinds[0], kinds[1], kinds[2], kinds[3], map::footing_ahead(num, f, 250), map::footing_ahead(num, f, 250, true),
+                  map::footing_turn(num, f, 180), map::footing_turn(num, f, -180), f.answers, f.heard_share[0], f.heard_share[1]);
+    }
+    drops_back += fell && !off_floor && mind.walker().active() && mind.walker().goal().direction == engine::Direction::Back;
     drops += fell && !off_floor, off_floor = fell;
   }
 
@@ -284,7 +375,13 @@ struct ExploreRig : MindRig {
     const auto rec = std::make_unique<kilo_rec_tracks_t>();
     vision::record_of(*followed_now, rec.get());
     mind.recorder().tracks(*rec);
-    worker->hand(t, t_us, (uint32_t)(1e6 / kHz));
+    // to the estimator: now, or as late as its core is behind
+    late_.push_back({t, t_us});
+    while ((int)late_.size() > behind) {
+      worker->hand(late_.front().first, late_.front().second, (uint32_t)(1e6 / kHz));
+      late_.erase(late_.begin());
+    }
+    if (drift_mm_s[0] != 0 || drift_mm_s[1] != 0) worker->shift(drift_mm_s[0] / kHz, drift_mm_s[1] / kHz);
   }
 
   // ---- what he has made of it, against the truth ----
@@ -372,6 +469,7 @@ struct ExploreRig : MindRig {
   uint32_t frame_ = 0, last_ticks_ = 0;
   uint16_t next_id_ = 0;
   vision::Tracks tracks_;
+  std::vector<std::pair<vision::Tracks, uint64_t>> late_;
 };
 
 }  // namespace kilo

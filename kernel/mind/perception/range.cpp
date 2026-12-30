@@ -26,17 +26,6 @@ const char* seen_name(Seen s) {
   }
 }
 
-double Range::floor_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double down, double height_mm) {
-  if (down <= sensor.ultrasonic_floor_tilt_deg) return 0;
-  return n.floor_share * height_mm / d_sin(down * kPi / 180.0);
-}
-
-double Range::floor_rim_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double down, double height_mm) {
-  if (down <= sensor.ultrasonic_floor_tilt_deg) return 0;
-  const double rim = down + sensor.ultrasonic_cone_deg;
-  return n.floor_share * height_mm / (rim < 90 ? d_sin(rim * kPi / 180.0) : 1);
-}
-
 Zone next_zone(Zone now, bool has, double mm, double blue, double red, double blue_exit, double red_exit) {
   if (!has) return Zone::Green;
   if (now == Zone::Red && mm <= red_exit) return Zone::Red;
@@ -76,7 +65,7 @@ bool Range::Median::settle(int min_readings) {
   return true;
 }
 
-void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
+void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm, double floor_far_mm) {
   renewed_ = false;
   ranged_.age(t, n_.window_s);
   echo_.age(t, n_.window_s);
@@ -92,7 +81,7 @@ void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
         hold_ = true;
         hold_until_ = t + n_.close_hold_s;
       }
-    } else if (floor_mm < 0 || (floor_mm > 0 && raw_mm >= floor_mm)) {
+    } else if (floor_mm < 0 || (floor_mm > 0 && raw_mm >= floor_mm && (!(floor_far_mm > 0) || raw_mm <= floor_far_mm))) {
       floor_++;
       last_ = Seen::Floor;
     } else {
@@ -121,7 +110,7 @@ bool Range::echo_of(const ModelNumbers::Loops::Range& n, const kilo_telemetry_t&
   return (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0 && is_echo(n, *mm);
 }
 
-void Range::feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm) {
+void Range::feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm, double floor_far_mm) {
   fresh_ = (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
   if (!started_) {
     started_ = true;
@@ -129,7 +118,7 @@ void Range::feed(double t, const kilo_telemetry_t& m, double floor_mm, double ah
   }
   uint16_t raw = 0;
   echo_of(n_, m, &raw);
-  filter(t, raw, fresh_, floor_mm);
+  filter(t, raw, fresh_, floor_mm, floor_far_mm);
   ahead_ = next_zone(ahead_, has_, mm_, ahead_mm, n_.near_mm, n_.ahead_exit_mm, n_.near_exit_mm);
   stand_ = next_zone(stand_, has_, mm_, n_.stand_blue_mm, n_.stand_red_mm, n_.stand_blue_exit_mm, n_.stand_red_exit_mm);
   if (reading()) seen_t_ = t;

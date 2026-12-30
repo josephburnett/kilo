@@ -1,6 +1,7 @@
 // private: the repository's filter on what of a recording is nobody's but his owner's. The repository is public: its sink has
 // the filter DIGEST (protocol/streams.toml) for the pictures (REDUCED, HALF, RAW) and for every record from which the room he lives
-// in could be drawn (TRACKS, KEYFRAME, LANDMARK, MOVING), and this is that filter. The bytes go to the caller, who keeps
+// in could be drawn (TRACKS, WHERE, KEYFRAME, LANDMARK, MOVING, FOUND, GRID_AT, GRID_CELLS, FOOTING, ACT_CHOICE: is_of_the_room(), made
+// from that table), and this is that filter. The bytes go to the caller, who keeps
 // them outside the repository (mind/kilo/private.py); their size and digest stay; with_private() puts them back: the
 // recording byte for byte as it was.
 //

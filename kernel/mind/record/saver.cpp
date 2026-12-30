@@ -752,6 +752,7 @@ void Saver::issue_save() {
       }
       case Job::MapOpen: {
         uint32_t most = 0;
+        if (map_ != nullptr && map_->map_wait()) return;  // (a card that came late: its keeper still has the bytes the file is read into)
         if (map_ == nullptr || map_->map_room(&most) == nullptr) return map_done(0);  // (nobody keeps one, or its keeper waits no longer)
         hand_over(CardCall::Op::Open, kMap, nullptr, 0, "opening the map");
         return;

@@ -630,17 +630,20 @@ Where the code is not yet one path, one model and one stream.
       degrees across); that it bends nothing, meets the picture in its
       middle and looks straight ahead from beside his right ear is chosen, and how
       long after the light a frame's time stamp comes is unknown
-      (`[sources.camera]` lag_ms 0). `kilo.logs.sources` measures the scale and
-      the delay from any recording that has `MOTION`. That scale is the whole
+      (`[sources.camera]` lag_ms 0). The neck's fit (`kilo.logs neck`) tells the
+      lens against the model's from head moves, but only through how much a pan
+      rolls the picture: boot 57's fast looks give 0.92 +-0.10 of the model's,
+      which does not tell it from 1. The picture's own motion is the whole
       picture's, not the middle's: a turn moves the edges further, on made
-      scenes 6 % more than the lens's length says. The rows are read one
-      after another over 15 ms, so a fast turn also skews a picture.
+      sweeps 8 % more than the lens's length says (`[loops.neck]` picture_pm).
+      The rows are read one after another over 15 ms, so a fast turn also
+      skews a picture. Where the lens sits off the neck's axes is item 597,
+      which way it looks in the head item 598, the delay item 599.
     - Why: a shift in pixels cannot be compared with a rate in degrees a
       second without them, and every landmark's place rests on them.
-    - To close: recordings with the head panned and the body turned; the
-      scale and the delay that make the picture's motion and the gyro's
-      agree; then the centre, the bend, the place and the turn in the head from
-      what the landmarks miss by, as numbers of the model with their spread.
+    - To close: the head's slow sweep (item 595): by points the lens comes
+      apart from the servos' shares; then the centre and the bend from what
+      the landmarks miss by, as numbers of the model with their spread.
 
 73. **The picture motion's settings are chosen, not measured.**
     - Gap: the search range, the texture a block needs and the marks of
@@ -1768,12 +1771,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: the first run with the random mode: the plays by what was expected of each, held and failed.
 
 455. **Where the distance sensor sits in his head, and how wide it hears, is not measured.**
-    - Gap: the model has its place three times, and they do not agree: `[model.sensor]` ultrasonic_place_mm (chosen: 38 mm ahead of the
-      neck, level with the axles, 88 mm up as he stands), ultrasonic_height_mm (80, "taken a little low", what the range's floor goes by) and the
-      outline's nose (what the walks at a wall are read with, `learn/wall.cpp`). Its cone, 15 degrees off its axis, is chosen.
+    - Gap: which way its beam goes is now one thing (`state/view.h` sensor_in_body and beam_of: the guard, the grid, the estimator
+      and the made rooms ask there, and the beam turns about the neck's tipped axis as the camera does). Its place is still given
+      twice: `[model.sensor]` ultrasonic_place_mm (chosen: 38 mm ahead of the neck, level with the axles; how high it is above
+      the floor comes from that and his legs' keys, for the guard and the grid alike) and the
+      outline's nose (what the walks at a wall are read with, `learn/wall.cpp`). Its cone, 15 degrees off its axis, is chosen, and
+      the beam is taken to leave straight along the head: a sensor pitched in the head is not in the model.
     - Why: a range is a point of the map only when it is known from where, which way and how wide the sensor heard it.
     - To close: a ruler from the neck and from the floor to the sensor's front, and a box moved into its beam from the side at 500 mm until it reads;
-      then the height and the wall's reading worked out from the one place (`state/view.h` sensor_in_world).
+      then the wall's reading worked out from the one place.
 
 456. **How far the card falls behind in a sight session is not known.**
     - Gap: a session records 1.4 MB a second for `[loops.sight]` session_s. The slowest of 646 card calls of 16 KB in boot 52 took 13 ms, so the
@@ -1784,16 +1790,6 @@ Where the code is not yet one path, one model and one stream.
       use, which is how he is unless something asks, 2 at most, as before sight had a working picture.
     - Why: a session is asked for to look at what follows points; a gap in it is what it was to avoid.
     - To close: one session on Kilo: `SHED`, `CARD` and the loop's longest pass in it; then session_s and session_kb from what it shows.
-
-457. **In a fast turn his pictures move less than the gyro and the head say.**
-    - Gap: boots 51 and 52, pictures against the one before that can be used: where the two say 0.5 to 1 degree the picture's x moves 1.58 and 1.22 pixels a degree
-      (the lens's length says 1.40 at the middle, 1.5 for the whole picture), where they say 2 to 4 degrees 0.93 and 1.30, where 4 to 9 0.49 (51). A made
-      pan of 2.7 degrees a picture, blurred, noisy and a row at a time, gives 1.49, so it is not the stage alone.
-    - Why: `follow` looks for a point where the gyro and the head say it is: in a fast turn it looks in the wrong place first,
-      and finds the point only where `MOTION` has it (on a made pan with the lens told a third too long, 97 % of tracks stay
-      right to half a pixel; `TRACKS_RESIDUAL` turn_x, turn_y say how far the two places lie apart).
-    - To close: the same split by who turned (the head's keys, the body's gyro) over the next boots: the head lags its keys more than
-      `model.servo_lag_ms` and servo_tau_ms say, or a picture's stamp is later than its light by more than its rows and its exposure.
 
 458. **How long the estimator waits for the body is chosen.**
     - Gap: `[loops.sight]` body_wait_ms and body_keep_ms: a picture's tracks wait up to 100 ms for the samples of their moment, which
@@ -1969,11 +1965,13 @@ Where the code is not yet one path, one model and one stream.
 492. **The lens's focal length is told as too long or too short, not by how much.**
     - Gap: `SEEN_RESIDUAL` wide reads a quarter to a half of the lens's error (away from the picture's middle a longer lens moves
       things less than in proportion), and with a lens 5% long he gives landmarks distances while only his head turns, 90% off, and is
-      4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong.
+      4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong. On boot 57 it read -0.48, and that was the
+      neck, not the lens: with a neck tipped 48 degrees a pan moves the picture sideways by 0.57 of what an upright one would.
+      Until the neck's numbers are in the model (item 595) that residual says nothing of the lens.
     - Why: the focal length is the maker's number (item 72); 5% off is likely.
-    - To close: the estimator run over a recorded look-about with other focal lengths (`kilo.logs scores`' way), the one that leaves
-      least of `SEEN_RESIDUAL` before, into `model.camera.focal`, the one number of the lens there is (what a degree is in pixels is
-      worked out from it).
+    - To close: with the neck learned, the neck's fit by points over a slow sweep (`kilo.logs neck`, "the lens free"), held
+      against the estimator run over the same recording with other focal lengths (`kilo.logs scores`' way); the one both agree
+      on into `model.camera.focal`, the one number of the lens there is.
 
 493. **The slow side's time grows with the map.**
     - Gap: finding himself again holds every track's look against every placed landmark he does not follow: on the host 0.4 to
@@ -2108,15 +2106,16 @@ Where the code is not yet one path, one model and one stream.
     - To close: the picture's long edges (`lines`) as a second source of where the floor ends; a turn only over ground he
       knows, once he can know the ground behind him.
 
-516. **Where the floor's echo comes from is two rules, and neither is measured.**
-    - Gap: the range (`perception/range.h` floor_from, which the guard goes by) takes a reading for the floor's from 0.75 of where
-      the beam's axis meets the floor. The made rooms (`made_scene.h` echo_mm) and the grid (`floor_rim_from`) have the floor answer
-      from where the cone's near rim meets it, which is nearer: looking 20 degrees down, 154 mm against 197. So in the made rooms
-      the guard takes the floor for a thing when the head looks further down than about 27 degrees (the echo is then under its
-      120 mm), and the exploring mode's looks stop at 20. The two functions stand side by side.
-    - Why: one of them is wrong about Kilo, and the looks down are how he hears floor.
-    - To close: the readings against the head's tilt on a clear floor, standing: a recording with the head taken slowly from level
-      to 60 degrees down. Then one rule, in `floor_from`.
+516. **Where the floor's echo comes from is one rule now, and it is not measured.**
+    - Gap: the range (and so the guard), the grid, the floor about his feet, the looks that are chosen and the made rooms go by
+      one rule (`state/view.h` floor_echo): for the beam as the neck has it and the sensor as high as his legs' keys have him
+      stand, a reading from 0.75 of where the cone's near rim meets the floor, to where its far rim does and 15 % more, is the
+      floor's. Nothing of it is measured on Kilo: the cone (item 455), the 0.75, and whether a floor answers from the near rim
+      at all. Boot 57, ten looks told 20 degrees down on smooth wood (13 to 15 degrees by the neck): nothing nearer than 435 mm
+      answered, where the rule has the floor from 117 to 200 mm.
+    - Why: the looks down are how he hears floor, and with his head down the guard sees only what stands nearer than this.
+    - To close: the readings against the head's tilt on a clear floor, standing: the head taken slowly from level to as far
+      down as it goes, on the wood floor and on a rug; and `RANGE_GRID_RESIDUAL` and `FOOTING` of the first exploring runs.
 
 517. **Faces and kinds.**
     - Gap: nothing says what a thing is (`state::Kind`), and no face is found.
@@ -2258,12 +2257,151 @@ Where the code is not yet one path, one model and one stream.
     - To close: a start with a map file on the card: `MAP_FILE` LOADED in the boot's recording, keys and the network alive; and
       one with the old build's file put back, the same.
 
-558. **A map the card gives too late is set aside, not kept for the next start.**
-    - Gap: the map's file is read after the first save, by the card's core. A card that takes no save, or one an update, a flash or
-      a laptop's download has, for 5 s after the recordings are listed has him begin without it (`MAP_FILE` NO_CARD), and the
-      file is then set aside as one from a card that came late is; the next map he makes takes its name.
-    - Why: a good map lost to a slow moment.
-    - To close: one nobody read left under its name, with the new map kept apart until he is found in one of them.
+558. **A map the card gives late has not been read on Kilo.**
+    - Gap: the map's file is read after the first save, by the card's core. When a card takes no save, or an update, a flash or a
+      laptop's download has it, for `[loops.map] no_card_s` after the recordings are listed, he begins without it (`MAP_FILE`
+      NO_CARD); when the file then comes it is read after all and he begins anew with it (`Worker::begin_late`). Tested on the
+      laptop with a made card; no start of Kilo has gone that way.
+    - Why: a good map lost to a slow moment, or taken in the middle of a run.
+    - To close: a start with a slow card in the recordings: `MAP_FILE` NO_CARD, then LOADED.
+
+565. **The numbers of the floor about his feet are chosen on made tables.**
+    - Gap: `[loops.footing]` (how far about his feet is floor, how far off his steps may carry a place before it is let go, how level
+      he must be, how far off a mark may be seen) and the sensor's cone (15 degrees, item 455) decide how near an edge a foot goes.
+      On made tables no foot came nearer an edge than he began; nothing of it has run on Kilo.
+    - To close: exploring runs on a table with a person beside him: `FOOTING` against how far each foot was from the edge
+      (data/observations), and the floor's echo against the head's tilt (item 516).
+
+566. **A trick's own reach is not in the model.**
+    - Gap: in the exploring mode a trick of his own plays when there is floor `[loops.footing]` `trick_room_mm` about each foot: one
+      number for every trick, and none for a trick he falls in.
+    - To close: each trick's feet over its frames, from the maker, as the room it needs.
+
+567. **He turns on the spot only after a leg or two, or among marks.**
+    - Gap: the distance sensor hears the floor only ahead and to the sides of his head, so the floor beside and behind his hind
+      feet is known only where he heard it a leg ago (it then lies beside him) or sees marks on it. At a wall, having come
+      straight to it, he has floor for part of a turn or none. As much of a turn as the floor holds is offered (from
+      `looked_deg` up). In the made furnished room he turned 493 degrees in 10 minutes; on the made tables without marks, none.
+    - To close: what a turn turns him about measured (item 556: the swing is asked for both places today); a look further round
+      than 60 degrees with the head down, once it is known that the beam then misses his own shoulder.
+
+568. **A lift kept level is seen by nothing.**
+    - Gap: that he is picked up is now judged through his own looks (`OWN_MOVE` what HEAD; `TouchExpected::judged_body`), so a
+      hand that rocks him while the exploring mode looks about is said (`OFF_FEET` HAND; made room: said, found again, 101 mm
+      off). How far a look of his own tips him is taken to be well under `pickup_deg`; no recording has measured it. A lift
+      that keeps him level, and one during a walk or a posture move of his own, is still not seen.
+    - To close: the attitude's way over `pickup_window_s` during looks in a recording with the mode on (a floor run); the motion
+      sensor's push upward as a second witness.
+
+569. **How long he stays adrift in a map he cannot find himself in is chosen.**
+    - Gap: `[loops.map]` `adrift_most_s` (120 s of pictures) before the card's map is let go and the piece he made is his map; the
+      card's file is then written over at the next save. In another room that is right; in the same room under other light it
+      loses a good map.
+    - To close: the first boots with a card's map: how long a find takes when it comes; then the old file kept beside the new.
+
+570. **After a trick he knows no floor but under his feet.**
+    - Gap: a trick is something his steps do not explain, so all floor about his feet is let go and he is adrift until he finds
+      himself. A sit and a stand of his own no longer cost him that (`OFF_FEET` POSED: his feet stay where they stand). After
+      a trick he hears the floor again with his next look down, and walks; he turns again only after a leg (item 567).
+    - To close: each trick's feet over its frames, from the maker: a trick whose feet stay where they stand is a posture of
+      his own in this sense.
+
+571. **How long a leg is depends on which look the floor answers, and none of it has run on Kilo.**
+    - Gap: where the floor answers the shallow look he walks with his head held down so and hears the floor on the way: a leg
+      goes on up to `leg_most_mm` (250) while the floor keeps answering ahead. Where it answers only the steepest look a leg is
+      what that look heard just ahead of his feet, some 4 to 6 cm, with his head level. Where it never answers, a leg on
+      assumption is some 8 cm (item 615). Each stand costs a look down of some five seconds.
+    - To close: the first exploring runs on the wood floor and on a rug: `ACT` (how far each leg went and why it ended) and
+      `FOOTING` (answers, assumed).
+
+572. **The estimator's worker had nothing of the body for 1.5 s after the start on Kilo, and why is not found.**
+    - Gap: boot 57: 24 pictures flagged NO_BODY while sight's other core had the gyro's samples. Nothing is added to his
+      uncertainty for it before the first keyframe now; the cause in how the worker takes the body's messages after the
+      start-up wait is not established.
+    - To close: the worker run over that recording with the body's messages at their recorded arrival times, and what
+      `take_body` held at those pictures.
+
+573. **A map read from a card that came late cannot be run again from the recording.**
+    - Gap: the laptop's replay begins the estimator with the map the boot began with; a boot whose `MAP_FILE` says NO_CARD and
+      later LOADED took the card's map in the middle, which the replay does not do.
+    - To close: the replay given the file at that record.
+
+574. **A walk's `asked` way to end at once has no caller.**
+    - Gap: `engine::Walker::abort(why, asked)`: nobody passes `asked` since the freeze went.
+    - To close: the parameter removed with the walk engine's next change.
+
+575. **How far a step may carry him off rests on five walks toward a wall.**
+    - Gap: `[loops.map] share_off_most` 0.23 (the walk at 0.69 of the push in boot 20, where the floor about his feet steps by
+      0.92) is the furthest of five walks in three boots, none slower than 58 mm/s, none on a table's top; it is typed from
+      `kilo.logs.walks`' report, not written by a learning stage. On made tables steps that carry him 1.4 and 1.6 times the
+      made walk's (+16 % and +32 % of what he steps by) put no foot off.
+    - To close: `ground_learn` tells the spread beside the middle; walks toward a wall at the exploring mode's 40 mm/s, on the
+      floor and on a table's top.
+
+576. **The share of the blur bound a look turns at is chosen.**
+    - Gap: `[loops.explore] look_blur_share` 0.75 of `vision::follow_dps`: 42 deg/s at the 15.94 ms the sensor gathered light for
+      in boot 57. Whether points then live through a look on Kilo is not seen; the neck's tipped axis rolls the picture as well.
+      The chooser still costs a look at the head's own 120 deg/s.
+    - To close: a run with sight: the share of pictures said BLURRED and of tracks that live through each look; the look's rate
+      handed to the chooser.
+
+577. **On a floor that gives no echo he walks on assumption (closed as a gap by the owner's decision; what it leaves is item 615).**
+    - Was: on the owner's wood floor (boot 57) no look heard the floor and no mark had a distance, so by the rule he stood and
+      looked for ever. Now: a second, steep look down, and where that hears nothing either he takes the ground about his feet
+      as floor on assumption and walks in short legs.
+
+578. **Something close that his grid already has does not sit him down, and that has not run on Kilo.**
+    - Gap: in the exploring mode the guard's reaction to something new is left out when the reading is of a blocked cell of
+      his grid (`GuardHost::known_thing`; `state/around.h` range_known: no further than a cell beyond it, no nearer than a
+      quarter of a cell): standing, no look at it and no sit; walking, the walk is stopped as for anything and he stays up.
+      Without it he sat down at every wall he looked at and stayed there. The first look at a thing still sits him once; a
+      hand or a face nearer than the grid has the thing gets the whole reaction; one that stands just where a box stood, to
+      12 mm, is taken for the box.
+    - To close: the first runs: `GUARD` records against what was there (data/observations).
+
+579. **Numbers of the floor's renewal by looking are chosen.**
+    - Gap: `[loops.footing]` `head_rest_deg` 5 (an echo is taken while the head moves less than this a picture) and
+      `heard_apart_mm` 40; `[loops.explore] there_deg` 2. Chosen on made rooms.
+    - To close: the first runs' `FOOTING` and `RANGE_GRID_RESIDUAL` beside the head's place.
+
+580. **The gyro's rest reading still has two estimates, and the floor about his feet goes by the estimator's.**
+    - Gap: items 489 and 500 stand: the loop's `GYRO_OFFSET` is not handed to the estimator's core. The floor about his feet
+      takes the gyro's turn less the estimator's drift, and grows unsure by the estimator's own deviation of it: with no
+      landmark placed that is 0.5 deg/s, which lets what he heard go within a minute. Boot 57's still stretch has not been run
+      against a fix, since there is none.
+    - To close: item 500's hand-over, then a made run of a still camera with a gyro whose rest reading shifts, and boot 57's
+      116.7 to 121.7 s.
+
+581. **That a real boot's recording gives the estimator's records again is not shown.**
+    - Gap: the laptop's replay now begins where Kilo did (no picture is run before the recording's first `MAP_FILE`: over boot
+      57, 2702 `WHERE` made again for the 2702 recorded, the same frames, where it made 2722 from picture 2 on), and it has
+      nothing of the body at the same pictures Kilo had nothing at (frames 55 to 77). The records themselves cannot be alike:
+      the estimator's rules have changed since the build that recorded boot 57. In a made room's recording every record comes
+      again (12620 of 12620).
+    - To close: `kilo.logs stages` over the first boot recorded by this build: the estimator's records, alike.
+
+582. **What the estimator makes of boot 57 now, and what that boot still shows wrong.**
+    - Gap: run again over boot 57's `TRACKS` with this tree: LOST in 621 of 2702 pictures where Kilo said it in 2698; unsure of
+      his place by 10 mm at the first keyframe and after, where Kilo had 1017 mm and 720 mm; 182 keyframes, 3 landmarks
+      placed (he never moved the camera: none is right to expect); his place within 5 mm of where he stood until he was laid
+      down. His heading still creeps with his feet still: 13 degrees by 129 s (Kilo: 27.6), 0.14 deg/s in the still stretch
+      116.7 to 121.7 s (item 580). Why the worker had nothing of the body for 1.5 s (item 572) is reproduced on the laptop from
+      the recording alone, so it lies in the times of the body's streams and not in Kilo's cores: `BOARD_CLOCK` says the
+      readings heard from 4.06 to 5.10 s came up to 2.1 s late, 16 of them together, after the mind had waited 2.17 s at its
+      start. Which sample the worker waited for is not followed through.
+    - To close: `take_body()` followed through frames 55 to 77 of that replay; item 580 for the heading.
+
+583. **The estimator works on while sight is not in use.**
+    - Gap: after A7 in boot 57 it took 30 keyframes while he lay limp. Also "alive: standing" was logged once a pass for 41
+      passes as the guard took over, and the sight report's "camera's place unknown" counts blurred pictures.
+    - To close: the estimator's worker rests when sight is not in use; the log line said on change; the report's count named.
+
+584. **The camera's own lag is shown by two boots only.**
+    - Gap: `[sources.camera]` lag_ms is 0. From the pictures his body alone turned, his head still (`learn/lag.h`), boot 51
+      shows +3.2 ms and boot 52 +1.9; a lag is said from three boots on. The 22 ms lead read before was the head's (item 599).
+      A lead of the camera, should the recordings ever show one, is told by the refresh as not usable and why, and is not asked
+      for: the estimator's worker waits for the body only up to a picture's stamp.
+    - To close: a run with sight in use in which he turns on the spot with his head still.
 
 585. **The exported files have not been opened by COLMAP, evo or ROS.**
     - Gap: none of the three is on the server. The formats were taken from COLMAP's documentation and lens code, evo's page and
@@ -2307,3 +2445,242 @@ Where the code is not yet one path, one model and one stream.
     - To close: a reader that turns a dataset's camera and IMU into his streams (`HALF` and `FRAME` from the pictures, `IMU_RAW` and the attitude
       from the IMU), its lens and its camera's place in the model for that run, and a way to run without steps and distance sensor, which it has
       not; then `path.tum` against the dataset's truth by `evo`.
+
+595. **The neck's numbers rest on fast looks; the slow sweep has not been made.**
+    - Gap: the head pans about an axis tipped forward, and its servos turn less than they are told (`[model.head]` pan_tip_deg,
+      pan_lean_deg, pan_scale, tilt_scale; `state/view.h` head_in_body). The recordings there are say it only roughly: boot 51
+      (139 pairs of pictures) tip 44.4 +-2.9 degrees, pan 0.73 +-0.13, tilt 0.77 +-0.13; boot 57 (231 pairs) tip 48.4 +-1.5, pan
+      0.84 +-0.10, tilt 0.77 +-0.10, lean -1.0 +-1.6 in both: all by the picture's own motion over looks at 120 degrees a second,
+      where a servo's own way of following is in every pair and that motion reads a turn up to 8 % wrong. The points of the same
+      looks (only a move's two ends: its middle smears) say pan 0.93 to 1.02, so they are not used. Boot 57's still pictures
+      before and after each look, registered by hand in its analysis, say tip 49 +-4, pan 0.86, tilt 0.79. A number is written
+      from two boots on, as the middle of the boots.
+    - Why: every place in a picture, the distance sensor's beam and where a followed point is looked for go by the neck.
+    - To close: `kilo measure head --host` with him standing, lights on, nobody in view and nothing nearer than two metres
+      (the lens sits off the neck's axes: item 597); the fetch then reads the neck from the points of steady turns alone
+      (`python -m kilo.logs neck`: "points, steady"), and those boots replace the fast ones.
+
+596. **How the neck is learned and how the sweep goes are chosen.**
+    - Gap: `[loops.neck]` (how many points and pairs count, what is steady, the stretches drawn again) and `[loops.measure]`
+      sweep_* (60 degrees each way, 20 up and down, 15 degrees a second, a second still at each end) are set on made sweeps.
+    - To close: the spread of the neck over several sweeps on Kilo, one left out at a time.
+
+597. **Where the lens sits off the neck's axes is not learned, and the neck's fit leaves it out.**
+    - Gap: `[model.camera]` place_mm (15 mm ahead of the neck, 18 to his right, 45 up) is chosen, and the tilt is taken to turn
+      about the same point as the pan. A turn of the head moves the lens, so near things move in the picture by more than the
+      turn; the fit takes every turn of the picture for a turn of the camera alone. On a made sweep with things 1.2 m off it
+      reads the lean 0.6 degrees and the tilt's share 0.02 too large. It says so in each number's spread (the lens's distance
+      from the neck over what the distance sensor reads), but does not take it out.
+    - Why: the estimator gives a landmark its distance from how the lens moved; a head turn moves it by this arm.
+    - To close: the fit by each point with its own distance (a turn and a move of the lens together), the size of the
+      room from the distance sensor's readings in the sweep; then place_mm and where the tilt's axis lies, with their spread.
+
+598. **Which way the camera looks in the head, and where the two servos' zeros are, no head move tells.**
+    - Gap: `[model.camera]` turned_deg is 0, 0, 0. The neck's tip is measured against the way the camera looks when the tilt is
+      told 0: a camera pitched in the head, or a tilt servo whose zero is off, reads as that many degrees of tip. One turned
+      aside shows in nothing while his body is still.
+    - Why: where the floor is in a picture, and where a landmark is from him.
+    - To close: standing level on a flat floor facing a wall with a level edge: where the edge and the floor's far end lie in
+      the picture against the board's attitude give the pitch and the roll; a walk straight ahead gives the turn aside (the
+      points flow out of where he is going).
+
+599. **The head follows its keys sooner than the model's servos; it is taken as a plain wait.**
+    - Gap: `cross/checks.h` head_turned has the head where it was told `[model]` servo_lag_ms + servo_tau_ms (120 ms) ago, his
+      legs' numbers under load, plus `[model.head]` late_ms, which the refresh now learns from the pictures only the head turned
+      (`learn/lag.h`: the picture's pairs are split by who turned it): -43, -32 and -34 ms in boots 51, 52 and 57, -34 written.
+      It is one number for the whole of how a servo follows: with a wait and then a gap closed, the neck's fit of boot 57 had
+      64 to 77 ms and 18 to 24 ms and left 0.56 degrees a pair where a plain wait leaves 0.69. The camera's own lag is in the
+      head's pairs and is taken out as the model has it (0: item 584).
+    - Why: `follow` looks for a point where the head is said to be; 40 ms at 120 degrees a second is 5 degrees.
+    - To close: head_turned by the head's own two numbers (`[model.correction]` servo_lag_d_ms and servo_tau_d_ms of joints 0
+      and 1), from where the slow sweep's turns begin and end (item 595).
+
+600. **The lying dynamics, the get-up's prop and the legs' clearance turn the head about an upright axis.**
+    - Gap: three more accounts of where the head is: `sim/dynamics.cpp` (the head's points and mass while he lies),
+      `sim/rigid.cpp` head_gap (the head against the front legs) and `engine/pop.cpp` (the head as a prop), each the pan about
+      his body's up and all of what is told; `engine/rear.cpp` has the muzzle by the tilt as told. With the neck tipped 48
+      degrees a head told 60 degrees aside has its muzzle some 15 mm from where they put it. Standing, nothing changes: the
+      head's mass is part of the frame's lump and does not move with the head at all, and by the tipped neck its centre lies
+      almost on the pan's axis (6 mm off it), so a full pan moves his whole centre of mass by under half a millimetre.
+    - Why: the get-ups were fitted with the upright head (`[model.head]` neck_z_mm, ear_z_mm, g): bringing them to the one
+      function changes what they predict, and the fit must be made again with it.
+    - To close: the three through `state/view.h` head_in_body (in the planner's own numbers), the lying fit and
+      `kilo model score` again, and the get-ups on the floor.
+
+601. **Limp, he lies rolled ten to twelve degrees, and the model has no such state.**
+    - Gap: the model's REST is right while the servos hold it: boot 57, 140.7 to 143.8 s, pitch -1.2 and roll -0.4 where
+      `[[postures]]` rest says -2.1 and 0.5. Half a second after the board lets go (143.8 s, limp) he rocks (pitch up to +13,
+      roll to -8) and within 3.5 s lies at roll +10.5 to +11.6, pitch -0.7; before the first key of that boot, limp since the
+      start, he lay at roll -12.2, pitch -1.5, and came level 0.3 s after the servos took hold (6.0 to 6.3 s). So it is not the
+      posture that leans: unheld, his folded legs give and he settles onto one side or the other. Which joints give is not in
+      the recording (JOINTS says what the board puts out, and it puts out nothing).
+    - Why: whoever reads his attitude while he is limp (that he lies, the stand's and the get-up's start, the posture's error) holds
+      it against REST's, and a stand from limp begins with a snap of 12 degrees nobody planned.
+    - To close: limp lying as a state of its own with the attitude the recordings show of it (both sides, from every boot's limp
+      stretches), read by the estimate and by the plan of the stand; and the owner's look at which legs fold (the analysis's step D).
+
+602. **The check of the picture against the gyro holds the whole picture's shift to its middle's.**
+    - Gap: `sight_check` turns a degree into pixels by the lens at the picture's middle (`state/view.h` px_per_deg); `MOTION`'s
+      shift is the mean over the picture, whose edges move further: on made sweeps 8 % more. So `SIGHT_RESIDUAL` x and y carry
+      8 % of every turn, and a servo's share read from `MOTION` is known no better (`[loops.neck]` picture_pm).
+    - To close: the mean over the blocks that agreed, by the lens, in `sight_check` and in the neck's fit by the picture.
+
+603. **The head's slow sweep has not run on Kilo.**
+    - Gap: `kilo measure head --host` asks the looks of the request path and takes nobody's turn: a small idle move still
+      plays in it (its pictures are left out of the fit), it is refused while the exploring mode has his head, and its test in
+      the Mind has no camera, so there it is only seen refused; the looks themselves are tested on the runner alone.
+    - To close: one sweep on Kilo, and what `python -m kilo.logs neck` says of it; then whether the idle moves are to wait for it.
+
+604. **A learning stage that reads what is kept outside the repository runs only where the store is.**
+    - Gap: `neck_turns` reads `TRACKS`. Over a boot whose points are kept apart it is run where the store has them; elsewhere
+      the rows made there stay, and the refresh says so each time. Nothing checks that those rows are what the store's
+      bytes give.
+    - To close: the rows' own digest of what they were made from, said beside them.
+
+
+615. **On a floor that gives no echo nothing holds him at an edge.**
+    - Gap: by the owner's decision he walks on a floor his distance sensor cannot hear: after one steep look from side to side
+      with no echo (`[loops.footing]` assume_readings) the ground assumed_mm about his feet is taken as floor on assumption
+      (`FOOTING` flag ASSUMED, the grid's cells ASSUMED), a leg of some 8 cm or a turn at a time. On such a floor silence says
+      nothing of an edge, and an echo from beyond does not either (on the wood floor a shallow look read 0.4 to 1.9 m, the sound
+      thrown on to something else). So he would walk off a table whose top gives no echo. On made tops that never answer: in
+      three runs of 2 to 6 minutes no foot left the top, which says only that the runs were short.
+    - To close: something that tells an edge where the sensor cannot: a second sensor looking down, or the floor's own look in
+      the picture; until then the owner beside him on a table.
+
+616. **The numbers of whether a floor answers are chosen on made floors.**
+    - Gap: `[loops.footing]` answer_readings and answer_share (the third echo in a row of a look makes it a floor that answers
+      that look, the second silence one that does not), assume_readings (two seconds of silence of the steepest look before
+      anything is assumed, and as many echoes of a shallow look at one stand before the floor counts as one that answers),
+      retry_mm. And two rules with them: once the floor has answered he assumes nothing until a hand has had him or his servos
+      were off, so from a rug he does not walk onto wood.
+    - To close: the first exploring runs: `FOOTING` (answers, assumed, heard) and `RANGE_GRID_RESIDUAL` against what the floor was.
+
+617. **How long a free cell stays free is chosen.**
+    - Gap: `[loops.grid]` free_decay_s (120 s a step) where what stands decays in 8 s a step; and this boot's floor in the grid is
+      kept through a jump of his place and through a fall or a trick (the card's is still taken back). The grid then holds
+      floor that may lie off by how far his place was moved; no foot goes by it.
+    - To close: `GRID_CELLS` of the first runs against where things stood (data/observations).
+
+618. **The two looks down are beams nobody has seen him hold.**
+    - Gap: `[loops.explore]` look_down_deg: the looks are stated by how far below level the sensor's beam looks (21 and 60
+      degrees), and the tilt told for each pan is worked out from the neck as the model has it (told 30 and 80 down straight
+      ahead; for the shallow one about 75 down with the head 90 to a side, since the neck tips the head as it pans). The tilt
+      servo goes no further than 80 down, so the steep look is steep only within some 30 degrees of straight ahead. Whether
+      his head goes there, what the sensor reads there (the floor is expected at 5 to 12 cm, near the least it measures),
+      and whether his own chest or feet come into the beam, no recording says. By the model they do not.
+    - To close: the first run: `RANGE_GRID_RESIDUAL` at the steep look on a floor that is known to answer (a rug), and a look at
+      him from the side while he does it.
+
+619. **With his head down as he walks the guard sees only what is nearer than the floor's echo.**
+    - Gap: where the floor answers the shallow look he walks with his head held so. By the one rule a reading from where the
+      floor answers is the floor's, so the guard then sees a thing only from some 10 cm of the sensor, where it is already
+      very close: it backs him off or stops him, at 40 mm/s without touching in the made room. A thing beside his way he does
+      not see at all; the leg keeps half his width and a margin clear of what his grid has standing.
+    - To close: the first runs toward a wall with his head down: `GUARD` and how near he came (data/observations).
+
+620. **Only the made rooms and tables run on the live model.**
+    - Gap: `kernel/host/tests/test_explore.cpp` is built and run on both models (`kernel/host/test.sh`, sections
+      `test_explore` and `live_test_explore`), and its checks hold on both. The other unit tests of sight (`test_sight`,
+      `test_map`, `test_vision`) run on the frozen model only, whose neck is upright.
+    - To close: those suites on the live model as well, with what is pinned to the frozen geometry stated by meaning.
+
+621. **A look down goes 90 degrees to each side, where the neck was never measured.**
+    - Gap: `[loops.explore]` sweep_pan_deg. The neck's tip and the servos' shares were learned from pans up to 60 degrees
+      (boots 51, 57); where the beam meets the floor with the head further round rests on the model. The floor heard there,
+      beside his shoulders, is what later holds a turn's swing.
+    - To close: the head's slow sweep to 90 each way (`kilo measure head`), `python -m kilo.logs neck`; and
+      `RANGE_GRID_RESIDUAL` of the wide looks on a floor that answers.
+
+622. **Nothing sees behind him when he steps back.**
+    - Gap: in the exploring mode he may walk straight back (`[loops.explore]` back_mm, 12 cm at most) when no way on and no
+      turn is on offer: only over ground his own feet have stood on (`map/footing.h` footing_stood), and not where his
+      grid has something standing. So he does not step off an edge behind him; but the sensor looks ahead, and a thing put
+      behind him since he came is walked into.
+    - To close: the owner's decision whether he should step back at all (it is what frees him from before a thing he stands
+      too near to turn away from); a look back over his shoulder first, if the neck allows it.
+
+623. **How soon a look is worth repeating is chosen.**
+    - Gap: `[loops.explore]` looked_s (60 s): a way he has looked from where he stands is looked again after it, so that with
+      no way on he still looks about, hears the floor anew, and can find himself when lost.
+    - To close: what each repeated look gave (`ACT` expected against got) over exploring runs.
+
+624. **By hearing alone he rarely turns.**
+    - Gap: where the floor answers his sensor, a foot goes only where the floor was heard or stood on (a mark in the
+      picture says floor only through where the map has him, and frees nothing there). The sensor is on his head: it hears
+      the floor ahead of his shoulders and beside them, never where his hind feet swing in a turn (up to 128 mm aside,
+      behind his shoulders). The ground his own feet have stood on does not hold a turn either: it is as wide as his feet
+      stand and 15 mm more to each side (100 mm in all), and a turn of 30 degrees about his shoulders swings a hind foot
+      92 mm aside, about the middle of his feet 61. So a turn is held only after some 19 cm straight ahead with the floor
+      heard wide at both ends. A step back no longer comes before a turn the floor holds; with that, on the made tables
+      that answer, he turned 105 to 142 degrees on three of them (frozen model) where it was 2, and on most not at all.
+      In the made furnished room in ten minutes: frozen model 37.7 % of the floor free in his grid, 0.79 m walked, 122
+      degrees turned; live model 19.0 %, 1.49 m, 1 degree. With marks counted as floor it was 72.6 %, 1.98 m. There the
+      floor about his feet held a turn of 60 degrees in 1 of 62 `FOOTING`, and in 100 of 203 choices it held a leg and the
+      grid had nowhere to go (a place to stand must lie the swing of his feet, a margin and what he is unsure of from
+      anything blocked or any end of the floor).
+    - To close: what a turn turns him about, measured (556): about the middle of his feet it needs 71 mm aside, not 128. A
+      sensor that looks down beside or behind him. Or the owner's decision to take floor from marks again where he will
+      not be on a table.
+
+626. **A trick of his own seldom has room on a floor he knows by hearing.**
+    - Gap: a trick plays in the exploring mode only with `[loops.footing]` trick_room_mm (60 mm) of known floor about each
+      foot. Heard floor lies ahead of his shoulders, and the ground his feet have stood on reaches 15 mm about them: so
+      about his hind feet that room is there only after a straight walk with the floor heard wide behind him. In the
+      made furnished room in ten minutes: no trick on the frozen model, one on the live model.
+    - To close: each trick's own reach in the model (566), and the owner's decision whether tricks belong in this mode.
+
+627. **The least leg worth taking is chosen, and a short leg falls shorter.**
+    - Gap: `[loops.explore]` leg_least_mm (40 mm) is not derived. What it should be: the step that moves a point he follows
+      far enough in the picture for the estimator to give it a distance: for a point at distance d seen at an angle a off
+      his way, a step b moves it b sin(a) / d of the lens's length, so b is the track's noise times d over the lens and
+      sin(a); the noise of a track on Kilo and how far the nearest things stand are not measured. And the stop is asked
+      stop_short_mm (30) before a leg's end where the made walk stops within some 5: a leg of 48 mm came to 22.
+    - To close: `WHERE` (placed) against the steps of boots with sight; the stop's own way from `STEP_RESIDUAL` at walks' ends.
+
+628. **What is taken of a fitted neck is judged in Python.**
+    - Gap: whether a boot's fitted neck leaves little enough of how its pictures turned (`[loops.neck]` left_most_pct), and
+      whether the model's neck is another than the recordings' (tip_tol_deg, share_tol), are judged by the laptop's
+      Python (`mind/kilo/logs/neck.py`), not in the core library where the neck is fitted
+      (`kernel/mind/learn/neck.cpp`). The three numbers say so (`protocol/standing.toml`, `[built_in]`).
+    - To close: the three read where the neck is learned, and Python left to tabulate what that says.
+
+629. **Which keyframe goes when the map is full does not look at his head.**
+    - Gap: two keyframes count as good as each other when they were taken within `[loops.map]` key_like_mm at one heading
+      of his body (key_like_deg), whichever way his head looked. A look from side to side at one stand makes some 15
+      keyframes and the map holds 64: of each stand the older ones go, with every landmark first seen from them, though
+      they looked other ways. Judged by the camera's own direction instead (tried on the made rooms and tables), the map
+      keeps more and he found himself after a trick in 4 s where he otherwise needs up to 120; but on one made table (wide
+      top, seed 3) the estimator, following landmarks of his first keyframes again, slid where he holds himself to be by
+      460 mm in 20 s while he stood, and said he was sure of his place to no better than 0.9 m without saying he was
+      lost. So the rule stands as it was. (With that unsureness the chooser's loops over the grid ran for minutes: they
+      are bounded by the grid's size now.)
+    - To close: over that made run, why his place slides when landmarks of old keyframes are followed again (their
+      distances, what the adjustment moves, each as a residual); then the rule by the camera's direction.
+
+630. **On a floor that answers only a steep beam the floor's width is assumed.**
+    - Gap: the steep look (60 degrees down) meets the floor 60 to 95 mm ahead of his shoulders and, however the head is
+      turned, nearly always within 30 mm of his middle (the sensor sits 38 mm before the neck and hangs nearly under it
+      with the head down; its cone is 15 degrees; in the made runs one heard place in some thirty lay 49 mm aside); his
+      feet go 35 mm to either side. So what he hears there lies between his feet's ways, and by the ground between
+      heard places alone his front feet have 30 mm: no leg.
+      That the floor is as wide as his feet stand, where the steep look heard it ahead, is taken on assumption
+      (`map/footing.cpp`, `steep_alone`; `FOOTING` ASSUMED beside ANSWERS), and with it he goes legs of about 2 cm: 0.27 to
+      0.48 m in 5 to 8 minutes on the made tables on the frozen model, 0.07 to 0.40 m on the live one (where he is lost
+      more often and stands longer). An edge across his way is heard 4 to 5 cm before his front feet; an edge
+      that runs within some 30 degrees of his own heading, close beside him, is not. The made tables of this kind all
+      have their edges square to him. Whether the owner's wood floor answers the steep look nobody has measured.
+    - To close: the owner's word on this assumption (he decided the like for a floor that gives no echo: item 615). The
+      steep look's readings on his floor (`RANGE_GRID_RESIDUAL` at that tilt, `FOOTING` ANSWERS). A look between the two
+      (some 40 degrees down: its near rim meets the floor 14 cm ahead and 7 cm to the side): whether a floor answers it is
+      learned as for the other two, and where it does the width is heard, not assumed.
+
+631. **Where the floor he knows is short he walks slower than any recorded walk.**
+    - Gap: a leg's speed is the fastest at which the floor he knows holds the least leg, down to 8 mm/s (strides of 8 mm:
+      `[loops.walk]` stride_min_mm). The share of his feet's push that he goes (`[model.travel]`), and how far it may be
+      off (`[loops.map]` share_off_most), are from walks at 58 mm/s and faster; what strides of 8 to 20 mm carry him is
+      not recorded, and with a servo's slack he may not move at all. A step's length, the stop's own way and the least
+      leg are taken in proportion to the speed (`map/footing.h` at_speed), which the walk's timing gives for the stride
+      and nothing measured gives for the stop.
+    - To close: `STEP_RESIDUAL` over legs of the exploring mode at these speeds on Kilo; the stop's way from where a
+      leg's last picture has him against where the stop was asked.

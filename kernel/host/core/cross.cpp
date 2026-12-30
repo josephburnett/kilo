@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "learn/lag.h"
+#include "learn/neck.h"
 #include "proto/kilo_names.h"
 #include "replay.h"
 
@@ -55,6 +56,40 @@ int kl_lags(const void* r, kl_lag* o, int cap) {
     x.offset = l.offset, x.noise = l.noise, x.moved = l.moved, x.worst = l.worst, x.worst_at_s = l.worst_at_s;
   }
   return n;
+}
+
+int kl_neck_of(const void* r, int motions_only, int steady_only, const double* with, kl_neck* o) {
+  const auto body = std::make_unique<state::Body>(power::spec_moves());
+  const learn::NeckSeen seen = learn::neck_seen(rec(r), *body, motions_only != 0, steady_only != 0);
+  const learn::NeckFit f = learn::neck_fit(*body, seen);
+  *o = {};
+  o->by_points = seen.by_points, o->pairs = (int32_t)seen.pairs.size(), o->stretches = seen.stretches;
+  o->pan_deg = seen.pan_deg, o->tilt_deg = seen.tilt_deg, o->any = f.any, o->rounds = f.rounds, o->far_mm = seen.far_mm, o->off_axis = f.off_axis;
+  const learn::NeckFit h = learn::neck_fit(*body, seen, true);
+  for (int k = 0; k < learn::Neck::kNumbers; k++) o->is[k] = f.is[k], o->sd[k] = f.sd[k], o->held[k] = h.is[k], o->held_sd[k] = h.sd[k];
+  o->left_held_deg = h.left_deg;
+  o->moved_deg = f.moved_deg, o->left_deg = f.left_deg, o->left_plain_deg = f.left_plain_deg, o->left_with_deg = NAN;
+  if (with != nullptr) {
+    learn::Neck k;
+    for (int i = 0; i < learn::Neck::kNumbers; i++) k[i] = with[i];
+    o->left_with_deg = learn::neck_leaves(*body, seen, k);
+  }
+  o->tied[0] = f.tied[0], o->tied[1] = f.tied[1], o->tied_by = f.tied_by;
+  return 1;
+}
+
+int kl_neck_pairs(const void* r, int motions_only, int steady_only, const double* with, kl_neck_pair* o, int cap) {
+  const auto body = std::make_unique<state::Body>(power::spec_moves());
+  const learn::NeckSeen seen = learn::neck_seen(rec(r), *body, motions_only != 0, steady_only != 0);
+  learn::Neck k;
+  for (int i = 0; i < learn::Neck::kNumbers; i++) k[i] = with[i];
+  const std::vector<learn::NeckSaid> said = learn::neck_says(*body, seen, k);
+  for (size_t i = 0; i < said.size() && (int)i < cap; i++) {
+    const learn::NeckPair& p = seen.pairs[i];
+    o[i] = {p.to_us / 1e6, p.stretch, {said[i].from.pan, said[i].to.pan}, {said[i].from.tilt, said[i].to.tilt}, {p.seen[0], p.seen[1], p.seen[2]},
+            {said[i].turn[0], said[i].turn[1], said[i].turn[2]}};
+  }
+  return (int)said.size();
 }
 
 int kl_quiets(const void* r, kl_quiet* o, int cap) {

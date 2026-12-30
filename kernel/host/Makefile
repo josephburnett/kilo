@@ -5,7 +5,7 @@
 #
 #   make              build/kilo-mind-host, build/walk-demo
 #   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so; the board's: libkiloboard.so, -frozen.so
-#   make check        unit tests (sanitizers; the frozen model, but test_requirements the live one)
+#   make check        unit tests (sanitizers; the frozen model, but test_requirements the live one, and the made rooms on both)
 #   make bench        the engine's cost per tick, the Noise handshake's (no sanitizers)
 #   make freestanding the core built and linked with -ffreestanding -nostdlib
 #
@@ -112,6 +112,9 @@ TESTS += test_sight
 # against truth.
 MADE_TESTS += test_explore
 TESTS += test_explore
+# The neck learned from his pictures (learn/neck.h): the head's slow sweep in a made room, drawn with another neck than the model's.
+MADE_TESTS += test_neck
+TESTS += test_neck
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.
@@ -313,6 +316,12 @@ $(MADE_TESTS:%=$(B)/%): $(B)/%: tests/%.cpp $(MADE_OBJS) $(FAST_OBJS) $(FROZEN_H
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -MMD -MP $< $(MADE_OBJS) $(FAST_OBJS) -o $@
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
+# The made rooms and tables on the live model too (the neck, the lens and the delays as his recordings have them): what
+# moves him by sight is held to the body he has. A suite of its own, live_test_explore (LIVE_TESTS), on the library's own
+# objects: the mind, the made runs and rooms.
+$(B)/live/%: tests/%.cpp $(LIB_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP $< $(LIB_OBJS) -o $@
 EXACT_TEST_OBJS := $(EXACT_SRCS:%.cpp=$(B)/frz/dbl/%.o) $(B)/frz/mind/proto/crc16.o
 $(B)/test_fit: tests/test_fit.cpp $(EXACT_TEST_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(DBL) -MMD -MP $< $(EXACT_TEST_OBJS) -o $@
@@ -325,13 +334,15 @@ $(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(PROTOCOL)/vectors/*.json
 	@mkdir -p $(B)
 	$(PYTHON) tests/flatten_vectors.py $(REPO) > $@
 
-tests: $(TESTS:%=$(B)/%) $(B)/vectors.txt $(B)/test_noise
+LIVE_TESTS := test_explore
+tests: $(TESTS:%=$(B)/%) $(LIVE_TESTS:%=$(B)/live/%) $(B)/vectors.txt $(B)/test_noise
 list-tests:
-	@echo $(TESTS) test_noise
+	@echo $(TESTS) test_noise $(LIVE_TESTS:%=live_%)
 check: tests
 	@fail=0; for t in $(TESTS); do \
 		run=; [ $$t = test_card_hand ] && run="setarch $$(uname -m) -R"; \
 		$$run $(B)/$$t $(B)/vectors.txt || fail=1; done; \
+	for t in $(LIVE_TESTS); do $(B)/live/$$t || fail=1; done; \
 	$(B)/test_noise $(NOISE_VECTORS) || fail=1; exit $$fail
 
 # ---- the engine's cost per tick (optimised as the kernel is, no sanitizers) --------

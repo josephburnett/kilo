@@ -1,10 +1,19 @@
 #include "state/sensed.h"
+#include "cross/checks.h"
 #include "link/consts.h"
 #include "state/kilo.h"
+#include "state/view.h"
 #include "util/dmath.h"
 
 namespace kilo {
 namespace state {
+
+FloorEcho floor_seen(const Body& body, const Reading& r, const Sent& sent, const Beam& beam) {
+  if (beam.down <= body.numbers.model.sensor.ultrasonic_floor_tilt_deg) return FloorEcho();  // (it does not look at the floor)
+  const PitchRoll<int32_t> at = attitude_of(r.t);
+  const double pitch = r.settled ? from_a16((double)at.pitch) : 0, roll = r.settled ? from_a16((double)at.roll) : 0;
+  return floor_echo(body, beam.down, beam.rise + cross::height_at(body, sent, r, r.t.tick, pitch, roll));
+}
 
 void state_estimate(const Body& body, const Reading& r, const Prior& prior, const Sent& sent, Sensed* s) {
   const kilo_telemetry_t& t = r.t;
@@ -14,12 +23,13 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
 
   // his own motion as the servos show it now: the commands of their dead time ago
   const Sent::Own own = sent.at((uint16_t)(t.tick - (uint16_t)body.lag_ticks(KILO_TICK_MS)));
-  // the beam's tilt below level: the head held down, plus the body nose down (level, while that is not known)
-  const double down = (r.settled ? from_a16((double)pitch) : 0) - own.tilt();
-  s->floor_mm = prior.lying ? -1 : s->range.floor_from(down);
-  s->range.feed((double)r.at_us / 1e6, t, s->floor_mm, (double)prior.ahead_mm / 16);
+  // which way the beam goes: where the neck has the head (state/view.h), on the body as it is tipped (level, while that is not known)
+  const Beam beam = beam_of(body, r.settled ? from_a16((double)pitch) : 0, r.settled ? from_a16((double)roll) : 0, {own.pan(), own.tilt()});
+  const FloorEcho floor = prior.lying ? FloorEcho() : floor_seen(body, r, sent, beam);
+  s->floor_mm = prior.lying ? -1 : floor.from;
+  s->range.feed((double)r.at_us / 1e6, t, s->floor_mm, (double)prior.ahead_mm / 16, floor.far);
   if (!r.settled) s->approach = perception::Approach(body.numbers);  // (which way the beam points is not known)
-  else s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), own.pan(), down, own.ahead_mm);
+  else s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), beam.left, beam.down, own.ahead_mm);
 
   const bool was_down = s->down();
   s->reflex = t.mode == KILO_MODE_FALLEN;

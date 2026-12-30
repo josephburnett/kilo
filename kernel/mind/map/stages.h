@@ -5,6 +5,7 @@
 //                about up and his feet pushed him since the picture before, how the camera stood by his attitude and
 //                the head's joints, what the distance sensor read (its own reading, when it is fresh and an echo: the range the
 //                loop filters goes by what only the loop knows, and the estimator holds each reading against the map itself),
+//                and whether something his steps do not explain moves him (OFF_FEET, the mind's word),
 //                takes in what map_adjust last worked out, and
 //                runs the estimator. Its records are in Estimate::told: WHERE and SEEN_RESIDUAL every picture, the
 //                rest when they change.
@@ -36,16 +37,12 @@ namespace kilo {
 namespace map {
 
 void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
-               const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out);
+               const state::Reading& telemetry, const state::Sent& pose, const state::OffFeet& off_feet, const Adjusted& map_adjusted, Estimate* out);
 void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work, Adjusted* out);
 // Whether map_adjust has anything to do after this picture.
 inline bool adjust_due(const Estimate& where) { return where.key_new || where.astray(); }
 
 void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out);
-
-// How high his body's origin is, as where_now takes it: by the legs' keys at that tick while a stream has them, else as he
-// stands (pitch, roll: the body's own, state/view.h Where).
-double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll);
 
 }  // namespace map
 }  // namespace kilo

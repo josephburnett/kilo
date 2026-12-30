@@ -97,6 +97,11 @@ chin_z_mm = -17.0
 g = 18.0
 com_x_mm = 18.0
 com_z_mm = 8.0
+pan_tip_deg = 0.0
+pan_lean_deg = 0.0
+pan_scale = 1.0
+tilt_scale = 1.0
+late_ms = 0.0
 
 [model.inertia]
 frame_box_mm = [130, 60, 45]
@@ -107,7 +112,6 @@ stiffness_g_s2 = 3000000.0
 damping_g_s = 15000.0
 
 [model.sensor]
-ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
 ultrasonic_place_mm = [38.0, 0.0, -19.0]
 ultrasonic_cone_deg = 15.0

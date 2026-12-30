@@ -439,7 +439,7 @@ what = "how big he is where he may touch the floor, and where his head is"
 do = "With a ruler, switched off and lying on his feet: how far his back end, his nose and the back of the box on him are from the middle between his four shoulders; how high his belly, his back and his nose are; how wide his body is; on his head, how far the neck's joint, the ears, the chin and the muzzle's end are, and how wide it is; standing, how high the two round eyes are above the floor. Write each down."
 minutes = 15
 with = "tools"
-sets = ["model.outline.*_mm", "model.head.neck_x_mm", "model.head.len_mm", "model.head.half_width_mm", "model.head.ear_x_mm", "model.head.chin_z_mm", "model.sensor.ultrasonic_height_mm"]
+sets = ["model.outline.*_mm", "model.head.neck_x_mm", "model.head.len_mm", "model.head.half_width_mm", "model.head.ear_x_mm", "model.head.chin_z_mm"]
 tool = "a number to type"
 
 [parts_weighed]
@@ -497,3 +497,14 @@ with = "tools"
 sets = []
 tool = "python -m kilo.logs trick FILE"
 answered = [{ of = "PLAY_SHOWS", where = { move = "pee", from = "SIT", design = 2 }, n = 3 }]
+
+[head_sweep]
+items = [595, 596, 72, 492]
+what = "the axis his head turns about, how far each of its two servos turns of what it is told, and the lens against its maker's number"
+do = "Lights on. Stand him (B6) in the open, facing a part of the room with plenty in it, with nothing nearer than two metres in front of him and nobody in his view, and not exploring. From the laptop: kilo measure head --host. His head goes slowly from side to side at three heights, then nods at three sides, for about a minute. Leave him be until it is straight again. Then fetch."
+minutes = 3
+with = "camera"
+sets = ["model.head.pan_tip_deg", "model.head.pan_lean_deg", "model.head.pan_scale", "model.head.tilt_scale"]
+records = ["loops.neck", "loops.measure.sweep_pan_deg", "loops.measure.sweep_tilt_deg", "loops.measure.sweep_hold_s"]
+tool = "python -m kilo.logs neck"
+answered = [{ of = "NECK_TURNS", where = { by = "points", steady = true } }]

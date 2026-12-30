@@ -5,8 +5,8 @@
 // Its numbers: spec [loops.range].
 //
 // 1. The filter. The board measures every 80 ms (12.5 Hz, TELEMETRY flag DIST_FRESH). Only fresh readings
-//    count. No echo (0) or a reading beyond max_mm is not a reading; one at or beyond where the beam
-//    meets the floor is the floor, not a reading (a hand closer than the floor still counts). The range is
+//    count. No echo (0) or a reading beyond max_mm is not a reading; one from where the floor answers the
+//    beam (state/view.h floor_echo: the one rule) is the floor, not a reading (a hand closer than the floor still counts). The range is
 //    the median of the readings of the last window_s (at most 3), and needs min_readings of them:
 //    one short echo never acts. Without a reading for stale_s there is no range, except right after
 //    something near: then no echo means closer than the sensor measures, and the range holds for
@@ -41,25 +41,16 @@ const char* seen_name(Seen s);
 class Range {
  public:
   // The model's numbers: [loops.range] and [model.sensor].
-  explicit Range(const ModelNumbers& n) : n_(n.loops.range), sensor_(n.model.sensor) {}
+  explicit Range(const ModelNumbers& n) : n_(n.loops.range) {}
   // A reading of the sensor that is one: an echo came, from no further than it measures.
   static bool is_echo(const ModelNumbers::Loops::Range& n, uint16_t raw_mm) { return raw_mm != 0 && raw_mm <= n.max_mm; }
   // What a TELEMETRY read of it, when that is new and an echo, for whoever holds each reading against something of
   // its own (the estimator: the map) and not the range.
   static bool echo_of(const ModelNumbers::Loops::Range& n, const kilo_telemetry_t& m, uint16_t* mm);
-  // Where the beam meets the floor when it is tilted down_deg below level: 0 when it does not (sensor
-  // ultrasonic_floor_tilt_deg or less); readings from the return on are the floor (the sensor
-  // ultrasonic_height_mm above it standing).
-  double floor_from(double tilt_down_deg) const { return floor_from(n_, sensor_, tilt_down_deg, sensor_.ultrasonic_height_mm); }
-  // ... with the sensor height_mm above the floor (the grid's: his head as he holds it now).
-  static double floor_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double tilt_down_deg, double height_mm);
-  // The same by the beam's cone ([model.sensor] ultrasonic_cone_deg): the floor comes into the beam where the cone's near rim
-  // meets it, nearer than the axis does. The grid of the floor (map/grid.h) goes by this one; the range above, and so the
-  // guard, by the axis. Which of the two his sensor does is not measured (docs/known-gaps-worklist.md, item 516).
-  static double floor_rim_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double tilt_down_deg, double height_mm);
-  // One TELEMETRY: from where on a reading of the sensor is the floor (0: no floor in view; < 0: every reading), and
-  // the room a forward walk needs now. t in seconds.
-  void feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm);
+  // One TELEMETRY: from where on a reading of the sensor is the floor (0: no floor in view; < 0: every reading) and up
+  // to where (0: however far), as the one rule of the floor's echo has it for the beam of now (state/view.h floor_echo);
+  // and the room a forward walk needs now. t in seconds.
+  void feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm, double floor_far_mm = 0);
 
   bool has() const { return has_; }
   double mm() const { return mm_; }
@@ -88,7 +79,7 @@ class Range {
   const ModelNumbers::Loops::Range& numbers() const { return n_; }
 
  private:
-  void filter(double t, uint16_t raw_mm, bool fresh, double floor_mm);
+  void filter(double t, uint16_t raw_mm, bool fresh, double floor_mm, double floor_far_mm);
 
   // The median of the readings of the last window_s, at most three; it needs min_readings.
   struct Median {
@@ -104,7 +95,6 @@ class Range {
     bool settle(int min_readings);        // true: a median now
   };
   ModelNumbers::Loops::Range n_;
-  ModelNumbers::Model::Sensor sensor_;
   Median ranged_, echo_;  // what is ahead, the floor left out; every echo
   bool has_ = false;
   double mm_ = 0;

@@ -11,7 +11,7 @@
 //   pet           he is rocked gently to and fro
 //   startle       a jolt of startle_deg out of calm within startle_rise_s, or a turn of startle_rate_dps
 // tap() and startle() read true for event_hold_s after their event. All but the first three are judged only where the
-// expected says so (TouchExpected::judged).
+// expected says so (TouchExpected::judged; picked up: judged_body, so also while a look of his own moves his head).
 #ifndef KILO_MIND_PERCEPTION_PERCEPTS_H
 #define KILO_MIND_PERCEPTION_PERCEPTS_H
 #include <stdint.h>

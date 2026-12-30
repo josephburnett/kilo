@@ -231,11 +231,11 @@ def test_still_and_near_are_worked_out_in_one_place():
 
 def test_the_scan_finds_a_copy():
     """The scan above sees the copies it is for (each was once in the code)."""
-    cpp = ("constexpr double kSensorHeightMm = 80;\nconstexpr int kPopLinkMs = 30;\n"
+    cpp = ("constexpr int kPopLinkMs = 30;\n"
            "constexpr real kRearShankMm = 5;\nconstexpr double kDecelWalkMmS2 = 400;\n"
            "constexpr real kPopOnBackPitch = -179.4, kPopOnBackRoll = 176.8;\n")
     assert [h[0] for h in typed_model_numbers(cpp, False)] == [
-        "kSensorHeightMm", "kPopLinkMs", "kRearShankMm", "kDecelWalkMmS2", "kPopOnBackPitch"]
+        "kPopLinkMs", "kRearShankMm", "kDecelWalkMmS2", "kPopOnBackPitch"]
     py = "lag_ms: float = 50\ntail_len: float = 94.0\nSTILL_YAW_DPS = 3.0\nHEAD_PAN_DEG = 45\n"
     assert [h[0] for h in typed_model_numbers(py, True)] == ["lag_ms", "tail_len"]
     for copy in ("bool quiet = fabs(degrees(b.x)) < still_dps;", "constexpr real kStillDps = 2;", "t.rate_roll < 40"):

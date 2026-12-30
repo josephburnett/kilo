@@ -7,8 +7,12 @@
 // (its gain, in cells' worth of what he does not know) and what it costs (seconds), and the one with the most gain a
 // second is the choice, when that is at least least_score:
 //   LOOK   the head to one of the model's pans and tilts. Level: the cells nobody has said anything of along the
-//          beam, up to the first blocked one, no further than reach_mm. Down: the cells that are not floor yet
-//          between his feet and where the beam would hear the floor, each floor_gain cells. And a way he has not
+//          beam, up to the first blocked one, no further than reach_mm. Down (two looks: one shallow, that hears a
+//          floor a leg ahead where the floor answers it, and one as steep as his head goes, that hears a smooth floor
+//          just ahead of his feet): the ground that is not floor he knows between his feet and where the beam would
+//          hear the floor, each cell floor_gain cells; a shallow look the floor does not answer here is not looked
+//          again until he has gone [loops.footing] retry_mm; and on a floor that has never answered, the steepest
+//          look is worth the ground it lets him take on assumption (map/footing.h). And a way he has not
 //          looked from near here, bearing_gain: new points for the camera. A way he has looked from here gives
 //          nothing more until he has gone looked_mm or turned looked_deg.
 //   TURN   on the spot, by one of the model's angles: the unknown cells within reach_mm that come within the head's
@@ -18,9 +22,18 @@
 //          reached over such cells only. The gain is the ground not known within see_mm of it; the cost the way
 //          there. What is asked for is one straight leg of the way, no longer than leg_most_mm: he looks again then.
 //   PASS   a leg aside, base_mm, when he follows weak_min points whose distance he does not know: passing them shows it.
-//   FIND   lost: a look (or a turn) to where the map has most placed landmarks to know himself by, from where he
-//          last knew himself; with none, the ways he has not looked.
-// Lost, only FIND is scored: a walk goes by a grid he cannot place himself in.
+//   FIND   he does not know where he is: a look to where the map has most placed landmarks to know himself by, from
+//          where he last knew himself; with none (and adrift in a map he has not found himself in), the ways he has
+//          not looked.
+// The grid says which way is worth going. Whether his feet may go there is said by the floor he knows from where he
+// stands (map/footing.h), and by nothing else: a turn is offered only when that floor holds all four feet through its
+// swing; a walk's leg is as long as it holds them, after the turn to face it when it holds them through that, else
+// straight ahead when the place lies within the head's reach aside; a leg under leg_least_mm is not offered. Where the
+// floor answers the shallow look he walks with his head held so and hears the floor on the way: a leg is then offered as
+// far as leg_most_mm and goes on while the floor keeps answering ahead (behaviour/explore.h). A look down is worth the
+// ground it would add to that floor.
+// While he does not know where he is in the map (Estimate::astray: lost, or adrift in a map he has not found himself
+// in) only FIND is scored, and FIND is a look: no turn and no walk.
 //
 // What it predicts (the gain) is held against what the act then gave by the mode that carried it out (ACT).
 #ifndef KILO_MIND_MAP_CHOOSE_H
@@ -31,9 +44,9 @@
 namespace kilo {
 namespace map {
 
-// The looks to choose among: [loops.explore] look_pan_deg, look_tilt_deg.
+// The looks to choose among: [loops.explore] look_pan_deg; level (look_tilt_deg) and down (look_down_deg).
 constexpr int kPans = sizeof kSpec.loops.explore.look_pan_deg / sizeof kSpec.loops.explore.look_pan_deg[0];
-constexpr int kTilts = sizeof kSpec.loops.explore.look_tilt_deg / sizeof kSpec.loops.explore.look_tilt_deg[0];
+constexpr int kTilts = 1 + state::Footing::kLooks;  // the level one, and the looks down ([loops.explore] look_down_deg)
 
 struct Chosen {
   state::Choice now;
@@ -41,7 +54,10 @@ struct Chosen {
   struct Looked {
     bool any = false;
     double x = 0, y = 0, th = 0;
+    double time_s = 0;  // when (Estimate::time_s)
   } looked[kPans][kTilts];
+  bool astray = false;  // as the last picture had him
+  uint32_t floor_let_go = 0;  // Footed::let_go as the last picture had it
   bool told = false;
   kilo_rec_act_choice_t c = {};
 };

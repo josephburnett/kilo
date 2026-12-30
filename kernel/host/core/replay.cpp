@@ -35,5 +35,4 @@ float kc_roll_to_go(float roll, int left) { return (float)tricks::roll_to_go_a16
 
 int kc_phase_ticks(int n, int speed_q6) { return (int)tricks::phase_ticks((uint32_t)n, (uint8_t)speed_q6); }
 
-float kc_floor_mm(float tilt_down_deg) { return (float)perception::Range(ModelNumbers()).floor_from(tilt_down_deg); }
 }  // extern "C"

@@ -1,4 +1,5 @@
 #include "made_scene.h"
+#include "measure/head_sweep.h"
 #include <math.h>
 #include <string.h>
 #include <algorithm>
@@ -313,7 +314,7 @@ double echo_mm(const Room& room, const state::Body& body, const Where& where, co
       const Hit h = cast(room, at.at, way);
       if (!h.any || (best != 0 && h.far >= best)) continue;
       const Face& f = room.faces[(size_t)h.face];
-      if (fabs(dot(crossed(f.u, f.v), way)) >= least) best = h.far;
+      if (fabs(dot(crossed(f.u, f.v), way)) >= (f.steep > 0 ? sin(std::min(f.steep, 90.0) * kPi / 180) + (f.steep >= 90 ? 1 : 0) : least)) best = h.far;
     }
   }
   return best;
@@ -354,7 +355,12 @@ bool named(const std::string& name, uint32_t seed, const state::Body& body, Made
   else if (name == "turn") p.stand(1).turn(4, true).stand(0.5).turn(4, false).stand(1);
   else if (name == "sway") p.look(35, 0, 60).stand(2).walk(8, 40).stand(1);
   else if (name == "table") p.stand(1).look(0, -25, 30).stand(2).look(30, -25, 30).stand(2).look(-30, -25, 30).stand(3), room = Room::table(seed);
-  else return false;
+  else if (name == "sweep") {
+    measure::SweepLook looks[measure::kSweepLooks];
+    measure::head_sweep(body.numbers, looks);
+    p.stand(1);
+    for (const measure::SweepLook& l : looks) p.look(l.pan, l.tilt, l.dps).stand(l.for_s);
+  } else return false;
   out->run = std::make_unique<Run>(body, p, off != nullptr ? *off : Off());
   out->scene = std::make_unique<Scene>(room, *out->run, seeing != nullptr ? *seeing : Seeing());
   out->scene->echoes(out->run.get());

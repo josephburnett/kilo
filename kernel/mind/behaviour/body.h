@@ -22,6 +22,9 @@ class BodyIface {
   // balance 0 or 1, or -1: the name decides. False: refused.
   virtual bool posture(const char* /*name*/, int8_t /*balance*/) { return false; }
   virtual bool look(double /*pan_deg*/, double /*tilt_deg*/) { return false; }
+  // Where the head is believed to be now (what was sent to it, as late as its servos follow), and how fast a look turns
+  // it, deg/s. False: nothing says.
+  virtual bool head(double* /*pan_deg*/, double* /*tilt_deg*/, double* /*dps*/) { return false; }
   // Start a library trick: a handle > 0, or 0 when it cannot start.
   virtual uint32_t play(const char* /*trick*/) { return 0; }
   // Running until the trick is done: Success when it played to its end, Failure otherwise.
@@ -33,13 +36,13 @@ class BodyIface {
   // ---- for the exploring mode (behaviour/explore.h) ----
   // What is around him now: where he is, the grid of the floor, what he would best do next. Null: nothing says.
   virtual const state::Around* around() { return nullptr; }
-  // A walk asked of the request path: a turn on the spot (to the left or not), or ahead at mm_s. NONE: it began; else why
-  // not (enum key_reason).
+  // A walk asked of the request path: a turn on the spot (to the left or not), or ahead at mm_s (under 0: straight back
+  // at that). NONE: it began; else why not (enum key_reason).
   virtual uint8_t walk(bool /*turn*/, bool /*left*/, double /*mm_s*/) { return KILO_KEY_REASON_OTHER; }
   virtual void walk_stop() {}                 // the walk it began: the quick stop
   virtual bool walking() { return false; }   // a walk has him
   virtual bool standing() { return false; }  // he stands, and nothing moves him: a walk may begin
-  virtual bool free() { return false; }      // nothing but a small move of his own has him
+  virtual bool free() { return false; }      // nothing has him, nor his head
   virtual void acted(const kilo_rec_act_t& /*a*/) {}  // what became of an act: recorded
 
  protected:

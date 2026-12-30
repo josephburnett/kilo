@@ -82,6 +82,7 @@ constexpr Look kGreen = {kAll, 0, 3, 0};
 constexpr Look kBlue = {kAll, 0, 0, 3};
 constexpr Look kRed = {kAll, 3, 0, 0};
 constexpr Look kOrange = {kAll, 3, 1, 0};
+constexpr Look kYellow = {kAll, 3, 3, 0};  // the exploring mode, where green would show
 constexpr Look kWhite = {kAll, 3, 3, 3};
 constexpr Look kPurple = {kAll, 3, 0, 3};
 constexpr Look kDimGreen = {kAll, 0, 1, 0};  // light sleep's blink
@@ -94,6 +95,7 @@ struct State {
   bool busy;          // a job: the slow white blink
   bool maintenance = false;  // dim cyan: steady when limp, else blinking slowly
   bool limp = false;         // the servos are off
+  bool exploring = false;    // the exploring mode is on: yellow where the eyes would be green
 };
 
 class EyeLanguage {

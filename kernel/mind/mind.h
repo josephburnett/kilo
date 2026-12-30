@@ -75,6 +75,7 @@
 #include "cross/landing.h"
 #include "cross/settle.h"
 #include "link/serial_link.h"
+#include "measure/head_sweep.h"
 #include "measure/measure.h"
 #include "net/host_server.h"
 #include "perception/percepts.h"
@@ -137,6 +138,7 @@ class Mind final : public LinkListener,
                    public guard::GuardHost,
                    public sound::SoundHost,
                    public measure::MeasureObserver,
+                   public measure::SweepHost,
                    public intent::IntentHost,
                    public ChangeGate,
                    public TrickHook,
@@ -167,6 +169,11 @@ class Mind final : public LinkListener,
   // The worker that looks at the camera's frames (vision/worker.h), made on that camera and on kilo().body; it
   // outlives the Mind. own_core: someone else runs its step(); else the loop does, a frame a pass. Before start().
   void attach_vision(vision::Worker& v, bool own_core);
+  // Who says how long the sensor gathers light for a picture (attach_vision gives sight's worker): what a look's rate goes by.
+  void attach_exposed(const camera::Exposed& e) { exposed_ = &e; }
+  // How fast a look turns the head now, deg/s: the head's own rate, and while sight follows points no faster than a share
+  // ([loops.explore] look_blur_share) of the rate at which a picture still shows its tracks (vision/follow.h follow_dps).
+  double look_dps() const;
   // The worker that works out where he is (map/worker.h), as that one. What it has around him is kilo().around.
   void attach_map(map::Worker& m, bool own_core);
   record::Saver* saver() { return saver_; }
@@ -222,6 +229,8 @@ class Mind final : public LinkListener,
   intent::State still() override;
   void notice() override;
   bool flinch() override;
+  bool may_back(double mm) override;
+  bool known_thing() override;
   // ChangeGate: no board flash or kernel update while a walk or trick runs.
   const char* change_refusal() override;
   // How he lies now (state/lying.h).
@@ -248,12 +257,15 @@ class Mind final : public LinkListener,
   }
   void measure_end(const kilo_rec_measure_end_t& e, const char* why) override;
   measure::Measure& measure() { return measure_; }
+  bool sweeping() const { return sweep_.on(); }
+  bool sweep_look(const measure::SweepLook& look) override;
+  bool sweep_sight(bool on) override;
   // intent::IntentHost
   void intent_moves() override;
   void say_settled();
   void sensor_failed();
   void blind_step();
-  void own_move(double seconds_long);
+  void own_move(double seconds_long, uint8_t what = KILO_OWN_MOVE_BODY);
   const ModelNumbers::Loops::Mind& waits() const { return kilo_.body.numbers.loops.mind; }
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
   void feel();
@@ -322,6 +334,7 @@ class Mind final : public LinkListener,
     void snapshot(behaviour::Snapshot& out) override;
     bool posture(const char* name, int8_t balance) override;
     bool look(double pan, double tilt) override;
+    bool head(double* pan, double* tilt, double* dps) override;
     const state::Around* around() override { return m_.kilo_.around->here.any ? m_.kilo_.around : nullptr; }
     uint8_t walk(bool turn, bool left, double mm_s) override;
     void walk_stop() override;
@@ -493,6 +506,7 @@ class Mind final : public LinkListener,
   RunnerHook runner_hook_;
   remote::RemoteControl remote_;
   measure::Measure measure_;
+  measure::HeadSweep sweep_;  // the head's slow sweep (kilo measure head): looks asked of the request path
   MeasureHookImpl measure_hook_;
   intent::Intent intent_;
   PostureHookImpl posture_hook_;
@@ -574,6 +588,12 @@ class Mind final : public LinkListener,
   void camera_step(uint64_t now);
   void sight_step();
   void sight_rules();
+  void off_feet_now();
+  bool sat_ = false;  // he sits, or is on his way up from it, by a posture of his own (off_feet_now)
+  // The floor about his feet as he knows it from where he stands, when it is of now (map/footing.h place_fresh); else null.
+  const state::Footing* footing() const;
+  uint32_t sight_asked_as_ = 0;  // what he was (sight_state()) when the exploring mode last asked for sight; 0: not asked
+  uint32_t sight_state() const;
   bool sight_rests_ = false;
   // The map's file between the estimator's worker and the card (record/saver.h MapStore).
   class MapKeeper final : public record::MapStore {
@@ -581,6 +601,7 @@ class Mind final : public LinkListener,
     explicit MapKeeper(Mind& m) : m_(m) {}
     uint8_t* map_room(uint32_t* most) override;
     void map_read(uint32_t n) override;
+    bool map_wait() override;
     const uint8_t* map_to_save(uint32_t* n) override;
     void map_saved(bool ok) override;
     File map_file() override { return file_; }
@@ -594,6 +615,7 @@ class Mind final : public LinkListener,
     void forget();
     File file_ = File::Keep;
     bool asked_ = false;        // the worker has been told how he begins ...
+    bool late_ = false, late_read_ = false;  // a card came after he began without one: its map is being read; has been
     uint32_t read_ = 0;         // ... with this much of the card's file
     bool file_failed_ = false;  // its core stopped with that file in its hands
     bool judged_ = false;       // ... and has said what came of it: nothing goes onto the card before
@@ -609,6 +631,7 @@ class Mind final : public LinkListener,
   void sight_failed(stream::Worker& w, uint8_t part);
   camera::Camera* camera_ = nullptr;
   vision::Worker* vision_ = nullptr;
+  const camera::Exposed* exposed_ = nullptr;
   map::Worker* map_ = nullptr;
   bool vision_own_core_ = false, map_own_core_ = false;
   // Both of sight's cores are told what is heard from the body and said to it.

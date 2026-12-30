@@ -50,6 +50,7 @@ owed = [1.5]
 
 ["kernel/mind/cross/checks.cpp"]
 "sizes of buffers, how often it is said, rounding, pi" = [1000000]
+"the first of his legs' joints in the order of the driven ones" = [3]
 
 ["kernel/mind/cross/samples.cpp"]
 "sizes of buffers, how often it is said, rounding, pi" = [3e-05]
@@ -154,11 +155,11 @@ owed = [3, 4, 5, 20]
 ["kernel/mind/engine/sway.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8, 64]
 
-["kernel/mind/engine/walk_records.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [62, 62]
-
 ["kernel/mind/engine/three_feet.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 8, 60]
+
+["kernel/mind/engine/walk_records.cpp"]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [62, 62]
 
 ["kernel/mind/engine/walker.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [480, 480, 480, 480]
@@ -200,12 +201,21 @@ owed = [3, 4, 5, 20]
 ["kernel/mind/learn/fit.cpp"]
 "constants of statistics, steps of a search, sizes" = [0.0001, 0.1, 0.25, 0.5, 2, 5, 10, 11, 15, 19]
 
+["kernel/mind/learn/gathered.h"]
+"constants of statistics, steps of a search, sizes" = [0.5]
+
 ["kernel/mind/learn/held.cpp"]
 "constants of statistics, steps of a search, sizes" = [480]
 owed = [0.3, 200000, 200000, 300000, 1000000]
 
 ["kernel/mind/learn/lag.cpp"]
-"constants of statistics, steps of a search, sizes" = [0.5, 0.5, 0.8, 5]
+"constants of statistics, steps of a search, sizes" = [0.5, 0.8, 5]
+
+["kernel/mind/learn/neck.cpp"]
+"constants of statistics, steps of a search, sizes" = [0.001, 0.001, 0.001, 0.001, 0.001, 0.02, 0.05, 0.05, 0.5, 3, 6, 8]
+
+["kernel/mind/learn/neck.h"]
+"constants of statistics, steps of a search, sizes" = [6]
 
 ["kernel/mind/learn/pack.cpp"]
 "constants of statistics, steps of a search, sizes" = [0.0001, 0.25, 100, 1000000]
@@ -276,6 +286,13 @@ owed = [10000]
 ["kernel/mind/map/estimate.h"]
 "counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 32, 64, 64, 2048]
 
+["kernel/mind/behaviour/explore.h"]
+"counts and sizes: the places a look from side to side goes by (each side, half way, straight ahead)" = [5]
+
+["kernel/mind/map/footing.cpp"]
+"a ray that looks level or up meets no floor (as the grid's beam); a chord is twice the sine of half its angle" = [0.05, 2]
+"the tilt for a beam's angle is found by halving its range this many times: to a tenth of a degree" = [10]
+
 ["kernel/mind/map/grid.cpp"]
 "a beam that looks straight down or up has no way over the floor; a cell's side a file may say" = [0.05, 1000]
 
@@ -287,7 +304,6 @@ owed = [10000]
 "pi" = [3.141592653589793]
 
 ["kernel/mind/map/stages.cpp"]
-"counts and sizes, a coin's half, rounding" = [3]
 "a quarter turn: past it he is on his back" = [90, 90]
 
 ["kernel/mind/map/store.cpp"]
@@ -295,6 +311,9 @@ owed = [10000]
 
 ["kernel/mind/map/store.h"]
 "the file's layout: its header's length, a number's bytes, its version" = [2, 2, 80]
+
+["kernel/mind/measure/head_sweep.h"]
+"counts and sizes: the looks of the sweep, which its script lists" = [12]
 
 ["kernel/mind/measure/measure.cpp"]
 "counts and sizes of the script, POSE's largest attitude" = [480, 480, 1000000]
@@ -356,7 +375,6 @@ owed = [25]
 
 ["kernel/mind/perception/range.cpp"]
 "sizes of buffers, rounding, pi" = [2, 3.14159265358979]
-"a quarter turn: straight down" = [90]
 
 ["kernel/mind/perception/stillness.h"]
 "sizes of buffers, rounding, pi" = [128]
@@ -428,7 +446,7 @@ owed = [1.5]
 "the recorder's format, sizes and times, and an older recording's words" = [16, 16, 64, 64, 256]
 
 ["kernel/mind/record/saver.h"]
-"the recorder's format, sizes and times, and an older recording's words" = [3, 256, 1024, 1000000, 2000000, 5000000, 10000000, 30000000, 60000000, 60000000, 60000000]
+"the recorder's format, sizes and times, and an older recording's words" = [3, 256, 1024, 1000000, 2000000, 10000000, 30000000, 60000000, 60000000, 60000000]
 
 ["kernel/mind/remote/keys.h"]
 "counts of levels and keys, a line's length" = [21]
@@ -465,7 +483,7 @@ owed = [0.6, 0.8]
 "the sound output's format and sizes" = [15, 256]
 
 ["kernel/mind/state/around.h"]
-"the sizes of its tables, and an enum's values" = [128, 512]
+"the sizes of its tables, and an enum's values" = [2, 4, 64, 128, 512]
 
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]
@@ -677,6 +695,9 @@ owed = [90]
 
 ["mind/kilo/logs/rerun.py"]
 "ports, sizes and colours of a drawing, half a cell" = [0.006, 0.015, 0.1, 0.5, 0.5, 1.5, 2.5, 90, 90, 160, 9090, 9876]
+
+["mind/kilo/logs/sight.py"]
+"units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [40]
 
 ["mind/kilo/logs/sources.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [1.4826, 1.4826, 2, 8, 12, 32768]

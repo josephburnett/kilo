@@ -5,6 +5,7 @@
 #                 libc or libstdc++ beyond memcpy/memset/memcmp, libm's float functions), whatever changed since
 #                 the last run;
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
+#   live_test_*   the made rooms and tables once more, on the live model (the neck as his recordings have it);
 #   generated     the Noise layer's known answers are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
 #                 body, a body of another program, a fake optiboot, and the laptop's `kilo` commands against it;
@@ -218,7 +219,10 @@ unit_test() {  # unit_test <name>
     [ "$1" != test_card_hand ] || under=(setarch "$(uname -m)" -R)
     local vectors=build/vectors.txt
     [ "$1" != test_noise ] || vectors=tests/noise_vectors.txt
-    (cd "$HERE" && "${under[@]}" "build/$1" "$vectors")
+    # (live_NAME: the same test built on the live model, build/live/NAME)
+    local program="build/$1"
+    [[ $1 != live_* ]] || program="build/live/${1#live_}"
+    (cd "$HERE" && "${under[@]}" "$program" "$vectors")
 }
 
 # test_record writes the recordings it makes to $KILO_RECORD_OUT, and the laptop's reader is checked on them

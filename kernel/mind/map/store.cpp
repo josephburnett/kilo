@@ -103,7 +103,7 @@ uint32_t pack(const Estimate& e, const Gridded& grid, uint8_t* out) {
   // (a landmark never placed hangs on the track that began it, which is of this boot: it is not kept)
   for (int i = 0; i < kLandmarks; i++) {
     const Landmark& l = e.landmark[i];
-    if (!l.placed() || !kept(l.key)) continue;
+    if (!l.placed() || !kept(l.key) || !(l.rho > 0)) continue;  // (unpack takes none that lies behind its keyframe)
     landmarks++;
     o.put((uint8_t)(l.flags & (Landmark::kUsed | Landmark::kPlaced | Landmark::kFloor | Landmark::kLook)));
     o.put(at[l.key]), o.put(l.gone), o.put(l.id), o.put((uint16_t)i);

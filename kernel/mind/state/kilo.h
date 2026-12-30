@@ -86,6 +86,7 @@ struct Now {
   Sensed sensed;
   Asking asked;
   Sent sent;
+  OffFeet off_feet;
   camera::State camera;
   Want want;
   Owner owner;

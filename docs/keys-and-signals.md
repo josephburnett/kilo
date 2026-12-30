@@ -77,12 +77,42 @@ for his own: the distance guard stops a walk into something and refuses one that
 put for a few seconds and goes on), the watch stops a walk that goes wrong, a low battery lays him down until it has
 recovered, and after a fall he gets up, does not know where he is, and looks about until he does.
 
-He walks only where something has told him there is floor: where he stands, where his distance sensor, looking down,
-heard the floor (and the ground between that and his feet, when that is no more than about 30 cm ahead of them), and
-where he has seen a mark on the floor and knows its place to about 3 cm. He cannot see a drop. On a table that means: he does not walk past where he has heard the
-table's top, which ends at its edge; but a gap in it nearer than that he would not notice, and when he is wrong about
-where he is, the floor he knows is wrong with him (a sudden correction of where he is makes him forget all floor and
-look again; a slow drift does not). Stay with him on a table.
+He puts a foot only where something has told him there is floor, as it lies from his own body and not from where his
+map has him: where his four feet stand, where his distance sensor, looking down, heard the floor, and the ground
+between such places. A mark he sees on the floor counts only on a floor that gives his sensor no echo. He cannot see a drop, and a hole or a notch in a
+table's top between two places he heard he would not notice. What he knows of the floor he does not keep for long: at
+each place he stops he looks down and turns his head slowly from one side to the other, hears the floor again, and then
+walks.
+
+He looks down in two ways. One is shallow, and hears the floor a leg ahead where the floor answers it: a rug, a rough
+floor. There he then walks with his head held down so, turning it from side to side, hears the floor as he goes, and a
+leg goes on for up to 25 cm while the floor keeps answering ahead; where it stops answering, the leg ends. The other is as steep as his head goes, just ahead of his feet: a smooth floor
+throws a shallow sound away and may still answer that one. Where only the steep look is answered he creeps: after each
+steep look from side to side he walks about 2 cm, slowly, and looks again (some 5 to 10 cm a minute). That look hears
+the floor only in a narrow strip between his front feet, so that the floor is as wide as his feet stand he takes on
+assumption, and the recording says so: he stops before an edge that lies across his way, and would not notice one that
+runs along beside him. Where the floor has answered a shallow look and then stops answering, it ends there for him, and
+he does not go on. Wherever the floor he knows ahead is short he walks slower, and his steps are shorter.
+
+A floor that gives his sensor no echo at all, however he looks, he walks on anyway, on assumption: after one steep look
+from side to side that hears nothing he takes the ground 15 cm about his feet as floor, walks a leg of some 8 cm or
+turns, and looks again. On such a floor nothing holds him at an edge: he would walk off a table whose top gives no
+echo. The recording says each time that the ground was assumed and not heard. Once the floor under him has answered a
+steep look he no longer assumes anything, until a hand has lifted him or his servos were off.
+
+He turns on the spot only where the floor he knows holds all four feet through the turn; a turn may be less than he
+wanted. On a floor he knows by hearing alone that is seldom: his sensor cannot hear the ground where his hind feet
+swing, so he turns only after a straight walk. With no way ahead and no turn, and only then, he walks a few centimetres
+straight back, and only over ground his own feet have already stood on, whatever the floor (nothing looks behind him);
+and he looks each way again about once a minute. His head turns slowly while sight is in use (about 40 degrees a second in a dim room), so that the points he
+follows are not smeared; a look is over when the head is there. A walk or a turn stops at once when his pictures stop,
+when he no longer knows where he is, or when his place is corrected under him. After a fall, a lift by hand and a trick
+he does not know where he is and only looks until he does; a sit and a stand of his own do not cost him that. With his
+head down as he walks, the distance guard sees what stands nearer than the floor's echo would be (about 10 cm), not
+further. Something close that he already has in his map (a wall, a box he has looked at) does not sit him down: a walk
+at it is stopped as for anything, and he stays up and goes on; something that comes nearer than his map has it there (a
+hand, a face) gets the whole reaction, the look and the sit. His small idle moves come only in his pauses. In this mode the guard backs him off, and he plays a trick, only
+onto floor he knows; else he stays. None of this has run on him yet: stay with him on a table.
 
 | In the exploring mode | does |
 |---|---|
@@ -104,9 +134,18 @@ look again; a slow drift does not). Stay with him on a table.
 | while a laptop holds him, in maintenance, during a flash or an update | refused, with the refused signal |
 | his motion sensor has failed | refused, with the refused signal |
 
-There is no key that freezes him. What the freeze did besides is A7's: while a laptop holds him, A7 stops him where
-he is (it moves him nowhere, and every other key is refused then); and in maintenance A7 pressed while he is on his
-way down stops him where he is.
+There is no key that freezes him, and no one key stops him at once in every mode. What stops him:
+
+| He | is stopped by |
+|---|---|
+| walks, turns, plays a trick, is in the random or the exploring mode | B6 (he stands) or A7 (he lies down); any other key ends the exploring mode too |
+| is held by a laptop | A7: he stops where he is and is moved nowhere (every other key is refused then) |
+| is on his way down in maintenance | A7: he stops where he is, servos on, until A7 or `kilo maintenance on` again |
+| moves from one posture to another | no key: B6 and A7 take him on to standing or to lying |
+| gets up after a fall | no key |
+
+Nothing holds him still against the guard, his own get-up and his idle moves but maintenance. C7, which used to be
+the stop, now starts the mode that walks: B6 is the stop.
 
 **When his motion sensor has failed.** The board says so. Nothing can then
 tell him whether he does what the model says, and the board neither balances
@@ -217,6 +256,7 @@ What the eyes show, highest priority first:
 | dark with a dim green blink every 5 s | Light sleep. |
 | slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
 | steady green | Ready, nothing in front. |
+| steady yellow | The exploring mode is on (C7), nothing in front and the battery not low: where the eyes would be green. Every other signal shows over it as it does over green. |
 | steady orange | Ready, nothing in front, and the battery is low: just above where the keys' moves would be refused for it. The random mode and the exploring mode rest then too. |
 
 Blue and red show in every state once he is ready, but not in maintenance;

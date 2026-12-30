@@ -108,31 +108,47 @@ void forget_key(Estimate* e, int slot) {
 
 // A slot for a keyframe. When the map is full one goes: never the first, nor one of the last few (the adjustment's);
 // of the rest the older of two that are as good as each other (nearer than key_like_mm, looking the same way to
-// key_like_deg), else the one fewest placed landmarks hang on.
+// key_like_deg), else the one fewest placed landmarks hang on. Adrift, the piece he makes does not use up the map he
+// is looking for himself in: it takes no more of the map's keyframes than an adjustment holds (adjust_keys), those
+// furthest from where he last knew himself to be (he is most likely still near there, and what he could see from
+// there is what finds him), and from then on its own keyframes make room for each other.
 int key_slot(const ModelNumbers& n, Estimate* e) {
   const auto& k = n.loops.map;
-  for (int i = 0; i < kKeys; i++)
+  int own = 0;
+  for (int i = 0; i < kKeys; i++) {
     if (!e->key[i].used) return i;
+    own += e->key[i].adrift;
+  }
   uint16_t newest = 0, first = 0xFFFF;
   for (int i = 0; i < kKeys; i++) newest = e->key[i].id > newest ? e->key[i].id : newest, first = e->key[i].id < first ? e->key[i].id : first;
-  const auto may_go = [&](const Key& a) { return a.id != first && a.id + k.adjust_keys <= newest; };
   int goes = kNone;
-  const double like = k.key_like_mm / e->scale, turn = k.key_like_deg * kRad;
-  for (int i = 0; i < kKeys && goes == kNone; i++) {
-    const Key& a = e->key[i];
-    if (!may_go(a)) continue;
-    for (int j = 0; j < kKeys; j++) {
-      const Key& b = e->key[j];
-      if (j == i || b.id < a.id) continue;
-      const double dx = a.x - b.x, dy = a.y - b.y;
-      if (dx * dx + dy * dy < like * like && d_fabs(wrapped(a.th - b.th)) < turn) goes = i;
+  if (e->adrift && own < k.adjust_keys) {
+    double furthest = -1;
+    for (int i = 0; i < kKeys; i++) {
+      const Key& a = e->key[i];
+      const double dx = a.x - e->x, dy = a.y - e->y;
+      if (!a.adrift && a.id != first && dx * dx + dy * dy > furthest) furthest = dx * dx + dy * dy, goes = i;
     }
-  }
-  if (goes == kNone) {
-    int count[kKeys] = {}, least = 1 << 30;
-    for (int i = 0; i < kLandmarks; i++) count[e->landmark[i].key] += e->landmark[i].placed();
-    for (int i = 0; i < kKeys; i++)
-      if (may_go(e->key[i]) && count[i] < least) least = count[i], goes = i;
+  } else {
+    // (adrift: among the keyframes of the piece he makes, which lie in a frame of their own)
+    const auto may_go = [&](const Key& a) { return a.id != first && a.id + k.adjust_keys <= newest && a.adrift == e->adrift; };
+    const double like = k.key_like_mm / e->scale, turn = k.key_like_deg * kRad;
+    for (int i = 0; i < kKeys && goes == kNone; i++) {
+      const Key& a = e->key[i];
+      if (!may_go(a)) continue;
+      for (int j = 0; j < kKeys; j++) {
+        const Key& b = e->key[j];
+        if (j == i || b.id < a.id || b.adrift != a.adrift) continue;
+        const double dx = a.x - b.x, dy = a.y - b.y;
+        if (dx * dx + dy * dy < like * like && d_fabs(wrapped(a.th - b.th)) < turn) goes = i;
+      }
+    }
+    if (goes == kNone) {
+      int count[kKeys] = {}, least = 1 << 30;
+      for (int i = 0; i < kLandmarks; i++) count[e->landmark[i].key] += e->landmark[i].placed();
+      for (int i = 0; i < kKeys; i++)
+        if (may_go(e->key[i]) && count[i] < least) least = count[i], goes = i;
+    }
   }
   if (goes == kNone) return kNone;
   forget_key(e, goes);
@@ -318,6 +334,12 @@ void take_in(const Adjusted& a, Estimate* e) {
       const Adjusted::LandmarkTo& to = a.landmark[i];
       Landmark& l = e->landmark[to.slot];
       if (!l.used() || l.id != to.id) continue;
+      // (the adjustment put a placed one behind its keyframe: it is no place, and no map file holds such a one. One with no
+      // distance yet may lie anywhere along its ray, very far too: it is kept, and tells his heading)
+      if (!(to.rho > 0) && (l.placed() || to.placed)) {
+        forget_landmark(e, to.slot);
+        continue;
+      }
       l.rho = to.rho, l.var = to.var;
       if (l.flags & Landmark::kTold) l.flags |= Landmark::kTell | Landmark::kMoved;
       else if (!l.placed() && to.placed) l.flags |= Landmark::kPlaced | Landmark::kTell;
@@ -413,7 +435,9 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
   const auto& gyro = n.sources.gyro;
   double place = k.slip_mm2_mm * d_fabs(d) + k.rest_mm2_s * dt + push * push * e->P[4][4];
   double heading = (k.turn_deg2_s + gyro.noise_dps * gyro.noise_dps * gyro.sample_ms / 1000) * dt * kRad * kRad;
-  if (!s.body) {  // nothing says how he turned or went: he may face anywhere near, and be a step off
+  // nothing says how he turned or went: he may face anywhere near, and be a step off. (Before the first keyframe there is
+  // nothing for him to be off against: where he is then is where the map begins.)
+  if (!s.body && e->newest != kNone) {
     heading += kRad * kRad * 30 * 30;
     place += k.tossed_mm * k.tossed_mm;
     e->stretch.flags |= KILO_MAP_RESIDUAL_FLAGS_NO_BODY;
@@ -430,7 +454,36 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
   st.ox += d * fcos(om), st.oy += d * fsin(om), st.oth += turn;
   st.var_place += place, st.var_th = st.var_th - st.drifted * st.drifted + heading + drift_sd * drift_sd, st.drifted = drift_sd;
   e->pushed += d_fabs(push);
+  e->stepped.ahead += model_share(n) * push, e->stepped.turned += turn;
+  if (!s.body) e->stepped.breaks++;
   e->stretch.pictures++, e->stretch.push += s.push_mm, e->stretch.gyro += s.body ? s.turned_rad : 0, e->stretch.s += s.dt_s;
+}
+
+// Something his steps do not explain has moved him (a fall, a hand, a trick, a get-up): where he is no longer goes on
+// from where he was. So from this picture he is adrift in the map he had, as at a start with the card's: what he
+// follows hangs on a place that is his no more and is let go, the piece he made since an earlier throw with it, and
+// what he takes from here on is a piece of its own until a picture's looks find him in the map (take_in).
+void thrown_off(const ModelNumbers& n, Estimate* e) {
+  const auto& k = n.loops.map;
+  e->thrown++;
+  bool map = false;
+  for (int i = 0; i < kKeys; i++) {
+    if (!e->key[i].used) continue;
+    if (e->key[i].adrift) forget_key(e, i);
+    else map = true;
+  }
+  for (int j = 0; j < kLandmarks; j++) {
+    Landmark& l = e->landmark[j];
+    if (!l.used()) continue;
+    l.track = kNoTrack;
+    if (!l.placed()) forget_landmark(e, j);
+  }
+  e->adrift = map;
+  e->ref = kNone, e->newest = kNone;
+  e->lost = true, e->unheld = (uint32_t)k.lost_pictures;
+  e->stretch = Estimate::Stretch();
+  e->stretch.flags = KILO_MAP_RESIDUAL_FLAGS_LOST;
+  e->P[0][0] += k.tossed_mm * k.tossed_mm, e->P[1][1] += k.tossed_mm * k.tossed_mm, e->P[2][2] += kPi * kPi;
 }
 
 // The stretch since the last keyframe, as its two residuals: his steps against sight, the gyro against sight.
@@ -677,11 +730,15 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
     carried(n, s, e);
   }
   e->frame = s.frame, e->pictures++, e->time_s += s.dt_s;
+  const bool thrown = s.thrown && !e->thrown_now;
+  if (thrown) thrown_off(n, e);
+  e->thrown_now = s.thrown;
 
   // ---- the picture against the map ----
   static const vision::Tracks kNoTracks = {};
   const vision::Tracks& t = s.tracks != nullptr ? *s.tracks : kNoTracks;
-  const bool view = s.level && t.say == vision::TracksSay::OK && s.tilt_deg <= k.tilt_most_deg;
+  // (while something his steps do not explain has him, no picture says where he is: he may still be on his way)
+  const bool view = s.level && t.say == vision::TracksSay::OK && s.tilt_deg <= k.tilt_most_deg && !s.thrown;
   // A number is a track's only while follow has the track (vision/tracks.h): a track new in this picture has nothing
   // to do with what had its number before, and one not seen for longer than follow keeps it has ended.
   for (int i = 0; i < t.n; i++) {
@@ -951,8 +1008,13 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   // ---- lost, or not; which keyframe he hangs on ----
   // Lost once too few landmarks hold for lost_pictures; no longer once enough placed ones do: those of the map he
   // had, when he finds himself in it again (FOUND), or those of the piece he has made since.
-  e->unheld = in >= k.held_min ? 0 : e->unheld + 1;
+  // A picture counts only against a map that has landmarks: with none placed there is nothing to be lost in, and he is where
+  // his steps have him from where he began.
+  bool mapped = false;
+  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed();
+  e->unheld = !mapped || in >= k.held_min ? 0 : e->unheld + 1;
   if (e->unheld >= (uint32_t)k.lost_pictures) e->lost = true;
+  if (!mapped) e->lost = false;
   {
     int count[kKeys] = {}, best = kNone, placed = 0;
     for (int i = 0; i < helds; i++)
@@ -964,6 +1026,20 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
       if (best == kNone || e->key[i].C[0][0] + e->key[i].C[1][1] < e->key[best].C[0][0] + e->key[best].C[1][1]) best = i;
     }
     if (best != kNone) e->ref = best;
+  }
+
+  // ---- adrift in the map he began with for too long: it is let go, and the piece he made since is his map ----
+  bool let_go = false;
+  e->adrift_s = e->adrift && !s.thrown ? e->adrift_s + (view ? s.dt_s : 0) : 0;
+  if (e->adrift && e->adrift_s >= k.adrift_most_s) {
+    for (int i = 0; i < kKeys; i++) {
+      if (!e->key[i].used) continue;
+      if (e->key[i].adrift) e->key[i].adrift = false;
+      else forget_key(e, i);
+    }
+    e->adrift = false, e->adrift_s = 0, e->let_go++;
+    e->loaded = Estimate::Loaded();
+    let_go = true;
   }
 
   if (s.range && view) range_against_map(n, s, cam, keys, e);
@@ -1008,7 +1084,7 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   w.held = u8(in), w.finds = e->finds;
   w.flags = (uint8_t)((e->astray() ? KILO_WHERE_FLAGS_LOST : 0) | (view ? 0 : KILO_WHERE_FLAGS_NO_VIEW) |
                       (s.body || e->pictures == 1 ? 0 : KILO_WHERE_FLAGS_NO_BODY) | (e->scale_from > 0 ? KILO_WHERE_FLAGS_SCALE_HELD : 0) |
-                      (e->key_new ? KILO_WHERE_FLAGS_KEYFRAME : 0) | (e->told.found ? KILO_WHERE_FLAGS_FOUND : 0));
+                      (e->key_new ? KILO_WHERE_FLAGS_KEYFRAME : 0) | (e->told.found ? KILO_WHERE_FLAGS_FOUND : 0) | (thrown ? KILO_WHERE_FLAGS_THROWN : 0) | (let_go ? KILO_WHERE_FLAGS_LET_GO : 0));
   e->told.where = true;
 
   // ---- the keyframes that came with the card's map, then the landmarks that are new to the recording, or moved ----

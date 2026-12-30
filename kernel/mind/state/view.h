@@ -6,7 +6,10 @@
 // The frames, each right handed, in mm:
 //   world    fixed to the floor: x and y along it, z up, 0 at the floor
 //   body     the model's: from midway between the shoulder axles, x ahead, y left, z up
-//   head     from the neck, x ahead, y left, z up, turned with the pan (+ left), then the tilt (+ nose up)
+//   head     from the neck, x ahead, y left, z up: the body's own while both servos are told 0. The pan servo turns it
+//            about the neck's axis, which goes through the neck point and stands tipped in the body ([model.head]
+//            pan_tip_deg forward, pan_lean_deg to his left); the tilt servo rides on the pan and turns it about its own
+//            y. Each servo turns a share of what it is told (pan_scale, tilt_scale)
 //   camera   from the lens: x to the right in the picture, y down in it, z along the way it looks
 //   sensor   the distance sensor's: from its front, x along its beam, y left, z up
 //
@@ -43,6 +46,10 @@ struct Frame3 {
 };
 // Turned about up by `left` degrees, then its nose down by `down`, then its right side up by `right_up`.
 Frame3 turned_by(double left_deg, double down_deg, double right_up_deg);
+// Turned once about the axis `by` points along, by its length in degrees (the way a screw goes in), and the other way
+// round: the one turn that makes the frame, 0 for none.
+Frame3 turned_about(const P3& by_deg);
+P3 turn_of(const Frame3& f);
 
 // Where he is: the body in the world. pitch and roll are the body's own, degrees, nose down + and right side up +
 // (TELEMETRY's less what the sensor reads level: body_attitude()).
@@ -56,14 +63,19 @@ void body_attitude(const planner::BodyModel& m, double telemetry_pitch, double t
 // How high the body's origin is with these joints and this attitude, his lowest point on the floor.
 double height_of(const planner::BodyModel& m, const Moment& joints, double pitch, double roll);
 
-// The head: where its servos have it, degrees, pan + left and tilt + nose up (cross/checks.h head_turned() gives both).
+// The head: what its servos are told, degrees, pan + left and tilt + nose up (cross/checks.h head_turned() gives both, as
+// late as the servos follow). Where that has the head is head_in_body()'s to say, and nobody else's.
 struct Head {
   double pan = 0, tilt = 0;
 };
 Frame3 body_in_world(const Where& w);
-Frame3 head_in_body(const planner::BodyModel& m, const Head& h);
+// The one place that has the neck: the head in the body for what the two servos are told.
+Frame3 head_in_body(const Body& body, const Head& h);
 Frame3 camera_in_head(const Body& body);
 Frame3 sensor_in_head(const Body& body);
+// The camera and the distance sensor in the body: what turns with the head goes by these.
+Frame3 camera_in_body(const Body& body, const Head& h);
+Frame3 sensor_in_body(const Body& body, const Head& h);
 // What the distance sensor hears: how far off its axis a thing may be, and how steeply its beam must meet a face (degrees between
 // the two) for the echo to come back: the floor's angle when the cone's lower edge first hears that.
 struct Hears {
@@ -73,6 +85,29 @@ Hears sensor_hears(const Body& body);
 // The function everything uses: where the camera is, given where he is and his joints.
 Frame3 camera_in_world(const Body& body, const Where& w, const Head& h);
 Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h);
+
+// Which way the distance sensor's beam goes when the body's attitude is this (TELEMETRY's pitch and roll, degrees) and the
+// head's servos are told `h`: degrees below level, and to the left of where his body points; and how far above his
+// body's origin it leaves (mm).
+struct Beam {
+  double down = 0, left = 0, rise = 0;
+};
+Beam beam_of(const Body& body, double pitch, double roll, const Head& h);
+
+// The floor's echo: the one rule of what the distance sensor reads of a level floor, for a beam that leaves `high` mm
+// above it and looks `down` degrees below level. The range (and so the guard), the grid, the floor about his feet and
+// the looks that are chosen all ask here. The floor comes into the beam where the cone's near rim meets it (rim), nearer
+// than the axis does (axis); a reading from [loops.range] floor_share of that on, and no further than where the cone's
+// far rim meets it (no shallower than the sensor hears a face at all: sensor_hears) and [loops.grid] floor_far_pct more,
+// is the floor's. Nearer, it is something that stands before the floor; further, the floor did not answer there.
+struct FloorEcho {
+  double from = 0;                   // mm along the beam; 0: the beam does not look at the floor
+  double rim = 0, axis = 0, far = 0;
+  bool in_reach = false;             // its axis meets the floor within what the sensor measures
+  bool looks() const { return from > 0; }
+  bool is(double reading_mm) const { return from > 0 && reading_mm >= from && reading_mm <= far; }
+};
+FloorEcho floor_echo(const Body& body, double down_deg, double high_mm);
 
 // How far clockwise what a camera sees is turned from upright, degrees: 0 when down in the world is down in its picture.
 double upright_deg(const Frame3& camera_in_world);

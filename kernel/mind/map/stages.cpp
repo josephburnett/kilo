@@ -9,18 +9,8 @@
 namespace kilo {
 namespace map {
 
-double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll) {
-  state::Moment m;
-  engine::posture_moment(KILO_POSTURE_STAND, &m);
-  double angle[cross::kDriven];
-  if (r.any() && cross::joints_by_keys(body, sent, tick, state::streams(r.t), angle))
-    for (int j = 3; j < cross::kDriven; j++)
-      if (angle[j] != cross::kNoKey) m.joint[j] = (int16_t)d_iround(angle[j]);
-  return state::height_of(body, m, pitch, roll);
-}
-
 void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
-               const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out) {
+               const state::Reading& telemetry, const state::Sent& pose, const state::OffFeet& off_feet, const Adjusted& map_adjusted, Estimate* out) {
   const ModelNumbers& n = body.numbers;
   Seen s;
   s.frame = tracks.frame, s.tracks = &tracks;
@@ -88,7 +78,7 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
   if (s.level) {
     state::Where how;
     state::body_attitude(body, pitch, roll, &how);
-    how.height = height_at(body, pose, telemetry, (uint16_t)(int64_t)tick, how.pitch, how.roll);
+    how.height = cross::height_at(body, pose, telemetry, (uint16_t)(int64_t)tick, how.pitch, how.roll);
     double pan[2], tilt[2];
     cross::head_turned(body, pose, tick, tick, pan, tilt);
     s.view = view_of(body, how, {pan[1], tilt[1]});
@@ -103,6 +93,13 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
     heard.how = how, heard.head = {pan[1], tilt[1]};
   }
   heard.range_fresh = heard.range_fresh && s.level, heard.range_echo = s.range, heard.range_mm = s.range_mm;
+  heard.level = s.level;
+  s.thrown = off_feet.moves() || off_feet.count != heard.off_feet;
+  heard.posed = off_feet.by == KILO_OFF_FEET_POSED;
+  const bool in_hand = off_feet.by == KILO_OFF_FEET_HAND || off_feet.by == KILO_OFF_FEET_LIMP;
+  if (in_hand && !heard.in_hand) heard.lifted++;
+  heard.in_hand = in_hand;
+  heard.off_feet = off_feet.count;
   step(body, s, map_adjusted, out);
 }
 
@@ -110,11 +107,17 @@ void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work
 
 void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out) {
   out->grid = grid.own;
+  const kilo_rec_range_grid_residual_t& r = grid.told.r;
+  // (the reading is of what the grid has standing there: no further than a cell beyond it, and no nearer than a quarter
+  // of one, which is how well a cell says where a thing's face is. Nearer, something else has come before it.)
+  const double cell = grid.own.cell_mm * e.scale;
+  out->range_known = grid.told.range && r.frame == e.frame && (r.flags & KILO_RANGE_GRID_FLAGS_EXPECTED) != 0 && r.off <= cell && r.off >= -cell / 4;
+  out->footing = grid.footed.now;
   out->choice = chosen.now;
   state::Here& h = out->here;
   double cov[3][3];
   e.world(&h.x, &h.y, cov);
-  h.any = e.began, h.lost = e.astray(), h.t_us = t_us, h.frame = e.frame;
+  h.any = e.began, h.lost = e.astray(), h.jumps = grid.jumps, h.t_us = t_us, h.frame = e.frame;
   h.x_sd = d_sqrt(cov[0][0]), h.y_sd = d_sqrt(cov[1][1]);
   h.heading = e.th / kRad, h.heading_sd = d_sqrt(cov[2][2]) / kRad;
   h.speed = e.told.w.speed, h.speed_sd = h.speed * (e.share() > 0 ? e.share_sd() / e.share() : 0);

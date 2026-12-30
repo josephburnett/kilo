@@ -4,6 +4,7 @@
 // own camera sees (smeared, noisy, a row at a time, late); what TRACKS is, picture by picture; what is marked; the
 // tracks against the picture's own motion; a point's description. The bounds are what was measured, with room.
 // Nothing here is from Kilo's camera.
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -296,11 +297,120 @@ void test_describe() {
   CHECK(!kilo::vision::describe(w, 5 * 16, 100 * 16, 0, d) && kilo::vision::describe(w, 160 * 16, 120 * 16, 30, d));
 }
 
+// ---- a look, from another pose of the head on a tipped neck -------------------------------------------------------------
+// The neck's axis stands tipped forward, so a pan rolls the picture. What follow says a track looks like is upright by the
+// head's true pose, so the same point of the room, described from two poses of the head a pan apart, looks alike: that is
+// what finding himself in his map goes by when he looks another way than when the keyframe was taken. Two runs from one
+// place of the same room, the head held one way in each; each run's looks as follow itself says them (TRACKS).
+struct Looked {
+  made::P3 at;
+  std::array<uint8_t, kilo::vision::kDescribed> look;
+};
+std::vector<Looked> looks_from(const state::Body& b, double pan, double tilt, double* upright) {
+  made::Plan plan;
+  for (int k = 0; k < 5; k++) plan.look(pan, tilt, 120).stand(1);  // (asked again each second: the board lets a look go after a while)
+  made::Run run(b, plan);
+  made::Scene scene(made::Room::furnished(3), run);
+  static Working w;
+  static Points p;
+  static kilo::vision::PointsWork pw;
+  static kilo::vision::FollowWork fw;
+  static kilo::vision::SelfMotionResult no_motion;
+  const auto fo = std::make_unique<Followed>();
+  Replay replay(b.numbers, MindRig::kFreshPack);
+  std::vector<Looked> out;
+  uint32_t seq = 0;
+  for (const made::Record& r : run.records()) {
+    while (seq < scene.frames() && (int64_t)scene.t_us(seq + 1) <= r.t_us) {
+      seq++;
+      // (while the head is there and rests: the looks of the tracks begun from then on)
+      const made::Head at = run.head((int64_t)scene.t_us(seq)), was = run.head((int64_t)scene.t_us(seq) - 200000);
+      if (seq < 20 || std::fabs(at.pan - pan) > 0.2 || std::fabs(at.tilt - tilt) > 0.2 || std::fabs(was.pan - pan) > 0.2 || std::fabs(was.tilt - tilt) > 0.2) continue;
+      sight::working_of(b, scene.frame(seq), &w);
+      kilo::vision::points(b, w, *fo, replay.samples(), replay.sent(), sight::exposed(0), pw, &p);
+      kilo::vision::follow(b, w, p, no_motion, replay.samples(), replay.reading(), replay.sent(), fw, fo.get());
+      const kilo::vision::Tracks& t = fo->tracks;
+      for (unsigned k = 0; k < t.looks; k++) {
+        const kilo::vision::Track& of = t.of[t.look_of[k]];
+        const made::Hit h = scene.hit(seq, of.x / 16.0 / kWorkingW, of.y / 16.0 / kWorkingH);
+        if (!h.any) continue;
+        Looked l;
+        l.at = h.at;
+        std::memcpy(l.look.data(), t.look[k], l.look.size());
+        out.push_back(l);
+      }
+      *upright = upright_deg(scene, seq);
+    }
+    replay.feed(r.kind, (uint64_t)r.t_us, (const uint8_t*)r.payload.data(), (uint32_t)r.payload.size());
+  }
+  return out;
+}
+
+void test_describe_as_the_head_pans() {
+  struct Pose {
+    double pan, tilt;
+  };
+  // level and panned; and both looking down, as he looks at the floor before his feet
+  const std::pair<Pose, Pose> kPairs[] = {{{-12, 0}, {12, 0}}, {{0, 0}, {24, 0}}, {{0, -30}, {24, -30}}};
+  // the middle bits apart of the same point, by the neck's tip (0: upright, where a pan rolls nothing) and the pair
+  int middle[2][3] = {};
+  const double kTip[2] = {0, 45};  // (45: as far tipped as his recordings have his neck)
+  for (int tip = 0; tip < 2; tip++) {
+    ModelNumbers n;
+    n.model.head.pan_tip_deg = (float)kTip[tip];
+    const state::Body& b = *body_with(n);
+    const auto& map = b.numbers.loops.map;
+    for (int which = 0; which < 3; which++) {
+      const auto& pair = kPairs[which];
+      double up[2] = {0, 0};
+      const std::vector<Looked> a = looks_from(b, pair.first.pan, pair.first.tilt, &up[0]), c = looks_from(b, pair.second.pan, pair.second.tilt, &up[1]);
+      std::vector<int> same, other;
+      int found = 0, wrong = 0;
+      for (const Looked& x : a) {
+        // the same point of the room in the other run (to 6 mm), and what finding himself does with it (map/adjust.cpp
+        // find: the most alike of all, within look_bits and clearly more alike than the next)
+        int twin = -1, best = -1, least = 257, next = 257;
+        for (size_t k = 0; k < c.size(); k++) {
+          const made::P3 d = c[k].at - x.at;
+          if (twin < 0 && state::dot(d, d) < 6 * 6) twin = (int)k;
+          const int bits = kilo::vision::described_apart(x.look.data(), c[k].look.data());
+          if (bits < least) next = least, least = bits, best = (int)k;
+          else if (bits < next) next = bits;
+        }
+        if (twin < 0) continue;
+        same.push_back(kilo::vision::described_apart(x.look.data(), c[(size_t)twin].look.data()));
+        for (size_t k = 0, said = 0; k < c.size() && said < 4; k++)
+          if ((int)k != twin) other.push_back(kilo::vision::described_apart(x.look.data(), c[k].look.data())), said++;
+        const bool paired = least <= map.look_bits && next - least >= map.look_lead_bits;
+        const made::P3 d = c[(size_t)best].at - x.at;
+        found += paired && state::dot(d, d) < 6 * 6, wrong += paired && !(state::dot(d, d) < 6 * 6);
+      }
+      std::sort(same.begin(), same.end());
+      std::sort(other.begin(), other.end());
+      const double rolled = std::fabs(std::remainder(up[1] - up[0], 360.0));
+      std::printf("  a neck tipped %2.0f deg, the head at pan %.0f tilt %.0f and at pan %.0f tilt %.0f (the picture rolled %.1f deg between them): %zu and %zu looks said, %zu of the same "
+                  "point of the room: %d of 256 bits differ (the middle one), nine in ten within %d; other points %d; found again as finding himself pairs them %d, paired wrongly %d\n",
+                  kTip[tip], pair.first.pan, pair.first.tilt, pair.second.pan, pair.second.tilt, rolled, a.size(), c.size(), same.size(), same.empty() ? -1 : same[same.size() / 2],
+                  same.empty() ? -1 : same[same.size() * 9 / 10], other.empty() ? -1 : other[other.size() / 2], found, wrong);
+      CHECKF(tip == 0 ? rolled < 1 : rolled > 10, "the picture rolled %.1f deg between the two", rolled);
+      CHECKF(same.size() >= 15, "%zu points of the room with a look in both", same.size());
+      if (same.empty() || other.empty()) continue;
+      middle[tip][which] = same[same.size() / 2];
+      CHECKF(same[same.size() / 2] <= map.look_bits * 3 / 4 && other[other.size() / 2] > 100, "the same point %d bits apart, another %d", same[same.size() / 2], other[other.size() / 2]);
+      // found again: of the points that have a look in both, more than half, and next to none wrongly
+      CHECKF(found * 2 > (int)same.size() && wrong * 10 <= found, "%d of %zu found again, %d paired wrongly", found, same.size(), wrong);
+    }
+  }
+  // the roll the tipped neck gives costs little beside what the other view costs anyway
+  for (int which = 0; which < 3; which++)
+    CHECKF(middle[1][which] <= middle[0][which] + 12, "pair %d: %d bits apart on the tipped neck, %d on an upright one", which, middle[1][which], middle[0][which]);
+}
+
 }  // namespace
 
 int main() {
   std::vector<Case> cases;
   for (const Bound& b : kBounds) cases.push_back({std::string(b.name) + (b.his_camera ? "_his_camera" : ""), [&b] { test_made(b); }});
-  for (const Case& c : {CASE(test_form), CASE(test_no_gyro), CASE(test_wrong_lens), CASE(test_says), CASE(test_marks_and_motion), CASE(test_describe)}) cases.push_back(c);
+  for (const Case& c : {CASE(test_form), CASE(test_no_gyro), CASE(test_wrong_lens), CASE(test_says), CASE(test_marks_and_motion), CASE(test_describe), CASE(test_describe_as_the_head_pans)}) cases.push_back(c);
   return run_cases("test_follow", cases);
 }

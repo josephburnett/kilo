@@ -46,14 +46,23 @@ def block(seq: int, records: list[tuple[int, bytes]], t0: int) -> bytes:
 
 
 def of_the_room(s: int) -> list[tuple[int, bytes]]:
-    """A picture's tracks with their looks, and now and then a keyframe, a landmark of a few small numbers and a track that moved."""
+    """A picture's tracks with their looks, and now and then every other record the room could be drawn from: a keyframe, a landmark of a few
+    small numbers, a track that moved, a find, the grid's place and cells, the floor about his feet and a choice."""
     rng = random.Random(5000 + s)
     out = [(K.TRACKS, P.RecTracks(seq=s, n=160, looks=8, id=[s] * 160, x=[rng.randrange(10240) for _ in range(160)], y=[rng.randrange(7680) for _ in range(160)],
                                   age=[1] * 160, match=[9] * 160, moved=[0] * 20, look_of=list(range(8)), look=list(rng.randbytes(256))).pack())]
     if s % 5 == 0:
         out += [(K.KEYFRAME, P.RecKeyframe(id=s, frame=s, x=rng.randrange(1 << 30), y=rng.randrange(1 << 30)).pack()),
                 (K.LANDMARK, P.RecLandmark(id=s, key=s, x=rng.randrange(30000), y=rng.randrange(30000), z=rng.randrange(30000), sd=77).pack()),
-                (K.MOVING, P.RecMoving(frame=s, track=s, u=rng.randrange(60000), v=rng.randrange(60000)).pack())]
+                (K.MOVING, P.RecMoving(frame=s, track=s, u=rng.randrange(60000), v=rng.randrange(60000)).pack()),
+                # ... he found himself, the grid of the floor, the floor about his feet and what he would best do next
+                (K.FOUND, P.RecFound(frame=s, key=s, was_x=rng.randrange(1 << 30), was_y=rng.randrange(1 << 30), x=rng.randrange(1 << 30), y=rng.randrange(1 << 30)).pack()),
+                (K.GRID_AT, P.RecGridAt(frame=s, x0=rng.randrange(1 << 30), y0=rng.randrange(1 << 30), cell=500, side=128).pack()),
+                (K.GRID_CELLS, P.RecGridCells(frame=s, n=11, cells=[rng.randrange(256) for _ in range(33)]).pack()),
+                (K.FOOTING, P.RecFooting(frame=s, stood=4, heard=5, seen=rng.randrange(200), ahead=rng.randrange(60000), back=rng.randrange(60000), left=rng.randrange(1800),
+                                         right=rng.randrange(1800), room=rng.randrange(60000), carried=rng.randrange(60000)).pack()),
+                (K.ACT_CHOICE, P.RecActChoice(frame=s, serial=s, act=P.Act.WALK, x=rng.randrange(30000), y=rng.randrange(30000), gain=rng.randrange(60000),
+                                              cost=rng.randrange(60000), score=[rng.randrange(60000) for _ in range(5)]).pack())]
     return out
 
 

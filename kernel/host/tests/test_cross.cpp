@@ -127,15 +127,25 @@ void test_picture_turn() {
   struct Case {
     double turn[3], pan0, tilt0, pan1, tilt1;
   };
+  // a neck as the model has it upright, and one tipped, leaned and with servos that turn less than they are told: the
+  // head by hand is the pan about the neck's axis (up, tipped forward, then leaned to his left), then the tilt
+  struct Neck {
+    double tip, lean, pan, tilt;
+  };
+  for (const Neck& neck : {Neck{0, 0, 1, 1}, Neck{48, 3, 0.9, 0.8}})
   for (const Case& c : {Case{{0, 0, small}, 0, 0, 0, 0}, Case{{small, 0, 0}, 0, 0, 0, 0}, Case{{0, small, 0}, 0, 0, 0, 0},
                         Case{{small, small, small}, 40, 0, 40, 0}, Case{{-small, small, small}, -30, 25, -30, 25},
                         Case{{0, 0, 0}, 10, 5, 10 + small, 5}, Case{{0, 0, 0}, 20, 5, 20, 5 + small}, Case{{small, -small, small}, 30, -20, 30 + small, -20 - small}}) {
-    const auto head = [](double pan, double tilt) { return times(about(2, pan), about(1, -tilt)); };
+    ModelNumbers n;
+    n.model.head.pan_tip_deg = neck.tip, n.model.head.pan_lean_deg = neck.lean, n.model.head.pan_scale = neck.pan, n.model.head.tilt_scale = neck.tilt;
+    const state::Body& model = *body_with(n);
+    const M3 axis = times(about(1, neck.tip), about(0, -neck.lean)), back = times(about(0, neck.lean), about(1, -neck.tip));
+    const auto head = [&](double pan, double tilt) { return times(times(times(axis, about(2, neck.pan * pan)), back), about(1, -neck.tilt * tilt)); };
     const M3 before = head(c.pan0, c.tilt0);
     const M3 body = times(times(about(2, c.turn[2]), about(1, c.turn[0])), about(0, -c.turn[1]));
     const M3 after = times(body, head(c.pan1, c.tilt1));
     double way[3];
-    picture_turn(c.turn, c.pan0, c.tilt0, c.pan1, c.tilt1, way);
+    picture_turn(model, c.turn, {c.pan0, c.tilt0}, {c.pan1, c.tilt1}, way);
     // the middle of the picture, and a point 10 degrees above it, which a turn clockwise carries to the right
     const double lift = std::tan(10 * kPi / 180);
     double mid[3], up[3], x0, y0, x1, y1, ux0, uy0, ux1, uy1;

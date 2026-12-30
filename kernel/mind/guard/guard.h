@@ -22,6 +22,8 @@
 // 3. What he does (poll()) in the zone in force, with the guard on and
 //    nothing in the way (GuardHost::not_now(): a laptop holds the body, a
 //    trick, picked up, light sleep):
+//    Backing off is asked of the host first (GuardHost::may_back): in the exploring mode he backs off only onto floor
+//    he knows from where he stands, and else only stops and sits.
 //    - walking forward (any gait, also steering): BLUE: the quick stop
 //      (Walker::halt), then sit and the behaviour runner's sitting variant
 //      (GuardHost::sit_and_behave). RED: back off (the walk turns backward
@@ -126,6 +128,14 @@ class GuardHost {
   virtual void notice() {}
   // RED while sitting: lean back. False if it could not.
   virtual bool flinch() { return false; }
+  // Whether he may back off by this far: in the exploring mode only where the floor he knows from where he stands holds his
+  // feet for it (map/footing.h); in every other mode, yes.
+  virtual bool may_back(double /*mm*/) { return true; }
+  // What the sensor reads is something he already knows stands there (the exploring mode: his grid has it where the
+  // reading is, and the reading is no nearer than that): nothing came close. A walk at it is stopped as for anything; what
+  // is left out is the reaction to something new: the look at it and the sit, while still and after the stop. Something
+  // nearer than his grid has it (a hand, a face before a wall) is not that thing.
+  virtual bool known_thing() { return false; }
   // For the flight recorder (GUARD): why and the forward walk's gait ("": none) with it.
   virtual void guard_did(const kilo_rec_guard_t& /*g*/, const char* /*why*/, const char* /*gait*/) {}
 
@@ -220,6 +230,7 @@ class DistanceGuard {
   const char* gait_ = "";  // ... and its gait
   uint64_t action_at_ = 0;
   uint64_t deadline_ = 0;
+  bool stop_known_ = false;    // Stopping: the walk was stopped for something he already knows stands there (GuardHost::known_thing)
   bool back_started_ = false;  // Backing: the walk goes backward now (back_s runs from then)
   uint64_t green_since_ = 0;
   bool green_ = true;

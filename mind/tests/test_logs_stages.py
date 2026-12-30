@@ -51,11 +51,12 @@ def _head(tape: Tape, t_us: int, tilt: float) -> None:
 
 def test_the_floor_is_no_reading_where_the_head_was_held_down():
     """Where the commands had the head reaches the stage: the same readings are something ahead with the head level, the
-    floor with it held down, and what was asked is what kilo.logs.states says it was."""
+    floor with it held down (a reading from where the floor's echo is expected then, by the one rule: state/view.h
+    floor_echo), and what was asked is what kilo.logs.states says it was."""
     for tilt, floor in ((0, False), (-40, True)):
         tape = Tape()
         for i in range(100):
-            tape.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=UP + 2 * i, mode=P.Mode.IDLE, dist_mm=400,
+            tape.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=UP + 2 * i, mode=P.Mode.IDLE, dist_mm=100,
                                                                  flags=P.TelemetryFlags.DIST_FRESH))
             if i == 0:
                 tape.typed(1_000_001, P.WalkRecord.PRIOR, P.RecPrior(asked=P.EstimateCmd.STAND))
@@ -64,7 +65,7 @@ def test_the_floor_is_no_reading_where_the_head_was_held_down():
         s = tape.stream()
         *_, last = stages.replay(stages.records(s.rec))
         says = last[3]
-        assert says.count == 100 and (says.floor_mm > 0) == floor and says.range_mm == (0 if floor else 400)
+        assert says.count == 100 and (says.floor_mm > 0) == floor and says.range_mm == (0 if floor else 100)
         said = states.said(s)
         assert len(said) == 100 and {r.asked for r in said} == {"stand"} and said[-1].state == "STANDING"
 

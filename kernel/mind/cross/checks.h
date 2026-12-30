@@ -90,9 +90,15 @@ bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t t
 // (reading: the TELEMETRY of the same tick)
 void joints_check(const state::Body& body, const Joints& joints, const state::Reading& reading, const state::Sent& sent, JointsOff* out);
 
+// How high his body's origin is above the floor: by the legs' keys at that tick while a stream has them, else as he
+// stands (pitch, roll: the body's own, state/view.h Where). The estimator's view and the floor's echo go by it.
+double height_at(const state::Body& body, const state::Sent& sent, const state::Reading& r, uint16_t tick, double pitch, double roll);
+
 // Where the head was between two of the board's ticks, as late as the servos follow its keys (deg: pan + left, tilt + nose
 // up). False: it moved, and which way a pan turns it is not known.
 bool head_turned(const state::Body& body, const state::Sent& sent, double tick0, double tick1, double pan[2], double tilt[2]);
+// ... with the head this much later than the model's servos, in place of the model's own ([model.head] late_ms): for whoever measures that.
+bool head_turned(const state::Body& body, const state::Sent& sent, double tick0, double tick1, double pan[2], double tilt[2], double late_ms);
 // How the picture turned from one moment to another (the camera's: a picture's time), by the gyro and the head: picture_turn's
 // (turn.h). hold_us: the gyro's last rates stand for what is not heard of it yet, this long at most (0: every sample has to
 // be there). False: they do not say.

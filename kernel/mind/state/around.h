@@ -23,7 +23,11 @@ namespace state {
 // Where he is: his body's origin over the floor (state/view.h Where, whose attitude and height are the board's and the posture's).
 struct Here {
   bool any = false;            // the estimator has said where he is; false: nothing below means anything
-  bool lost = false;           // too few landmarks hold it: it is carried on by his steps and the gyro alone, and grows unsure
+  // He does not know where he is in the map (map/estimate.h Estimate::astray, the one meaning of it): too few landmarks hold, or he
+  // has a map (the card's, or his own before something threw him) and has not found himself in it yet. What he says of his place is
+  // then his steps' and the gyro's alone, and nothing may go by it.
+  bool lost = false;
+  uint8_t jumps = 0;           // counts on each time his place was moved by more than his steps carry him (map/grid.h): he found himself, the map's size was told anew
   uint64_t t_us = 0;           // the moment it is of, by the mind's clock
   uint32_t frame = 0;          // the last picture in it (FRAME)
   double x = 0, x_sd = 0;      // mm
@@ -58,9 +62,11 @@ enum class Floor : uint8_t {
   DROP = KILO_FLOOR_DROP,        // the floor did not answer where the beam should have met it: it may end there
 };
 struct Cell {
-  enum : uint8_t { kIs = 0x03, kFloor = 0x04, kNoFloor = 0x08, kSaid = 0x70 };
+  enum : uint8_t { kIs = 0x03, kFloor = 0x04, kNoFloor = 0x08, kAssumed = 0x10 };
   int8_t odds = 0;             // steps: + something stands there (kNoFloor: the floor ends there), - nothing does
-  uint8_t bits = 0;            // kIs: what it is (Floor); kFloor: floor he has stood on, heard or seen marks on; kSaid: as last recorded
+  // kIs: what it is (Floor); kFloor: floor he may walk on: he has stood on it, heard it or seen marks on it, or (kAssumed
+  // with it) nothing has said so and it is taken as floor on assumption (map/footing.h ASSUMED)
+  uint8_t bits = 0;
   Floor is() const { return (Floor)(bits & kIs); }
   // Floor he may walk on: nothing stands there, and something has said that there is floor.
   bool walkable() const { return (bits & (kIs | kFloor)) == ((uint8_t)Floor::FREE | kFloor); }
@@ -91,17 +97,92 @@ struct Choice {
   uint8_t act = KILO_ACT_NONE; // enum act
   bool lost = false;           // chosen while he did not know where he is
   uint32_t frame = 0;          // the picture it was chosen at
-  float pan = 0, tilt = 0;     // LOOK, FIND: degrees
+  float pan = 0, tilt = 0;     // LOOK, FIND: degrees, as told
+  // LOOK, FIND: from as far the other side to pan, down at the floor: its echo is taken on the way. The tilt told goes
+  // with the pan so that the beam stays as far below level as the look has it (the neck tips the head as it pans): `tilt`
+  // straight ahead, tilt_mid at half of pan, tilt_side at pan.
+  bool sweep = false;
+  float tilt_mid = 0, tilt_side = 0;
   float turn = 0;              // TURN: degrees, + left; WALK, PASS: the turn to face the target, as he then stood
-  float x = 0, y = 0;          // WALK, PASS: where to (mm, the world's)
+  float x = 0, y = 0;          // WALK, PASS: where to (mm, the world's), as the map has it: said, not steered by
+  float leg_mm = 0;            // WALK, PASS: how far ahead the leg goes once he faces it; under 0: that far straight back, as he stands
+  float walk_tilt = 0;         // WALK, PASS: the tilt told for the shallow look down straight ahead: his head is held so on a leg where the floor answers it
   float gain = 0, cost_s = 0;  // what it is expected to give (cells' worth), and how long it should take
   uint16_t placed = 0;         // landmarks placed then
 };
 
+// The floor about his feet as he knows it from where he stands (map/footing.h keeps it, and says what it holds): the
+// places something has said are floor, each as it lies from his own body, in a frame his steps and the gyro alone carry
+// him through. It does not go by where the map has him.
+struct Footing {
+  static constexpr int kSpots = 64;
+  // a foot of his stands or stood there; the distance sensor heard the floor there; a mark on the floor is seen there; nothing
+  // has said it: taken as floor on assumption, on a floor that gives the sensor no echo (map/footing.h)
+  enum : uint8_t { STOOD, HEARD, SEEN, ASSUMED };
+  // The looks down at the floor he chooses among ([loops.explore] look_down_deg: by how far below level the beam looks), the steepest last.
+  static constexpr int kLooks = 2;
+  struct Spot {
+    float x = 0, y = 0;        // mm, in that frame
+    float off = 0;             // mm: how far off that its source may have it, any way ...
+    float tx = 0, ty = 0;      // ... and how far more along this line alone (mm, the frame's axes): an echo's place lies somewhere across the beam
+    float carried = 0, mxx = 0, mxy = 0, myy = 0;  // `carried` and `mxx`, `mxy`, `myy` as it was taken
+    float swung = 0;           // `swung` as it was taken
+    uint8_t kind = STOOD;
+    uint16_t stand = 0;        // the stand it was taken in or after (`stand` then)
+  };
+  double x = 0, y = 0, th = 0; // his body's origin in the frame (mm, rad + left)
+  // How far off his steps may have carried him so far, in all (mm: `carried`), and along which ways: a step may carry
+  // him further or less far than the model has it along the way he goes, not aside, and a turn on the spot aside of the
+  // way he heads. mxx, mxy, myy add up each such length times its way's own square (the frame's axes), so that between
+  // two moments the most he may be off across a line with the normal n is the root of the length carried between them
+  // times n' M n of what was added: exactly that along one straight way, whichever way the frame's axes lie, and no
+  // less over a bent one. And how far the gyro's turn may be off (rad).
+  double carried = 0, mxx = 0, mxy = 0, myy = 0, swung = 0;
+  uint16_t stand = 0;          // counts on each time he has come to stand somewhere else
+  // Whether the floor answers the sensor here: for each look down, the share of its last readings (head at rest) that were
+  // the floor's echo, 0 to 1; whether it has been looked that way at all, and where he had got to when last
+  // (`carried` then). And `answers`: the floor has been heard for sure since a hand last had him (the steepest look, which
+  // hears the floor where any look can, had its echo; or a shallower one had it all through a look from side to side). On a floor that has answered, a foot goes only where it was heard, and where it stops answering
+  // is its end; on one that never has, the ground about him is taken as floor on assumption (ASSUMED).
+  float heard_share[kLooks] = {};
+  bool looked[kLooks] = {};
+  double looked_at[kLooks] = {};
+  bool answers = false;
+  // A look shallower than the steepest has answered for sure since a hand last had him (as many echoes at one stand as a
+  // silent floor is assumed after): the floor is heard as wide as he goes. And `smooth`: it has not, and such a look,
+  // held from side to side at one stand, got not one echo of the floor: with `answers` the floor answers the steepest
+  // look alone. That beam meets the floor between his front feet's ways, and the ground beside what it hears, as wide
+  // as his feet stand, is taken on assumption (map/footing.h).
+  bool wide = false, smooth = false;
+  bool silent = false;         // the steepest look, held from side to side, got no echo of it, and it has not answered since
+  bool assumed = false;        // ... and what he knows rests on ground nothing has heard: taken on assumption about his feet, or where a mark on the floor is seen
+  int n = 0;
+  Spot spot[kSpots];
+  // The ground those places enclose, taken as floor (what lies between places that are floor is floor): the lines
+  // about it, from a to b with the ground to the left; each end may lie off, across the line, by its `off`. Once for the places of
+  // this stand, of this and the one before, of the last three, and of all: a place is floor when any of them has it inside
+  // (what he knows well from here is not made unsure by an older place beyond it). And once more for the places his
+  // feet stood on alone (kStood): the ground he has walked over since those were taken. A walk straight back goes only
+  // over that, for nothing looks behind him: what he heard there he heard before he came past it, and what was
+  // assumed there nobody has looked at.
+  struct Edge {
+    float ax = 0, ay = 0, bx = 0, by = 0, a_off = 0, b_off = 0;
+  };
+  static constexpr int kLevels = 4, kHulls = kLevels + 1, kStood = kLevels;
+  int edges[kHulls] = {};
+  Edge edge[kHulls][kSpots];
+  bool any() const { return edges[0] >= 3 || edges[1] >= 3 || edges[2] >= 3 || edges[3] >= 3; }
+};
+
 struct Around {
   Here here;
+  // The distance sensor's last reading is of something his grid already has standing there (RANGE_GRID_RESIDUAL flag
+  // EXPECTED: no further than a cell beyond it and no nearer than a quarter of one): nothing came close, he looked at
+  // what he knows.
+  bool range_known = false;
   Landmarks landmarks;
   Grid grid;
+  Footing footing;
   Choice choice;
 };
 

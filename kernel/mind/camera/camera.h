@@ -33,6 +33,18 @@ struct Exposure {
   uint16_t line_ns = 0;   // a line's time
 };
 
+// How long the sensor gathers light for a picture, as it last said (us; 0: it has not said): gathered_us(). Exposed: the
+// same for whoever turns the camera, while points are followed in its pictures (0: nobody follows any; vision/follow.h
+// follow_dps).
+inline uint32_t gathered_us(const Exposure& e) { return (uint32_t)((uint64_t)e.lines_q4 * e.line_ns / 16000u); }
+class Exposed {
+ public:
+  virtual uint32_t gathered_us() const = 0;
+
+ protected:
+  ~Exposed() = default;
+};
+
 struct Counters {
   uint64_t started_us = 0;  // the sensor was started
   uint64_t first_us = 0;    // the first whole frame's end; 0: none yet

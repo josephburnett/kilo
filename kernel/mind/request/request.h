@@ -144,7 +144,8 @@ struct Request {
   static Request looking(Asker who, bool on);  // a sight session
   static Request seeing(Asker who, bool on);   // sight in use for as long as the asker's mode lasts
   double pan = 0, tilt = 0;  // Head: degrees, + left, nose up
-  static Request head(Asker who, double pan_deg, double tilt_deg);
+  double dps = 0;            // ... and how fast it goes there, deg/s; 0: at the rate of his own looks (head_rate()); never faster than [head] speed_dps
+  static Request head(Asker who, double pan_deg, double tilt_deg, double dps = 0);
 };
 
 struct Answer {
@@ -194,6 +195,10 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // cannot (enum key_reason, and the words), or NONE.
   using Look = uint8_t (*)(void* mind, bool on, bool session, const char** why);
   void set_look(Look look, void* mind) { look_ = look, look_ctx_ = mind; }
+  // How fast a look turns the head now, deg/s (the mind's: no faster than the points sight follows live through).
+  using HeadRate = double (*)(void* mind);
+  void set_head_rate(HeadRate rate, void* mind) { head_rate_ = rate, head_rate_ctx_ = mind; }
+  double head_rate() const { return head_rate_ != nullptr ? head_rate_(head_rate_ctx_) : (double)KILO_HEAD_SPEED_DPS; }
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
   // The walk of a wish on its way (state/want.h), not started yet, changed: r is what it will ask once he can walk.
@@ -230,7 +235,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   const char* self_get_up_held() const;
   // What refuses his own way down to lying now, whatever moves him (Owner::mode_refusal).
   state::Ruling self_lie_down_held() const;
-  // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, FROZEN, BEHAVIOUR,
+  // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, BEHAVIOUR,
   // ASLEEP, MAINTENANCE). As the laptop's side takes the body, the self-measurement, a walk and any posture move not
   // its own are stopped (a walk by its quick stop; released REPLACED).
   // asker: who switched it, where a person's hand in it counts (BEHAVIOUR: state/owner.h started()).
@@ -329,6 +334,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   measure::Measure* measure_ = nullptr;
   Look look_ = nullptr;
   void* look_ctx_ = nullptr;
+  HeadRate head_rate_ = nullptr;
+  void* head_rate_ctx_ = nullptr;
   const state::Reading& reading_;
   state::Want& want_;
   state::Owner& owner_;  // the stage's output

@@ -73,6 +73,7 @@
 #define KILO_MIND_RECORD_SAVER_H
 #include <stdint.h>
 #include "platform.h"
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 #include "record/card_hand.h"
 #include "record/recorder.h"
@@ -110,6 +111,8 @@ class MapStore {
   // one too large to be his).
   virtual uint8_t* map_room(uint32_t* most) = 0;
   virtual void map_read(uint32_t n) = 0;
+  // The file is not to be read into that room yet (its keeper still has the bytes): asked again at the next pass.
+  virtual bool map_wait() { return false; }
   // A map to save (null: none): it stays as it is until map_saved() says how that went (false: the card did not take
   // it, and it is tried again as every save is; or map_to_save() had it no longer, and nothing of it took the old one's place).
   virtual const uint8_t* map_to_save(uint32_t* n) = 0;
@@ -141,7 +144,6 @@ class Saver {
   static constexpr uint64_t kMetricsEveryUs = 60000000ull;  // the metrics into the log this often (and after a run)
   static constexpr uint64_t kRetryUs = 2000000ull;      // a failed card call: the save again after this ...
   static constexpr uint64_t kRetryMaxUs = 60000000ull;  // ... doubling up to this, for as long as it takes
-  static constexpr uint64_t kNoCardUs = 5000000ull;     // no card for this long since it was first asked for: there is none
   static constexpr uint64_t kSlowSayUs = 10000000ull;   // a slow call's warning at most this often
   static constexpr uint64_t kBehindUs = 30000000ull;    // nothing saved this long with data waiting: BEHIND
   static constexpr uint64_t kBehindRepeatUs = 60000000ull;   // BEHIND said again this often while it lasts
@@ -211,12 +213,12 @@ class Saver {
   bool scanned() const { return phase_ != Phase::Scan && phase_ != Phase::NoCard; }
   // The recordings are listed and the map's file is still to be read: whoever keeps the map hears of it (map_read()).
   bool map_due() const { return map_due_; }
-  // No card has been there, or none that can be read, for kNoCardUs of asking; or its recordings are listed and it has
+  // No card has been there, or none that can be read, for [loops.map] no_card_s of asking; or its recordings are listed and it has
   // not given the map for as long (no save gets through, something else has the card): nobody waits for it any longer. (One that
-  // comes later is still scanned and saved to.)
+  // comes later is still scanned and saved to, and its map read then.)
   bool no_card() const {
-    const uint64_t now = clock_.now_us();
-    return (!scanned() && no_card_us_ != 0 && now - no_card_us_ >= kNoCardUs) || (map_due_ && now - map_due_us_ >= kNoCardUs);
+    const uint64_t now = clock_.now_us(), most = (uint64_t)(kSpec.loops.map.no_card_s * 1e6);
+    return (!scanned() && no_card_us_ != 0 && now - no_card_us_ >= most) || (map_due_ && now - map_due_us_ >= most);
   }
   // The map is on its way to the card: what map_to_save() gave is being written, or takes the old one's place.
   bool map_saving() const { return job_ >= Job::MapCreate && job_ <= Job::MapRename; }

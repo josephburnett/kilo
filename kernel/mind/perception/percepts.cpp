@@ -130,7 +130,7 @@ void Percepts::pickup(const Numbers& n, const state::Reading& r, const state::Se
     return;
   }
   const bool powered = (r.t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0;
-  if (!e.judged || e.fall || o.moved_readings < (uint32_t)n.pickup_min_readings || o.moved < (powered ? n.pickup_deg : n.pickup_unpowered_deg)) {
+  if (!e.judged_body || e.fall || o.moved_readings < (uint32_t)n.pickup_min_readings || o.moved < (powered ? n.pickup_deg : n.pickup_unpowered_deg)) {
     has_pick_since_ = false;
     return;
   }

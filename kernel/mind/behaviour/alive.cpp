@@ -96,7 +96,7 @@ void Alive::enter(intent::State v, double now) {
 }
 
 void Alive::stop() {
-  if (looked_) client_look(link_, 0, 0);  // the sitting looks: the head back to straight ahead
+  if (looked_) req_.ask(request::Request::head(request::Asker::Idle, 0, 0));  // the sitting looks: the head back to straight ahead
   looked_ = false;
   drawn_ = false;  // a move drawn, not yet played: not played
   drawn_scale_ = 1.0;
@@ -139,7 +139,7 @@ int Alive::pick_trick(int avoid, uint8_t from) {
 // (Not up, he is sat up for it.)
 uint8_t Alive::posture_for_trick() const { return held_ == intent::State::Standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT; }
 
-bool Alive::trick_due(double now) const { return pending_ || (trick_at_ > 0 && now >= trick_at_); }
+bool Alive::trick_due(double now) const { return pending_ || (trick_at_ > 0 && now >= trick_at_ && (!exploring_ || floor_)); }
 
 void Alive::chose(uint8_t event, bool asked, int k, const char* why) {
   if (events_ != nullptr && k >= 0) events_->trick_choice(event, asked, engine::trick_name(k), why);
@@ -818,7 +818,7 @@ void Alive::sit_look(double now) {
   double tilt = rng_.uniform(n_.sit_look_tilt_lo_deg, n_.sit_look_tilt_hi_deg);
   if (rng_.random() < n_.sit_look_ahead_chance) pan = 0;  // back to straight ahead now and then
   look_at_ = now + rng_.uniform(n_.sit_look_min_s, n_.sit_look_max_s);
-  if (client_look(link_, pan, tilt)) {
+  if (req_.ask(request::Request::head(request::Asker::Idle, pan, tilt)).accepted) {
     looked_ = true;
     looks_++;
   }

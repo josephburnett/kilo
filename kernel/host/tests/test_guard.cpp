@@ -39,7 +39,9 @@
 #include "power/battery.h"
 #include "remote/client.h"
 #include "remote/keys.h"
+#include "engine/posture.h"
 #include "state/kilo.h"
+#include "state/view.h"
 #include "tests/check.h"
 #include "tests/echo.h"
 #include "tests/mind_rig.h"
@@ -145,6 +147,17 @@ void test_zones() {
 }
 
 // ---- the Mind walking at a wall ----------------------------------------------------------
+
+// The floor's echo for a look as he stands, by the one rule the range, the grid and the made rooms go by
+// (state/view.h floor_echo): the beam as the neck has it, the sensor as high as he stands.
+state::FloorEcho floor_of(const Mind& mind, double pan, double tilt) {
+  const state::Body& b = mind.kilo().body;
+  const kilo_telemetry_t& t = mind.kilo().now.reading.t;
+  state::Moment m;
+  engine::posture_moment(KILO_POSTURE_STAND, &m);
+  const state::Beam beam = state::beam_of(b, t.pitch / 16.0, t.roll / 16.0, {pan, tilt});
+  return state::floor_echo(b, beam.down, beam.rise + state::height_of(b, m, t.pitch / 16.0, t.roll / 16.0));
+}
 
 struct WallRig : MindRig {
   double wall_mm = 2000;  // from the sensor at the start
@@ -536,9 +549,10 @@ void test_hand_and_floor_do_not_stop() {
     r.run_ms(500);
   }
   CHECK(r.mind.guard().action() == Action::Watch && r.mind.walker().active() && r.mind.guard().stops() == 0);
-  // the head held tilted down 25 deg: the floor at ~230 mm, ignored
+  // the head held tilted down, told 25 deg: the floor's echo, from where the rule has it answer, is ignored
   CHECK(client_look(r.mind.link(), 0, -25));
-  r.fixed_mm = 230;  // the floor stays 230 mm ahead as he walks
+  r.run_ms(500);  // (the head is down before the floor answers it: nearer than a walk's blue, level it would be a thing)
+  r.fixed_mm = floor_of(r.mind, 0, -25).rim;  // the floor stays that far ahead as he walks
   uint32_t floor_before = r.mind.guard().range().floor_ignored();
   r.run_ms(1000);
   r.fixed_mm = -1;
@@ -753,17 +767,22 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
                !r.mind.guard().range().has() && r.mind.guard().range().last() == perception::Seen::Floor,
            "%s %s %s", action_name(r.mind.guard().action()), zone_name(r.mind.guard().zone()), r.mind.guard().decision());
   }
-  {  // the head held tilted down while standing: the floor (230 mm) is ignored, a hand nearer is not
+  {  // the head held tilted down while standing: the floor's echo is ignored, a hand nearer than the floor answers is not
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
     r.key(B6);
     r.run_ms(1000);
-    CHECK(client_look(r.mind.link(), 0, -25));  // the floor from 0.75 x 80 / sin 25 = 142 mm on
-    r.fixed_mm = 230;
+    CHECK(client_look(r.mind.link(), 0, -25));
+    const state::FloorEcho floor = floor_of(r.mind, 0, -25);
+    CHECKF(floor.looks() && floor.from < floor.rim && floor.rim < floor.far, "the floor's echo from %.0f mm, the rim %.0f, to %.0f", floor.from, floor.rim, floor.far);
+    r.run_ms(500);  // (the head is down first)
+    r.fixed_mm = floor.rim;
     r.run_ms(2000);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().action() == Action::Watch &&
           r.mind.guard().range().floor_ignored() > 10);
-    r.fixed_mm = 110;
+    // (the guard holds the same number: GUARD floor_from)
+    CHECKF(std::fabs(r.mind.kilo().now.sensed.floor_mm - floor.from) < 3, "the guard has the floor from %.0f mm, the rule %.0f", r.mind.kilo().now.sensed.floor_mm, floor.from);
+    r.fixed_mm = floor.from - 15;
     CHECK(run_until(r, 1500, [&] { return r.mind.guard().action() != Action::Watch; }) >= 0);
   }
   {  // no echo right after very close (a hand closer than the sensor measures): still red for a second
@@ -784,6 +803,58 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
 
 // ---- not walking forward: the closer thresholds ("maybe the threshold can be lowered
 // when he's not moving forward"), and the moves between them and the walking ones -------------
+
+// What he already knows stands there (the exploring mode's grid has it where the reading is: GuardHost::known_thing): a
+// walk at it is stopped as for anything, but he is not sat down for it, and standing before it he does not react;
+// something that is not that thing gets the whole reaction. The guard's host says which it is: here the test does.
+struct KnowingHost final : guard::GuardHost {
+  guard::GuardHost& mind;
+  bool known = false;
+  int sits = 0, noticed = 0;
+  explicit KnowingHost(guard::GuardHost& m) : mind(m) {}
+  void sit_and_behave() override { sits++, mind.sit_and_behave(); }
+  const char* not_now() override { return mind.not_now(); }
+  intent::State still() override { return mind.still(); }
+  void notice() override { noticed++, mind.notice(); }
+  bool flinch() override { return mind.flinch(); }
+  bool may_back(double mm) override { return mind.may_back(mm); }
+  bool known_thing() override { return known; }
+  void guard_did(const kilo_rec_guard_t& g, const char* why, const char* gait) override { mind.guard_did(g, why, gait); }
+};
+
+void test_what_he_knows_stands_there() {
+  for (const bool known : {true, false}) {
+    {  // walking at it: the walk is stopped either way; he sits only for what he does not know
+      WallRig r(WallRig::remote_cfg());
+      KnowingHost host(r.mind);
+      host.known = known;
+      r.mind.guard().set_host(&host);
+      r.key(A4);
+      r.run_ms(2500);
+      r.wall_mm = r.body_pos() + 600;
+      const bool held = r.run_until_hold(15000);
+      r.run_ms(3000);
+      CHECKF(held && r.mind.guard().stops() >= 1 && !r.mind.walker().active(), "%s: held %d, stops %u, walking %d", known ? "known" : "new", held, (unsigned)r.mind.guard().stops(),
+             r.mind.walker().active());
+      CHECKF((host.sits == 0) == known && (r.posture_goal() == KILO_POSTURE_SIT) == !known, "%s: he was sat down %d times, posture %d", known ? "known" : "new", host.sits, r.posture_goal());
+      r.mind.guard().set_host(&r.mind);
+    }
+    {  // standing, it comes into blue: no reaction to what he knows, the look and the sit for what he does not
+      WallRig r(WallRig::remote_cfg());
+      KnowingHost host(r.mind);
+      host.known = known;
+      r.mind.guard().set_host(&host);
+      r.wall = false;
+      r.key(B6);
+      r.run_ms(1500);
+      r.fixed_mm = 110;
+      r.run_ms(3000);
+      CHECKF((r.mind.guard().reactions() == 0) == known && (host.sits == 0) == known && (host.noticed == 0) == known && r.mind.guard().zone() == Zone::Blue,
+             "%s: %u reactions, sat %d times, looked %d times", known ? "known" : "new", (unsigned)r.mind.guard().reactions(), host.sits, host.noticed);
+      r.mind.guard().set_host(&r.mind);
+    }
+  }
+}
 
 void test_still_thresholds() {
   {  // standing (B6) with something at 190 mm: nothing; at 110: looks at it and sits
@@ -1500,10 +1571,10 @@ void test_alive_look_does_not_fool_the_guard() {
   r.wall = false;
   r.key(B6);
   CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
-  // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
-  double down = -kNumbers.loops.alive.stand_look_tilt_lo_deg + 2.3;
-  double floor_mm = ModelNumbers().model.sensor.ultrasonic_height_mm / std::sin(down * 3.14159265358979 / 180.0);
-  CHECKF(floor_mm > kRange.stand_blue_mm + kRange.stand_blue_exit_mm, "the floor at %.0f mm", floor_mm);
+  // the floor's echo at the lowest look, by the one rule (floor_of)
+  const double floor_mm = floor_of(r.mind, 0, kNumbers.loops.alive.stand_look_tilt_lo_deg).rim;
+  // (by the neck as measured the floor answers that look from nearer than blue's way out; it is still beyond blue itself)
+  CHECKF(floor_mm > kRange.stand_blue_mm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
   uint32_t looks = 0;
   bool held = false;
@@ -1811,6 +1882,7 @@ int main() {
       CASE(test_hand_in_face_walking_every_gait),
       CASE(test_hand_in_face_turning_backward_standing_sitting_lying),
       CASE(test_still_thresholds),
+      CASE(test_what_he_knows_stands_there),
       CASE(test_eyes),
       CASE(test_rested_battery),
       CASE(test_sag_does_not_send_the_runner_to_rest),

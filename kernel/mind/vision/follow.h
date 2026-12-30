@@ -103,6 +103,10 @@ struct FollowWork {
 };
 
 // telemetry: the last reading, for which way is up in the picture (what a track looks like is said upright).
+// How fast the camera may turn (deg/s, sideways or up and down) while the sensor gathers light for gathered_us, for a
+// picture to be smeared no further than `blur_px`: the rate at which a look still shows its tracks.
+double follow_dps(const state::Body& body, double gathered_us);
+
 void follow(const state::Body& body, const Working& picture, const Points& points, const SelfMotionResult& motion,
             const cross::Samples& imu_raw, const state::Reading& telemetry, const state::Sent& sent, FollowWork& work, Followed* io);
 

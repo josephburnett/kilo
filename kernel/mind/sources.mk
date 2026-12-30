@@ -131,6 +131,7 @@ MIND_SRCS += \
 	mind/map/estimate.cpp \
 	mind/map/adjust.cpp \
 	mind/map/stages.cpp \
+	mind/map/footing.cpp \
 	mind/map/grid.cpp \
 	mind/map/choose.cpp \
 	mind/map/store.cpp
@@ -164,6 +165,7 @@ MIND_SRCS += \
 # Kilo measures himself (measure/): the remote's B1.
 MIND_SRCS += \
 	mind/measure/script.cpp \
+	mind/measure/head_sweep.cpp \
 	mind/measure/measure.cpp
 
 # What state Kilo is in and how he gets to the one he is asked for (intent/): the state

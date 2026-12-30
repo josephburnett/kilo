@@ -384,7 +384,6 @@ const char* kc_lies(const kc_body* b, float pitch, float roll);
 // Degrees still to turn to upright through the side the get-up throws over (tricks/model.h roll_to_go_a16).
 float kc_roll_to_go(float roll, int left);
 int kc_phase_ticks(int n, int speed_q6);    // ...phase_ticks
-float kc_floor_mm(float tilt_down_deg);     // perception/range.h Range::floor_from
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is

@@ -91,6 +91,7 @@ void Worker::ask_exposure(uint32_t seq, uint64_t next_us) {
                                                             e.lines_q4, e.gain_q4, e.line_ns});
   asked_ = true;
   exposed_ = e;
+  __atomic_store_n(&gathered_us_, camera::gathered_us(e), __ATOMIC_RELAXED);
 }
 
 // One part of the oldest picture waiting; false when there is none (or it had no room: it is let go).
