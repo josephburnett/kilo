@@ -2659,10 +2659,11 @@ Where the code is not yet one path, one model and one stream.
       distances, what the adjustment moves, each as a residual); then the rule by the camera's direction.
 
 630. **On a floor that answers only a steep beam the floor's width is assumed.**
-    - Gap: the steep look (60 degrees down) meets the floor 55 to 75 mm ahead of his shoulders and, with the head turned
-      as far as it goes, no further than 25 mm to either side of his middle (the sensor sits 38 mm before the neck and
-      hangs nearly under it with the head down; its cone is 15 degrees); his feet go 35 mm to either side. So nothing he
-      hears there lies on his feet's ways, and by the ground between heard places alone his front feet have 30 mm: no leg.
+    - Gap: the steep look (60 degrees down) meets the floor 60 to 95 mm ahead of his shoulders and, however the head is
+      turned, nearly always within 30 mm of his middle (the sensor sits 38 mm before the neck and hangs nearly under it
+      with the head down; its cone is 15 degrees; in the made runs one heard place in some thirty lay 49 mm aside); his
+      feet go 35 mm to either side. So what he hears there lies between his feet's ways, and by the ground between
+      heard places alone his front feet have 30 mm: no leg.
       That the floor is as wide as his feet stand, where the steep look heard it ahead, is taken on assumption
       (`map/footing.cpp`, `steep_alone`; `FOOTING` ASSUMED beside ANSWERS), and with it he goes legs of about 2 cm: 0.27 to
       0.48 m in 5 to 8 minutes on the made tables on the frozen model, 0.07 to 0.40 m on the live one (where he is lost

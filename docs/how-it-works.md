@@ -1457,10 +1457,10 @@ Where it answers the steep look alone (each shallower look tried, and none
 answered for sure since a hand last had him: `Footing::wide`,
 `steep_alone`), the floor is a smooth one: it throws a shallow sound away,
 and that is no evidence that it ends. The steep beam meets the floor between
-his front feet's ways and never on them: with his head turned to a side its
-patch lies no further than some 2.5 cm from his middle, and his feet go at
-3.5. So it says there is floor ahead of him, 5 to 8 cm before his
-shoulders, and cannot say how wide. The width is taken on assumption: the
+his front feet's ways: however his head is turned its patch lies nearly
+always within 3 cm of his middle, and his feet go at 3.5. So it says there
+is floor ahead of him, 6 to 9 cm before his shoulders, and cannot say how
+wide. The width is taken on assumption: the
 ground beside each place heard, as wide as his feet stand, recorded as
 assumed (`FOOTING` ASSUMED beside ANSWERS). With that he goes a short leg
 after each steep look from side to side, some 2 cm at half his speed, his
