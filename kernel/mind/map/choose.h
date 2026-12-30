@@ -63,6 +63,13 @@ struct Chosen {
   double look_dps = 0, moving_dps = 0;
   bool head_any = false;
   double head_pan = 0, head_tilt = 0, head_s = 0;  // where the head was at the picture before, and when
+  // How far aside each look down goes and the tilts told for it, as last worked out, and the attitude it was worked
+  // out for: it hangs on how his body is tipped and on nothing else, so it is worked out anew only when that has changed.
+  struct SweepKept {
+    bool any = false, reaches = false;
+    double pitch = 0, roll = 0;
+    double wide = 0, tilt = 0, tilt_mid = 0, tilt_side = 0;
+  } sweep[state::Footing::kLooks];
   uint32_t floor_let_go = 0;  // Footed::let_go as the last picture had it
   bool told = false;
   kilo_rec_act_choice_t c = {};

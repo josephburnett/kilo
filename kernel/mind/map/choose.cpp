@@ -99,6 +99,19 @@ struct Scorer {
     }
   };
   bool sweep_of(int look, Sweep* s) const {
+    // (as last worked out, while his body is tipped as it was then to a quarter of what counts as there)
+    Chosen::SweepKept& kept = out->sweep[look];
+    const state::Where& how = e.heard.how;
+    if (kept.any && d_fabs(how.pitch - kept.pitch) < n.there_deg / 4 && d_fabs(how.roll - kept.roll) < n.there_deg / 4) {
+      s->wide = kept.wide, s->tilt = kept.tilt, s->tilt_mid = kept.tilt_mid, s->tilt_side = kept.tilt_side;
+      return kept.reaches;
+    }
+    kept.any = true, kept.pitch = how.pitch, kept.roll = how.roll;
+    kept.reaches = sweep_anew(look, s);
+    kept.wide = s->wide, kept.tilt = s->tilt, kept.tilt_mid = s->tilt_mid, kept.tilt_side = s->tilt_side;
+    return kept.reaches;
+  }
+  bool sweep_anew(int look, Sweep* s) const {
     const double down = n.look_down_deg[look], by = (n.look_pan_deg[1] - n.look_pan_deg[0]) / 2;
     const auto of_look = [&](double pan, double* tilt) {
       *tilt = tilt_for(body, e.heard.how, pan, down);
