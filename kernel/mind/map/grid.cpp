@@ -224,7 +224,9 @@ void beam(const state::Body& body, const Estimate& e, const Heard& h, Pen& pen, 
   }
 }
 
-// A few landmarks, each in its turn.
+// A few landmarks, each in its turn: those he follows in the pictures now. One he has not seen since says what stood
+// there when he last looked, not what stands there now: like an echo's, its evidence falls back with time, and a thing
+// that was moved away is gone from the grid without his having to look there from five keyframes.
 // silent: the floor gives the sensor no echo (Footing::silent). Only there does a mark at the floor's height say floor,
 // and on assumption: where the sensor can answer, the echo alone says floor.
 void landmarks(const ModelNumbers& num, const Estimate& e, bool silent, Pen& pen, uint16_t* at) {
@@ -234,7 +236,7 @@ void landmarks(const ModelNumbers& num, const Estimate& e, bool silent, Pen& pen
     const Landmark& l = e.landmark[*at];
     *at = (uint16_t)((*at + 1) % kLandmarks);
     float p[3];
-    if (!l.placed() || e.key[l.key].adrift != e.adrift || !e.place(l, p)) continue;
+    if (!l.placed() || l.track == kNoTrack || e.key[l.key].adrift != e.adrift || !e.place(l, p)) continue;
     const double far = e.scale / l.rho, sd = far * root(l.var) / l.rho;
     int i, j;
     if (!(sd <= n.landmark_sd_mm) || !cell_at(pen.g, p[0] / e.scale, p[1] / e.scale, &i, &j)) continue;

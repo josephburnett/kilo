@@ -148,6 +148,12 @@ struct Footing {
   bool looked[kLooks] = {};
   double looked_at[kLooks] = {};
   bool answers = false;
+  // A look shallower than the steepest has answered for sure since a hand last had him (as many echoes at one stand as a
+  // silent floor is assumed after): the floor is heard as wide as he goes. And `smooth`: it has not, and such a look,
+  // held from side to side at one stand, got not one echo of the floor: with `answers` the floor answers the steepest
+  // look alone. That beam meets the floor between his front feet's ways, and the ground beside what it hears, as wide
+  // as his feet stand, is taken on assumption (map/footing.h).
+  bool wide = false, smooth = false;
   bool silent = false;         // the steepest look, held from side to side, got no echo of it, and it has not answered since
   bool assumed = false;        // ... and what he knows rests on ground nothing has heard: taken on assumption about his feet, or where a mark on the floor is seen
   int n = 0;
@@ -155,13 +161,16 @@ struct Footing {
   // The ground those places enclose, taken as floor (what lies between places that are floor is floor): the lines
   // about it, from a to b with the ground to the left; each end may lie off, across the line, by its `off`. Once for the places of
   // this stand, of this and the one before, of the last three, and of all: a place is floor when any of them has it inside
-  // (what he knows well from here is not made unsure by an older place beyond it).
+  // (what he knows well from here is not made unsure by an older place beyond it). And once more for the places his
+  // feet stood on alone (kStood): the ground he has walked over since those were taken. A walk straight back goes only
+  // over that, for nothing looks behind him: what he heard there he heard before he came past it, and what was
+  // assumed there nobody has looked at.
   struct Edge {
     float ax = 0, ay = 0, bx = 0, by = 0, a_off = 0, b_off = 0;
   };
-  static constexpr int kLevels = 4;
-  int edges[kLevels] = {};
-  Edge edge[kLevels][kSpots];
+  static constexpr int kLevels = 4, kHulls = kLevels + 1, kStood = kLevels;
+  int edges[kHulls] = {};
+  Edge edge[kHulls][kSpots];
   bool any() const { return edges[0] >= 3 || edges[1] >= 3 || edges[2] >= 3 || edges[3] >= 3; }
 };
 

@@ -127,9 +127,9 @@ struct Scorer {
       Sweep sweep;
       if (!sweep_of(look, &sweep)) continue;
       // Whether the floor answers this look here (map/footing.h). The steepest is the one that hears a floor where any
-      // can. A shallower one is worth its time on a floor that answers, when it has not been tried, and on a floor that
-      // has not answered again once he has gone retry_mm since it last heard nothing.
-      if (look != steep && !floor.answers && floor.looked[look] && !answers(body.numbers, floor, look) && floor.carried - floor.looked_at[look] < fn.retry_mm) continue;
+      // can. A shallower one is worth its time on a floor that answers it (Footing::wide), when it has not been tried,
+      // and on a floor that has not answered it again once he has gone retry_mm since it last heard nothing.
+      if (look != steep && !floor.wide && floor.looked[look] && !answers(body.numbers, floor, look) && floor.carried - floor.looked_at[look] < fn.retry_mm) continue;
       double gain = 0;
       bool any = false;
       const bool shows = look != steep || floor.answers || !floor.looked[look];
@@ -201,10 +201,12 @@ struct Scorer {
     const double far = root((px - fx) * (px - fx) + (py - fy) * (py - fy)), cell = body.numbers.loops.grid.cell_mm / e.scale;
     if (!(far > 0)) return 0;
     const double c = cosine(e.th), s = sine(e.th);
+    // (asked as finely as a walk's way is: a short leg's worth of new ground counts as that share of a cell)
+    const double by = d_min(cell, (body.numbers.loops.footing.way_step_mm > 0 ? body.numbers.loops.footing.way_step_mm : 10) / e.scale);
     double sum = 0;
-    for (double t = cell / 2; t <= far + cell / 2; t += cell) {
+    for (double t = by / 2; t <= far + by / 2; t += by) {
       const double dx = (fx + (px - fx) / far * t - e.x) * e.scale, dy = (fy + (py - fy) / far * t - e.y) * e.scale;
-      sum += footing_room(floor, c * dx + s * dy, c * dy - s * dx) < 0;
+      sum += (footing_room(floor, c * dx + s * dy, c * dy - s * dx) < 0) * by / cell;
     }
     return sum * n.floor_gain;
   }
@@ -374,7 +376,7 @@ struct Scorer {
   // A walk's choice: the leg towards (a, b), as he stands, as far as the floor he knows from where he stands holds his
   // feet: the turn to face it first when that floor holds them through it, else straight ahead when it lies no further
   // off his heading than his head looks aside. False: no leg of leg_least_mm.
-  bool leg(int a, int b, state::Choice* c) {
+  bool leg(int a, int b, state::Choice* c, double* mm_s) {
     *c = state::Choice();
     int i, j;
     cell(a, b, &i, &j);
@@ -387,10 +389,12 @@ struct Scorer {
       turn = 0;
     }
     const double far = root((x - e.x) * (x - e.x) + (y - e.y) * (y - e.y)) * e.scale;
-    const double held = footing_ahead(body.numbers, floor, n.leg_most_mm, false, turn) - n.fresh_s * n.walk_mm_s;
-    const double go = d_min(far, hears() ? n.leg_most_mm : held);
-    if (held < n.leg_least_mm || go < n.leg_least_mm) return false;
+    // (as fast as the floor he knows from where he stands holds a leg: map/footing.h footing_leg)
+    const Leg held = footing_leg(body.numbers, floor, n.leg_most_mm, false, turn);
+    const double go = d_min(far, hears() ? n.leg_most_mm : held.mm);
+    if (!leg_worth(body.numbers, held, go)) return false;
     c->turn = (float)turn, c->leg_mm = (float)go, c->walk_tilt = (float)walk_tilt();
+    *mm_s = held.mm_s;
     return true;
   }
   // The floor answers the first look down here: he walks with his head held so (behaviour/explore.h), the floor is heard
@@ -398,9 +402,9 @@ struct Scorer {
   bool hears() const { return answers(body.numbers, floor, 0); }
   // The tilt told for the shallow look down straight ahead: his head is held so on a leg where the floor answers it.
   double walk_tilt() const { return tilt_for(body, e.heard.how, 0, n.look_down_deg[0]); }
-  double leg_cost(const state::Choice& c, double way_mm) const {
+  double leg_cost(const state::Choice& c, double way_mm, double mm_s) const {
     const double turn = d_fabs(c.turn) > n.aim_deg ? d_fabs(c.turn) / n.turn_dps + n.settle_s : 0;
-    return turn + way_mm / n.walk_mm_s + n.settle_s;
+    return turn + way_mm / (mm_s > 0 ? mm_s : n.walk_mm_s) + n.settle_s;
   }
   // The straight leg of the way to (a, b) that is asked for first: back along the way until he can go there straight
   // and it is no longer than a leg may be. False: no such leg is long enough.
@@ -442,15 +446,16 @@ struct Scorer {
       const double way = w.far[a][b] / 10.0 * g.cell_mm * e.scale;
       if (gain / (way / n.walk_mm_s + n.settle_s) <= best[KILO_ACT_WALK].score) continue;
       state::Choice c;
-      if (leg(la, lb, &c)) offer(KILO_ACT_WALK, gain, leg_cost(c, way), c);
+      double mm_s = 0;
+      if (leg(la, lb, &c, &mm_s)) offer(KILO_ACT_WALK, gain, leg_cost(c, way, mm_s), c);
     }
     // Straight ahead, as far as the floor he knows from where he stands holds his feet and nothing in the grid stands or ends:
     // for the ground not known about where that takes him. (On a floor that shows no marks the grid has little to find
     // a way on; the floor about his feet is then all there is to go by.)
     {
-      const double hold = footing_ahead(body.numbers, floor, n.leg_most_mm) - n.fresh_s * n.walk_mm_s;
+      const Leg held = footing_leg(body.numbers, floor, n.leg_most_mm);
       const double c = cosine(e.th), s = sine(e.th), cell = g.cell_mm;
-      double go = hears() ? n.leg_most_mm : d_min(n.leg_most_mm, hold);
+      double go = hears() ? n.leg_most_mm : d_min(n.leg_most_mm, held.mm);
       // (nothing the grid has standing, and no end of the floor, on the way or beside it as far as his feet stand apart,
       // the margin and what he is unsure of)
       const double aside = d_min((body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale, span());
@@ -461,7 +466,7 @@ struct Scorer {
           go = d_min(go, t * e.scale - d_max(swing_mm(), stands_off()));
         }
       int i, j;
-      if (hold >= n.leg_least_mm && go >= n.leg_least_mm && cell_at(g, e.x + c * go / e.scale, e.y + s * go / e.scale, &i, &j)) {
+      if (leg_worth(body.numbers, held, go) && cell_at(g, e.x + c * go / e.scale, e.y + s * go / e.scale, &i, &j)) {
         double gain = 0;
         for (int di = -see; di <= see; di += 2)
           for (int dj = -see; dj <= see; dj += 2)
@@ -470,16 +475,17 @@ struct Scorer {
         if (placed_n == 0) gain += n.find_gain * n.weak_min;
         state::Choice ahead;
         ahead.x = (float)(middle(g, i, g.x0) * e.scale), ahead.y = (float)(middle(g, j, g.y0) * e.scale), ahead.leg_mm = (float)go, ahead.walk_tilt = (float)walk_tilt();
-        offer(KILO_ACT_WALK, gain, leg_cost(ahead, go), ahead);
+        offer(KILO_ACT_WALK, gain, leg_cost(ahead, go, held.mm_s), ahead);
       }
     }
-    // Straight back, over the floor he knows behind him (where he came from), when nothing the grid has stands on the
-    // way: for the ways he then looks anew from there. It is what takes him out from before a thing he stands too near
-    // to turn away from: worth less than any way on, so it is taken when there is none.
-    {
-      const double hold = footing_ahead(body.numbers, floor, n.leg_most_mm, true) - n.fresh_s * n.walk_mm_s;
+    // Straight back, over the ground his own feet have stood on (map/footing.h: nothing looks behind him), when nothing
+    // the grid has stands on the way: for the ways he then looks anew from there. It is what takes him out from before a
+    // thing he stands too near to turn away from: the last thing he does, on offer only when there is no way on and no
+    // turn (a turn that the floor holds is worth more than going over the same ground twice).
+    if (!(best[KILO_ACT_WALK].score > 0) && !(best[KILO_ACT_TURN].score > 0)) {
+      const Leg held = footing_leg(body.numbers, floor, n.leg_most_mm, true);
       const double c = cosine(e.th), s = sine(e.th), cell = g.cell_mm;
-      double go = d_min(n.back_mm, hold);
+      double go = d_min(n.back_mm, held.mm);
       const double aside = d_min((body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale, span()), tail = body.numbers.params.leg_lb_mm + n.margin_mm + unsure_mm();
       for (double t = cell / 2; t <= d_min((go + tail) / e.scale, span()) && go > 0; t += cell / 2)
         for (double a = -aside; a <= aside + cell / 4; a += cell / 2) {
@@ -487,10 +493,10 @@ struct Scorer {
           if (!cell_at(g, e.x - c * t - s * a, e.y - s * t + c * a, &i, &j) || g.at[i][j].is() != Floor::BLOCKED) continue;
           go = d_min(go, t * e.scale - tail);
         }
-      if (go >= n.leg_least_mm) {
+      if (leg_worth(body.numbers, held, go)) {
         state::Choice back;
         back.x = (float)((e.x - c * go / e.scale) * e.scale), back.y = (float)((e.y - s * go / e.scale) * e.scale), back.leg_mm = (float)-go;
-        offer(KILO_ACT_WALK, n.bearing_gain * kPans, leg_cost(back, go), back);
+        offer(KILO_ACT_WALK, n.bearing_gain * kPans, leg_cost(back, go, held.mm_s), back);
       }
     }
     // aside, for the points whose distance he does not know
@@ -503,7 +509,8 @@ struct Scorer {
       const int a = kHalf + (int)d_round(cosine(th) * far), b = kHalf + (int)d_round(sine(th) * far);
       if (a < 0 || b < 0 || a >= kWin || b >= kWin || w.far[a][b] == kNotReached || !straight(a, b)) continue;
       state::Choice c;
-      if (leg(a, b, &c)) offer(KILO_ACT_PASS, weak * n.weak_gain, leg_cost(c, mm_of(a, b)), c);
+      double mm_s = 0;
+      if (leg(a, b, &c, &mm_s)) offer(KILO_ACT_PASS, weak * n.weak_gain, leg_cost(c, mm_of(a, b), mm_s), c);
     }
   }
   int weak_n = 0, placed_n = 0;
@@ -521,8 +528,9 @@ void look_kept(const state::Body& body, const Estimate& e, Chosen* out) {
       Chosen::Looked& l = out->looked[p][t];
       if (anew && t == 0) l.any = false;
       if (!l.any) continue;
-      // (down, a look is of the floor about his feet as he stands: a step from there it is to be looked again)
-      const double far = (t > 0 ? n.arrive_mm : n.looked_mm) / e.scale;
+      // (down, a look is of the floor about his feet as he stands: a step from there it is to be looked again, the
+      // shortest leg he takes too)
+      const double far = (t > 0 ? d_min(n.arrive_mm, at_speed(body.numbers, n.leg_least_mm, walk_least_mm_s(body.numbers))) : n.looked_mm) / e.scale;
       if ((l.x - e.x) * (l.x - e.x) + (l.y - e.y) * (l.y - e.y) > far * far || d_fabs(wrapped(l.th - e.th)) > n.looked_deg * kRad) l.any = false;
       // (and after looked_s: what stood there may have gone, and lost he may find himself at another look)
       if (e.time_s < l.time_s || e.time_s - l.time_s > n.looked_s) l.any = false;

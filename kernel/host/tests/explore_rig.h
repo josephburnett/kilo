@@ -80,6 +80,7 @@ struct ExploreRig : MindRig {
   double x = 0, y = 0, heading = 0;  // his body's origin, mm, and degrees + left
   double travelled = 0, last_travel = 0;
   int bumps = 0, drops = 0;          // times he came to stand where something stands; times a foot of his came off the floor
+  int drops_back = 0;                // ... of them, while he walked back
   double least_edge = 1e9;           // mm: the nearest any of his four feet came to the floor's end (under 0: past it)
   bool in_thing = false, off_floor = false;
   double gone_mm = 0, turned_deg = 0;
@@ -289,6 +290,7 @@ struct ExploreRig : MindRig {
                   h.pan, h.tilt, ar.here.x, ar.here.y, ar.here.heading, kinds[0], kinds[1], kinds[2], kinds[3], map::footing_ahead(num, f, 250), map::footing_ahead(num, f, 250, true),
                   map::footing_turn(num, f, 180), map::footing_turn(num, f, -180), f.answers, f.heard_share[0], f.heard_share[1]);
     }
+    drops_back += fell && !off_floor && mind.walker().active() && mind.walker().goal().direction == engine::Direction::Back;
     drops += fell && !off_floor, off_floor = fell;
   }
 

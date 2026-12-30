@@ -2594,8 +2594,9 @@ Where the code is not yet one path, one model and one stream.
 
 622. **Nothing sees behind him when he steps back.**
     - Gap: in the exploring mode he may walk straight back (`[loops.explore]` back_mm, 12 cm at most) when no way on and no
-      turn is on offer: over the floor he knows behind him, and not where his grid has something standing. The sensor looks
-      ahead; a thing put behind him since he came is walked into.
+      turn is on offer: only over ground his own feet have stood on (`map/footing.h` footing_stood), and not where his
+      grid has something standing. So he does not step off an edge behind him; but the sensor looks ahead, and a thing put
+      behind him since he came is walked into.
     - To close: the owner's decision whether he should step back at all (it is what frees him from before a thing he stands
       too near to turn away from); a look back over his shoulder first, if the neck allows it.
 
@@ -2604,15 +2605,14 @@ Where the code is not yet one path, one model and one stream.
       no way on he still looks about, hears the floor anew, and can find himself when lost.
     - To close: what each repeated look gave (`ACT` expected against got) over exploring runs.
 
-624. **By hearing alone he rarely turns, and on a floor that answers only a steep beam he does not walk.**
+624. **By hearing alone he rarely turns.**
     - Gap: where the floor answers his sensor, a foot goes only where the floor was heard or stood on (a mark in the
       picture says floor only through where the map has him, and frees nothing there). The sensor is on his head: it hears
       the floor ahead of his shoulders and beside them, never where his hind feet swing in a turn (up to 128 mm aside,
       behind his shoulders). So a turn is held only after some 19 cm straight ahead with the floor heard wide at both ends,
       and by little margin; with nothing ahead to walk on he stands, looks, and steps back. In the made furnished room he
       walked 0.6 to 2.3 m in ten minutes and turned in some runs and not in others; with marks counted he walked 2 m and
-      turned 475 degrees. A floor that answers only the steep look is heard no further than 95 mm ahead of his feet, where
-      a leg with its margins needs 110: there he does not walk at all.
+      turned 475 degrees.
     - To close: what a turn turns him about, measured (556): about the middle of his feet it needs 71 mm aside, not 128. A
       sensor that looks down beside or behind him. Or the owner's decision to take floor from marks again where he will
       not be on a table.
@@ -2650,3 +2650,28 @@ Where the code is not yet one path, one model and one stream.
       are bounded by the grid's size now.)
     - To close: over that made run, why his place slides when landmarks of old keyframes are followed again (their
       distances, what the adjustment moves, each as a residual); then the rule by the camera's direction.
+
+630. **On a floor that answers only a steep beam the floor's width is assumed.**
+    - Gap: the steep look (60 degrees down) meets the floor 55 to 75 mm ahead of his shoulders and, with the head turned
+      as far as it goes, no further than 25 mm to either side of his middle (the sensor sits 38 mm before the neck and
+      hangs nearly under it with the head down; its cone is 15 degrees); his feet go 35 mm to either side. So nothing he
+      hears there lies on his feet's ways, and by the ground between heard places alone his front feet have 30 mm: no leg.
+      That the floor is as wide as his feet stand, where the steep look heard it ahead, is taken on assumption
+      (`map/footing.cpp`, `steep_alone`; `FOOTING` ASSUMED beside ANSWERS), and with it he goes legs of about 2 cm, 0.4 to
+      0.7 m in 5 to 8 minutes on the made tables. An edge across his way is heard 4 to 5 cm before his front feet; an edge
+      that runs within some 30 degrees of his own heading, close beside him, is not. The made tables of this kind all
+      have their edges square to him. Whether the owner's wood floor answers the steep look nobody has measured.
+    - To close: the owner's word on this assumption (he decided the like for a floor that gives no echo: item 615). The
+      steep look's readings on his floor (`RANGE_GRID_RESIDUAL` at that tilt, `FOOTING` ANSWERS). A look between the two
+      (some 40 degrees down: its near rim meets the floor 14 cm ahead and 7 cm to the side): whether a floor answers it is
+      learned as for the other two, and where it does the width is heard, not assumed.
+
+631. **Where the floor he knows is short he walks slower than any recorded walk.**
+    - Gap: a leg's speed is the fastest at which the floor he knows holds the least leg, down to 8 mm/s (strides of 8 mm:
+      `[loops.walk]` stride_min_mm). The share of his feet's push that he goes (`[model.travel]`), and how far it may be
+      off (`[loops.map]` share_off_most), are from walks at 58 mm/s and faster; what strides of 8 to 20 mm carry him is
+      not recorded, and with a servo's slack he may not move at all. A step's length, the stop's own way and the least
+      leg are taken in proportion to the speed (`map/footing.h` at_speed), which the walk's timing gives for the stride
+      and nothing measured gives for the stop.
+    - To close: `STEP_RESIDUAL` over legs of the exploring mode at these speeds on Kilo; the stop's way from where a
+      leg's last picture has him against where the stop was asked.

@@ -109,8 +109,9 @@ void forget_key(Estimate* e, int slot) {
 // A slot for a keyframe. When the map is full one goes: never the first, nor one of the last few (the adjustment's);
 // of the rest the older of two that are as good as each other (nearer than key_like_mm, looking the same way to
 // key_like_deg), else the one fewest placed landmarks hang on. Adrift, the piece he makes does not use up the map he
-// is looking for himself in: it takes no more of the map's keyframes than an adjustment holds (adjust_keys), and from
-// then on its own keyframes make room for each other.
+// is looking for himself in: it takes no more of the map's keyframes than an adjustment holds (adjust_keys), those
+// furthest from where he last knew himself to be (he is most likely still near there, and what he could see from
+// there is what finds him), and from then on its own keyframes make room for each other.
 int key_slot(const ModelNumbers& n, Estimate* e) {
   const auto& k = n.loops.map;
   int own = 0;
@@ -118,28 +119,36 @@ int key_slot(const ModelNumbers& n, Estimate* e) {
     if (!e->key[i].used) return i;
     own += e->key[i].adrift;
   }
-  const bool among_own = e->adrift && own >= k.adjust_keys;
   uint16_t newest = 0, first = 0xFFFF;
   for (int i = 0; i < kKeys; i++) newest = e->key[i].id > newest ? e->key[i].id : newest, first = e->key[i].id < first ? e->key[i].id : first;
-  const auto may_go = [&](const Key& a) { return a.id != first && a.id + k.adjust_keys <= newest && a.adrift == among_own; };
   int goes = kNone;
-  const double like = k.key_like_mm / e->scale, turn = k.key_like_deg * kRad;
-  for (int i = 0; i < kKeys && goes == kNone; i++) {
-    const Key& a = e->key[i];
-    if (!may_go(a)) continue;
-    for (int j = 0; j < kKeys; j++) {
-      const Key& b = e->key[j];
-      // (a keyframe of the piece he makes adrift lies in that piece's own frame: it is as good as none of the map's)
-      if (j == i || b.id < a.id || b.adrift != a.adrift) continue;
-      const double dx = a.x - b.x, dy = a.y - b.y;
-      if (dx * dx + dy * dy < like * like && d_fabs(wrapped(a.th - b.th)) < turn) goes = i;
+  if (e->adrift && own < k.adjust_keys) {
+    double furthest = -1;
+    for (int i = 0; i < kKeys; i++) {
+      const Key& a = e->key[i];
+      const double dx = a.x - e->x, dy = a.y - e->y;
+      if (!a.adrift && a.id != first && dx * dx + dy * dy > furthest) furthest = dx * dx + dy * dy, goes = i;
     }
-  }
-  if (goes == kNone) {
-    int count[kKeys] = {}, least = 1 << 30;
-    for (int i = 0; i < kLandmarks; i++) count[e->landmark[i].key] += e->landmark[i].placed();
-    for (int i = 0; i < kKeys; i++)
-      if (may_go(e->key[i]) && count[i] < least) least = count[i], goes = i;
+  } else {
+    // (adrift: among the keyframes of the piece he makes, which lie in a frame of their own)
+    const auto may_go = [&](const Key& a) { return a.id != first && a.id + k.adjust_keys <= newest && a.adrift == e->adrift; };
+    const double like = k.key_like_mm / e->scale, turn = k.key_like_deg * kRad;
+    for (int i = 0; i < kKeys && goes == kNone; i++) {
+      const Key& a = e->key[i];
+      if (!may_go(a)) continue;
+      for (int j = 0; j < kKeys; j++) {
+        const Key& b = e->key[j];
+        if (j == i || b.id < a.id || b.adrift != a.adrift) continue;
+        const double dx = a.x - b.x, dy = a.y - b.y;
+        if (dx * dx + dy * dy < like * like && d_fabs(wrapped(a.th - b.th)) < turn) goes = i;
+      }
+    }
+    if (goes == kNone) {
+      int count[kKeys] = {}, least = 1 << 30;
+      for (int i = 0; i < kLandmarks; i++) count[e->landmark[i].key] += e->landmark[i].placed();
+      for (int i = 0; i < kKeys; i++)
+        if (may_go(e->key[i]) && count[i] < least) least = count[i], goes = i;
+    }
   }
   if (goes == kNone) return kNone;
   forget_key(e, goes);

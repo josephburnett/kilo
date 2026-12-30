@@ -107,15 +107,18 @@ bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
     // floor answers the look he walks with (head_for), as far as was chosen: it is heard on the way, and the leg ends
     // where it stops answering ahead (step)
     // (straight back: as far as the floor he knows holds his feet behind him, and no further)
+    // (and as fast as that floor holds a leg: slower where it is short, map/footing.h footing_leg)
     back_ = act_.leg_mm < 0;
-    const double held = map::footing_ahead(num_, f, n_.leg_most_mm, back_) - n_.fresh_s * n_.walk_mm_s, leg = d_fabs((double)act_.leg_mm);
-    go_ = !back_ && map::answers(num_, f, 0) ? leg : d_min(leg, held);
-    if (held < n_.leg_least_mm || go_ < n_.leg_least_mm) {
+    const map::Leg held = map::footing_leg(num_, f, n_.leg_most_mm, back_);
+    const double leg = d_fabs((double)act_.leg_mm);
+    go_ = !back_ && map::answers(num_, f, 0) ? leg : d_min(leg, held.mm);
+    mm_s_ = held.mm_s;
+    if (!map::leg_worth(num_, held, go_)) {
       end(ctx, KILO_ACT_EVENT_UNSAFE);
       return false;
     }
   }
-  const uint8_t why = ctx.body->walk(turn, turn_ > 0, !turn && back_ ? -n_.walk_mm_s : n_.walk_mm_s);
+  const uint8_t why = ctx.body->walk(turn, turn_ > 0, !turn && back_ ? -mm_s_ : mm_s_);
   if (why != KILO_KEY_REASON_NONE) {
     end(ctx, KILO_ACT_EVENT_REFUSED, why);
     return false;
@@ -123,7 +126,7 @@ bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
   ours_ = true;
   from_x_ = f.x, from_y_ = f.y, from_th_ = f.th;
   phase_ = turn ? Phase::Turn : Phase::Walk, phase_at_ = ctx.now;
-  until_ = ctx.now + ((turn ? d_fabs(turn_) / n_.turn_dps : go_ / n_.walk_mm_s) + n_.settle_s) * n_.timeout_x;
+  until_ = ctx.now + ((turn ? d_fabs(turn_) / n_.turn_dps : go_ / mm_s_) + n_.settle_s) * n_.timeout_x;
   return true;
 }
 
@@ -251,9 +254,13 @@ void Explore::step(Context& ctx, const state::Around& a) {
       const double gone = (back_ ? -1 : 1) * ((f.x - from_x_) * (double)planner::m_cos((real)from_th_) + (f.y - from_y_) * (double)planner::m_sin((real)from_th_));
       // (walked with the head down, the floor he knows goes on ahead of him as it is heard: the leg ends where it no
       // longer holds his feet, which is where the floor stopped answering)
-      if (gone >= go_ - n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_DONE);
-      else if (map::footing_ahead(num_, f, n_.leg_most_mm, back_) < n_.stop_short_mm + n_.fresh_s * n_.walk_mm_s)
-        stop(ctx, gone >= n_.leg_least_mm - n_.stop_short_mm ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE);  // (the leg is as long as the floor he heard)
+      // (the stop's own way, the least leg and a step's length are as much shorter as he walks slower: map/footing.h)
+      const double stop_short = map::at_speed(num_, n_.stop_short_mm, mm_s_);
+      if (gone >= go_ - stop_short) stop(ctx, KILO_ACT_EVENT_DONE);
+      else if (map::footing_ahead(num_, f, n_.leg_most_mm, back_, 0, mm_s_) < stop_short + n_.fresh_s * mm_s_)
+        // (the leg is as long as the floor he knew or heard: ended as meant once it has come to the least leg's stop,
+        // to within the step the floor about his feet is asked by, which is where a leg as long as that floor ends)
+        stop(ctx, gone >= map::at_speed(num_, n_.leg_least_mm, mm_s_) - stop_short - num_.loops.footing.way_step_mm ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE);
       else if (now >= until_) stop(ctx, KILO_ACT_EVENT_TIMEOUT);
       return;
     }

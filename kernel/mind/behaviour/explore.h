@@ -90,6 +90,7 @@ class Explore : public Node {
 
   double turn_ = 0;              // Turn: how far to go
   double go_ = 0;                // Walk: how far the leg goes
+  double mm_s_ = 0;              // ... and how fast: as fast as the floor he knows holds a leg (map/footing.h footing_leg)
   bool back_ = false;            // ... straight back
   double from_x_ = 0, from_y_ = 0, from_th_ = 0;  // where the turn or the leg began, in the frame his steps carry him through (state::Footing)
   uint8_t jumps_ = 0;            // Here::jumps as the act's legs began

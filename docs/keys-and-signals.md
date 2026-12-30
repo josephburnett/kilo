@@ -87,9 +87,12 @@ walks.
 He looks down in two ways. One is shallow, and hears the floor a leg ahead where the floor answers it: a rug, a rough
 floor. There he then walks with his head held down so, turning it from side to side, hears the floor as he goes, and a
 leg goes on for up to 25 cm while the floor keeps answering ahead; where it stops answering, the leg ends. The other is as steep as his head goes, just ahead of his feet: a smooth floor
-throws a shallow sound away and may still answer that one. Where only the steep look is answered he hears too little
-ground ahead for a step, and he stands and looks and does not walk. Where the floor has answered and then stops
-answering, it ends there for him, and he does not go on.
+throws a shallow sound away and may still answer that one. Where only the steep look is answered he creeps: after each
+steep look from side to side he walks about 2 cm, slowly, and looks again (some 5 to 10 cm a minute). That look hears
+the floor only in a narrow strip between his front feet, so that the floor is as wide as his feet stand he takes on
+assumption, and the recording says so: he stops before an edge that lies across his way, and would not notice one that
+runs along beside him. Where the floor has answered a shallow look and then stops answering, it ends there for him, and
+he does not go on. Wherever the floor he knows ahead is short he walks slower, and his steps are shorter.
 
 A floor that gives his sensor no echo at all, however he looks, he walks on anyway, on assumption: after one steep look
 from side to side that hears nothing he takes the ground 15 cm about his feet as floor, walks a leg of some 8 cm or
@@ -99,8 +102,9 @@ steep look he no longer assumes anything, until a hand has lifted him or his ser
 
 He turns on the spot only where the floor he knows holds all four feet through the turn; a turn may be less than he
 wanted. On a floor he knows by hearing alone that is seldom: his sensor cannot hear the ground where his hind feet
-swing, so he turns only after a straight walk. With no way ahead and no turn he walks a few centimetres straight back
-over the ground he came by, and he looks each way again about once a minute. His head turns slowly while sight is in use (about 40 degrees a second in a dim room), so that the points he
+swing, so he turns only after a straight walk. With no way ahead and no turn, and only then, he walks a few centimetres
+straight back, and only over ground his own feet have already stood on, whatever the floor (nothing looks behind him);
+and he looks each way again about once a minute. His head turns slowly while sight is in use (about 40 degrees a second in a dim room), so that the points he
 follows are not smeared; a look is over when the head is there. A walk or a turn stops at once when his pictures stop,
 when he no longer knows where he is, or when his place is corrected under him. After a fall, a lift by hand and a trick
 he does not know where he is and only looks until he does; a sit and a stand of his own do not cost him that. With his

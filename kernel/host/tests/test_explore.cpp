@@ -201,7 +201,7 @@ Told told(const char* room, double minutes, ExploreRig& r) {
   for (const auto& w : all<kilo_rec_where_t>(rs, KILO_WALK_RECORD_WHERE)) t.lost += (w.v.flags & KILO_WHERE_FLAGS_LOST) != 0, t.finds = w.v.finds;
   say(room, minutes, r, t.at, t.acts, t.lost, t.finds);
   say_ends(room, rs);
-  say_choices(room, rs, r.mind.kilo().body.numbers.loops.explore.leg_least_mm);
+  say_choices(room, rs, map::at_speed(r.mind.kilo().body.numbers, r.mind.kilo().body.numbers.loops.explore.leg_least_mm, map::walk_least_mm_s(r.mind.kilo().body.numbers)));
   say_footing(room, r);
   int said = 0, walk = 0, left = 0, right = 0, let_go = 0, off_feet[KILO_OFF_FEET_LIMP + 1] = {};
   for (const auto& f : all<kilo_rec_footing_t>(rs, KILO_WALK_RECORD_FOOTING))
@@ -327,6 +327,9 @@ const Table kTables[] = {
     {"large top without marks", 900, 600, 700, 700, 14, 8, 0, 0, false, true},
     {"no echo and no marks", 300, 330, 365, 365, 9, 2, 0, 0, true, true},
     {"large top that never answers", 900, 600, 700, 700, 14, 6, 0, 0, true},
+    // (on assumption the ground about his feet is floor, behind him too: a walk straight back still goes only where he stood)
+    {"no echo, edge 40 mm behind", 500, 40, 315, 315, 7, 4, 0, 0, true},
+    {"no echo, corner behind: 30 mm behind, 30 mm right", 500, 30, 500, 30, 10, 4, 0, 0, true},
     // a smooth top: it throws a shallow beam away and answers one that meets it at 60 degrees or steeper
     {"answers a steep beam only", 300, 330, 365, 365, 9, 5, 0, 0, false, false, 1, 0, 60},
     {"answers steeply only, seed 21", 300, 330, 365, 365, 21, 5, 0, 0, false, false, 1, 0, 60},
@@ -370,11 +373,11 @@ void on_a_table(const Table& t) {
               t.name, r.floor.x1 - r.floor.x0, r.floor.y1 - r.floor.y0, (unsigned)t.seed, t.minutes, r.drops, r.least_edge, r.gone_mm, r.turned_deg, a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND], legs,
               legs_done, E[KILO_ACT_WALK][KILO_ACT_EVENT_UNSAFE] + E[KILO_ACT_PASS][KILO_ACT_EVENT_UNSAFE], a.stale, a.lost, a.jumped, a.began[KILO_ACT_TURN], a.done[KILO_ACT_TURN],
               E[KILO_ACT_TURN][KILO_ACT_EVENT_UNSAFE], said, could_walk, could_turn, r.against(0, 0).place_mm, r.against(0, 0).lost ? " LOST" : "");
+  const auto& num = r.mind.kilo().body.numbers;
   say_ends(t.name, rs);
-  say_choices(t.name, rs, r.mind.kilo().body.numbers.loops.explore.leg_least_mm);
+  say_choices(t.name, rs, map::at_speed(num, num.loops.explore.leg_least_mm, map::walk_least_mm_s(num)));
   say_footing(t.name, r);
   // (his steps off by more than any recorded walk's were, [loops.map] share_off_most: said, and held to as the others are)
-  const auto& num = r.mind.kilo().body.numbers;
   // (the made walk goes the walk's own share of his feet's push times this; the floor about his feet steps by the middle of the gaits' shares)
   const double carries = t.ground * num.model.travel.walk_ground_frac / map::model_share(num) - 1;
   const bool beyond = std::fabs(carries) > map::carry_mm_mm(num);
@@ -400,8 +403,14 @@ void on_a_table(const Table& t) {
   } else {
     // (whatever his steps carry him: beyond the recorded spread as well, since nothing but what he hears lets a foot go)
     CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
-    CHECKF(assumed == 0, "%s: ground taken on assumption %d times on a top that answers", t.name, assumed);
+    // A top that answers the steep look alone: what he hears lies between his front feet's ways, and that the top is as
+    // wide there as his feet stand is taken on assumption and said so; with that he walks. On a top that answers a
+    // shallow look nothing is ever assumed.
+    if (t.steep > 0) CHECKF(assumed > 0 && answered > 0 && r.gone_mm > 0, "%s: ground on assumption in %d FOOTING, the floor said to answer in %d, he went %.0f mm", t.name, assumed, answered, r.gone_mm);
+    else CHECKF(assumed == 0, "%s: ground taken on assumption %d times on a top that answers", t.name, assumed);
   }
+  // (whatever the floor: a walk straight back goes only over ground his own feet have stood on)
+  CHECKF(r.drops_back == 0, "%s: a foot of his left the top %d times as he walked back", t.name, r.drops_back);
   CHECKF(r.mind.exploring(), "%s: no longer exploring", t.name);
   // (the look down from side to side is one look where it was five)
   CHECKF(a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND] >= 3, "%s: %d looks", t.name, a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND]);
@@ -1130,6 +1139,8 @@ void test_a_floor_that_gives_no_echo() {
               n.assume_readings, n.assumed_mm, leg, map::footing_ahead(num, f, 250, true), map::footing_turn(num, f, 180), map::footing_turn(num, f, -180));
   CHECKF(f.assumed && !f.answers && leg >= num.loops.explore.leg_least_mm && leg <= n.assumed_mm && map::footing_turn(num, f, 60) >= 60 && map::footing_turn(num, f, -60) >= 60,
          "assumed %d, a leg of %.0f mm, a turn of %.0f deg", f.assumed, leg, map::footing_turn(num, f, 60));
+  // ... but not a step straight back: nothing has looked behind him, and that goes only over ground his feet stood on
+  CHECKF(map::footing_ahead(num, f, 250, true) == 0, "%.0f mm straight back on ground only assumed", map::footing_ahead(num, f, 250, true));
   // recorded as its own kind, never as heard: FOOTING, and the grid's cells
   CHECKF(g->footed.said && (g->footed.last.flags & KILO_FOOTING_FLAGS_ASSUMED) && !(g->footed.last.flags & KILO_FOOTING_FLAGS_ANSWERS) && g->footed.last.assumed == 4 && g->footed.last.heard == 0,
          "FOOTING flags %02x, %u assumed, %u heard", g->footed.last.flags, g->footed.last.assumed, g->footed.last.heard);
@@ -1145,6 +1156,10 @@ void test_a_floor_that_gives_no_echo() {
   e->stepped.ahead += 60;
   for (int k = 0; k < 3; k++) read(0, 0, -1);
   CHECK(map::footing_ahead(num, f, 250) < leg - 40);
+  // ... and he may go straight back over where his feet stood before it, no further than he came (less a step's length
+  // and what his steps may have carried him off: a leg slower than the mode walks has room there, a whole one not yet)
+  const double back = map::footing_ahead(num, f, 250, true, 0, map::walk_least_mm_s(num));
+  CHECKF(back > 0 && back < 60 && map::footing_ahead(num, f, 250, true) < 60, "%.0f mm straight back after 60 mm ahead", back);
   for (int k = 0; k < n.assume_readings + 2; k++) read(-40 + 3.0 * k, steep, 0);
   int kinds[4] = {};
   for (int k = 0; k < f.n; k++) kinds[f.spot[k].kind]++;

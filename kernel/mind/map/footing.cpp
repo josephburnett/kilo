@@ -55,13 +55,13 @@ void enclose(Footed* out) {
   const auto cross = [&f](int o, int a, int b) {
     return ((double)f.spot[a].x - f.spot[o].x) * ((double)f.spot[b].y - f.spot[o].y) - ((double)f.spot[a].y - f.spot[o].y) * ((double)f.spot[b].x - f.spot[o].x);
   };
-  for (int level = 0; level < Footing::kLevels; level++) {
+  for (int level = 0; level < Footing::kHulls; level++) {
     f.edges[level] = 0;
-    const bool all = level == Footing::kLevels - 1;
+    const bool all = level == Footing::kLevels - 1, stood = level == Footing::kStood;
     uint8_t of[kSpots], hull[2 * kSpots];
     int m = 0, k = 0;
     for (int i = 0; i < f.n; i++)
-      if (all || (uint16_t)(f.stand - f.spot[order[i]].stand) <= level) of[m++] = order[i];
+      if (stood ? f.spot[order[i]].kind == Footing::STOOD : all || (uint16_t)(f.stand - f.spot[order[i]].stand) <= level) of[m++] = order[i];
     if (m < 3) continue;
     for (int i = 0; i < m; i++) {
       while (k >= 2 && cross(hull[k - 2], hull[k - 1], of[i]) <= 0) k--;
@@ -238,10 +238,12 @@ double tilt_for(const state::Body& body, const state::Where& how, double pan, do
   return (lo + hi) / 2;
 }
 
-double footing_room(const Footing& f, double ahead, double left) {
+namespace {
+// ... by the lines about the places of `from` to `to` (state::Footing: of the last stands, of all, of where he stood).
+double room_in(const Footing& f, int from, int to, double ahead, double left) {
   double x, y, best = -1e9;
   in_frame(f, ahead, left, &x, &y);
-  for (int level = 0; level < Footing::kLevels; level++) {
+  for (int level = from; level <= to; level++) {
     if (f.edges[level] < 3) continue;
     // Each line may truly run anywhere within what its ends may be off, a share of each by how far along it: so the
     // place is surely inside when it is inside every line and further from each, as the line runs between its two ends
@@ -263,31 +265,72 @@ double footing_room(const Footing& f, double ahead, double left) {
   }
   return best;
 }
+}  // namespace
 
-double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool back, double turned_deg) {
+double footing_room(const Footing& f, double ahead, double left) { return room_in(f, 0, Footing::kHulls - 1, ahead, left); }
+double footing_stood(const Footing& f, double ahead, double left) { return room_in(f, Footing::kStood, Footing::kStood, ahead, left); }
+
+namespace {
+// How far straight ahead the floor he knows holds his four feet, mm of their way, looked at as far as `far`; back: how
+// far straight back the ground his feet have stood on does (nothing looks behind him: state::Footing kStood).
+// turned_deg: after a turn on the spot by that much.
+double reach_of(const ModelNumbers& n, const Footing& f, double far, bool back, double turned_deg) {
   double feet[4][2];
   feet_of(n, feet);
-  const double step = step_mm(n), way = back ? -1 : 1, by = n.loops.footing.way_step_mm > 0 ? n.loops.footing.way_step_mm : 10;
+  const double way = back ? -1 : 1, by = n.loops.footing.way_step_mm > 0 ? n.loops.footing.way_step_mm : 10;
   // (a turn first: about his shoulders or the middle of his feet, so he may then stand as far from where this has him
   // as the chord between the two)
   const double c = cosine(turned_deg * kRad), s = sine(turned_deg * kRad), turned = 2 * carry_mm_rad(n) * d_fabs(sine(turned_deg * kRad / 2));
-  // His steps may carry him further than he asks, by carry_mm_mm of the way, and a foot lands a step's length ahead of
-  // that: the ground is asked as far as that takes each foot.
-  const double far = (most + step) * (1 + carry_mm_mm(n));
   double reach = -1;
   for (double t = 0;; t += by) {
     if (t > far) t = far;  // (and its very end)
     bool ok = true;
     for (int k = 0; k < 4 && ok; k++) {
       const double x = feet[k][0] + way * t, y = feet[k][1];
-      ok = footing_room(f, c * x - s * y, s * x + c * y) >= turned;
+      ok = (back ? footing_stood(f, c * x - s * y, s * x + c * y) : footing_room(f, c * x - s * y, s * x + c * y)) >= turned;
     }
     if (!ok) break;
     reach = t;
     if (t >= far) break;
   }
+  return reach;
+}
+}  // namespace
+
+double at_speed(const ModelNumbers& n, double mm, double mm_s) {
+  const double full = n.loops.explore.walk_mm_s;
+  return mm_s < 0 || mm_s >= full || !(full > 0) ? mm : mm * mm_s / full;
+}
+
+double step_mm(const ModelNumbers& n, double mm_s) { return at_speed(n, step_mm(n), mm_s); }
+
+double walk_least_mm_s(const ModelNumbers& n) { return n.loops.walk.stride_min_mm / (n.loops.gaits.cycle_ticks[0] * KILO_TICK_MS / 1000.0); }
+
+double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool back, double turned_deg, double mm_s) {
+  // His steps may carry him further than he asks, by carry_mm_mm of the way, and a foot lands a step's length ahead of
+  // that: the ground is asked as far as that takes each foot.
+  const double step = step_mm(n, mm_s), far = (most + step) * (1 + carry_mm_mm(n));
+  const double reach = reach_of(n, f, far, back, turned_deg);
   // (whole: said as that, not as what the sums round it to)
   return reach >= far ? most : d_clamp(reach / (1 + carry_mm_mm(n)) - step, 0, most);
+}
+
+Leg footing_leg(const ModelNumbers& n, const Footing& f, double most, bool back, double turned_deg) {
+  const auto& x = n.loops.explore;
+  const double carry = 1 + carry_mm_mm(n), full = x.walk_mm_s;
+  if (!(full > 0)) return {};
+  const double reach = reach_of(n, f, (most + step_mm(n)) * carry, back, turned_deg);
+  // the way asked, a step's length and the stale way, each by the speed v: reach / carry - step(v) - fresh_s v >= least(v)
+  const double v = d_min(full, reach / carry / ((step_mm(n) + x.leg_least_mm) / full + x.fresh_s));
+  // (slower than he walks elsewhere only on a floor that answers the steepest look alone: footing.h)
+  if (!(v >= (steep_alone(f) ? walk_least_mm_s(n) : full))) return {};
+  Leg leg;
+  leg.mm_s = v, leg.mm = d_min(most, reach / carry - step_mm(n, v)) - x.fresh_s * v;
+  return leg;
+}
+
+bool leg_worth(const ModelNumbers& n, const Leg& leg, double go) {
+  return leg.mm > 0 && d_round(go) >= d_round(at_speed(n, n.loops.explore.leg_least_mm, leg.mm_s));
 }
 
 double footing_turn(const ModelNumbers& n, const Footing& f, double deg) {
@@ -368,7 +411,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   if (e.heard.lifted != out->lifted) {  // a hand had him, or his servos were off: he may stand on another floor
     out->lifted = e.heard.lifted;
     for (int k = 0; k < Footing::kLooks; k++) f.heard_share[k] = 0, f.looked[k] = false, f.looked_at[k] = 0;
-    f.answers = f.silent = false;
+    f.answers = f.silent = f.wide = f.smooth = false;
   }
   const bool stepped = ahead != 0 || d_fabs(turned) >= n.still_deg * kRad;
   if (stepped) {
@@ -392,6 +435,13 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       changed = drop(out, Footing::ASSUMED) || changed;
       changed = drop(out, Footing::SEEN) || changed;
     }
+    // ... and it is heard as wide as he goes once a shallower look has answered so: no width is assumed any more.
+    if (!f.wide && echo.any && echo.look != kSteep && sure) {
+      f.wide = true, f.smooth = false;
+      changed = drop(out, Footing::ASSUMED) || changed;
+    }
+    // ... and smooth where such a look, held from side to side at this stand, has had not one echo of the floor.
+    if (!f.wide && echo.look != kSteep && out->sounded[echo.look] >= n.assume_readings && out->echoed[echo.look] == 0) f.smooth = true;
   }
   for (int i = 0; i < f.n;) {
     if (age(f, f.spot[i]) <= n.carry_most_mm) {
@@ -426,6 +476,13 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       const double dx = echo.ahead - echo.from_ahead, dy = echo.left - echo.from_left, far = root(dx * dx + dy * dy);
       const double across = echo.reading * (sine(num.model.sensor.ultrasonic_cone_deg * kRad) + echo.swept_deg * kRad);
       if (far > 0) more = put(out, n.heard_apart_mm, Footing::HEARD, echo.ahead, echo.left, n.same_mm, -dy / far * across, dx / far * across);
+      // On a floor that answers the steepest look alone (footing.h): that far ahead of him there is floor, and that it
+      // is as wide there as his feet stand is taken on assumption.
+      if (far > 0 && echo.look == kSteep && steep_alone(f)) {
+        const double half = num.params.leg_w_mm / 2.0 + n.stood_mm;
+        more = put(out, n.same_mm, Footing::ASSUMED, echo.ahead, half, n.same_mm) || more;
+        more = put(out, n.same_mm, Footing::ASSUMED, echo.ahead, -half, n.same_mm) || more;
+      }
     }
     if (more) enclose(out), more = false, changed = true;
     // A mark is known to lie on the floor only through the map and where it has him: never where the sensor can say
@@ -443,7 +500,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       enclose(out), changed = true;
     }
   }
-  if (f.assumed) {  // (it holds while such a place is still among what he knows)
+  {  // (what he knows rests on assumption while such a place is among it)
     bool any = false;
     for (int i = 0; i < f.n; i++) any = any || f.spot[i].kind == Footing::ASSUMED || f.spot[i].kind == Footing::SEEN;
     f.assumed = any;
@@ -461,8 +518,13 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   r.frame = e.frame;
   for (int i = 0; i < f.n; i++)
     (f.spot[i].kind == Footing::STOOD ? r.stood : f.spot[i].kind == Footing::HEARD ? r.heard : f.spot[i].kind == Footing::SEEN ? r.seen : r.assumed)++;
+  // (how far it holds his feet, walking as fast as it lets him: footing_leg)
   const auto& x = num.loops.explore;
-  r.ahead = u16(footing_ahead(num, f, x.leg_most_mm)), r.back = u16(footing_ahead(num, f, x.leg_most_mm, true));
+  const auto held = [&](bool back) {
+    const Leg leg = footing_leg(num, f, x.leg_most_mm, back);
+    return footing_ahead(num, f, x.leg_most_mm, back, 0, leg.mm > 0 ? leg.mm_s : -1);
+  };
+  r.ahead = u16(held(false)), r.back = u16(held(true));
   r.left = u16(footing_turn(num, f, 180) * 10), r.right = u16(footing_turn(num, f, -180) * 10);
   r.room = u16(footing_about(num, f)), r.carried = u16(f.carried);
   r.flags = (uint8_t)((f.any() ? KILO_FOOTING_FLAGS_ANY : 0) | (cleared ? KILO_FOOTING_FLAGS_CLEARED : 0) | (f.answers ? KILO_FOOTING_FLAGS_ANSWERS : 0) |

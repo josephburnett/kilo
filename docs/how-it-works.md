@@ -1236,8 +1236,10 @@ same on Kilo and over a recording. Its state is where he is and the map.
   picture's looks find him in the map again (`WHERE` says `THROWN`). That
   piece does not use up the map he is looking for himself in: when the map
   is full it takes the place of no more of its keyframes than an adjustment
-  holds (`adjust_keys`), and from then on its own keyframes make room for
-  each other.
+  holds (`adjust_keys`), those furthest from where he last knew himself to
+  be (he is most likely still near there, and what he could see from there
+  is what finds him), and from then on its own keyframes make room for each
+  other.
 - One meaning of "he does not know where he is": lost, or adrift in a map
   he has not found himself in (`Estimate::astray`, `Here::lost`). The grid,
   the choice and the exploring mode all go by that one word: nothing is
@@ -1319,9 +1321,10 @@ of where the cone's near rim meets the floor, and no further than where its
 far rim does (or than the shallowest way the model has a floor answer) and
 a little more, is the floor's; nearer, something stands before the floor.
 Landmarks
-whose place is known well: on the
+whose place is known well, while he follows them in his pictures: on the
 floor they free their cell, above it and no higher than he is they block
-it. And where he stands is floor. The grid is written only while he knows
+it (one he has not seen since says what stood there then: its evidence
+falls back with time like an echo's). And where he stands is floor. The grid is written only while he knows
 where he is in the map: otherwise nothing he hears is put anywhere. It moves with him by
 whole cells, is recorded as the cells that changed (`GRID_AT`,
 `GRID_CELLS`), and is saved with the map. A grid that came with a map he
@@ -1399,6 +1402,14 @@ own body*. The rule:
   back the same; a turn on the spot through its whole swing (about his
   shoulders and about the middle of his feet, both); and a trick of his own
   by room about each foot.
+- How fast a leg is walked goes by that floor too (`footing_leg`). What
+  must lie within it beyond the way asked (a step's length, and what he goes
+  before a stale place is seen to be one) is shorter the slower he walks:
+  the walk's stride goes by its speed. So where the floor he knows is short
+  he walks slower: the fastest, up to `walk_mm_s`, at which it holds the
+  least leg (`leg_least_mm` at `walk_mm_s`, a second's walk at any speed),
+  and never slower than the walk's shortest stride makes him
+  (`[loops.walk]` stride_min_mm a cycle: 8 mm/s).
 
 So the floor he knows is not trusted for long; it is renewed by looking.
 At each stand the chooser's look down is one look from side to side
@@ -1419,9 +1430,14 @@ floor he knows holds the swing of his hind feet, and nothing his grid has
 standing lies where his body then comes; as much of a turn as the floor
 holds is offered. The sensor never hears the floor where his hind feet
 swing, so by hearing alone a turn is held only after a straight walk, and
-seldom (worklist 624). With no way on and no turn he walks straight back, up
-to `back_mm`, over the floor he knows behind him. A way he has looked from
-where he stands is looked again after `looked_s`.
+seldom (worklist 624). With no way on and no turn, and only then, he walks
+straight back, up to `back_mm`. Nothing looks behind him, so a walk straight
+back (his own, and the guard's back-off in this mode) goes only over ground
+his own feet have stood on: the places where he stood, as his steps and the
+gyro have carried them, and the ground between (`Footing` kStood,
+`footing_stood`); never over ground he only heard before he came past it,
+nor over ground taken on assumption. A way he has looked from where he
+stands is looked again after `looked_s`.
 
 Whether a floor answers is itself learned from the readings
 (`Footing::heard_share`, `FOOTING` flags). For each look down he keeps the
@@ -1435,9 +1451,22 @@ the way as wide as both front feet go, a leg is offered as far as
 `leg_most_mm`, and it goes on while the floor he hears ahead of him holds
 his feet: where it stops answering, what he knows stops going on ahead of
 him and the leg ends. The guard, by the same rule, still sees what stands
-nearer than the floor's echo. Where it answers only the steep look, that
-look hears no further than a leg with its margins needs, and he does not
-walk (worklist 624).
+nearer than the floor's echo.
+
+Where it answers the steep look alone (each shallower look tried, and none
+answered for sure since a hand last had him: `Footing::wide`,
+`steep_alone`), the floor is a smooth one: it throws a shallow sound away,
+and that is no evidence that it ends. The steep beam meets the floor between
+his front feet's ways and never on them: with his head turned to a side its
+patch lies no further than some 2.5 cm from his middle, and his feet go at
+3.5. So it says there is floor ahead of him, 5 to 8 cm before his
+shoulders, and cannot say how wide. The width is taken on assumption: the
+ground beside each place heard, as wide as his feet stand, recorded as
+assumed (`FOOTING` ASSUMED beside ANSWERS). With that he goes a short leg
+after each steep look from side to side, some 2 cm at half his speed, his
+head level as he walks so that the guard sees ahead. An edge that crosses
+his way is heard before his feet come to it; one that runs along beside him
+is not (worklist 630).
 
 A floor that has never answered the steep look gives him nothing to go by,
 and by the owner's decision he walks on it all the same: after
