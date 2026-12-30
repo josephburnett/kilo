@@ -125,6 +125,12 @@ turned_deg = [0.0, 0.0, 0.0]
 rows_ms = 15.0
 hidden_left_pct = 40
 hidden_bottom_pct = 42
+line_us = 29.397
+frame_lines = 2099
+black_level = 2.0
+gain_most = 15.5
+noise_read = 0.056
+noise_shot = 0.002
 
 [model.camera_motion]
 cols = 8
@@ -150,9 +156,11 @@ align_rounds = 6
 [model.points]
 patch_px = 7
 corner_min = 40.0
+corner_spread = 128.0
+corner_noise = 10.0
 cell_px = 20
 cells_most = 48
-dark_level = 12
+dark_spread = 8.0
 blur_px = 2.0
 
 [model.follow]

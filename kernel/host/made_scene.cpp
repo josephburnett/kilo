@@ -1,4 +1,5 @@
 #include "made_scene.h"
+#include "vision/light.h"
 #include "measure/head_sweep.h"
 #include <math.h>
 #include <string.h>
@@ -138,9 +139,14 @@ Scene::Scene(const Room& room, const Run& run, const Seeing& seeing)
 }
 
 uint32_t Scene::frames() const { return (uint32_t)((double)(run_.to_us() - run_.from_us()) * see_.fps / 1e6); }
-uint64_t Scene::t_us(uint32_t seq) const { return (uint64_t)run_.from_us() + (uint64_t)ceil(seq * 1e6 / see_.fps - 1e-6); }
+Shot Scene::shot(uint32_t seq) const {
+  if (by_) return by_(seq);
+  return {(uint64_t)run_.from_us() + (uint64_t)ceil(seq * 1e6 / see_.fps - 1e-6), see_.exposure_ms, 1};
+}
+uint64_t Scene::t_us(uint32_t seq) const { return shot(seq).t_us; }
 int64_t Scene::light_us(uint32_t seq, double v) const {
-  return (int64_t)t_us(seq) - (int64_t)llround(1000 * (see_.rows_ms * (1 - v) + see_.exposure_ms / 2));
+  const Shot s = shot(seq);
+  return (int64_t)s.t_us - (int64_t)llround(1000 * (see_.rows_ms * (1 - v) + s.exposure_ms / 2));
 }
 double Scene::lag_ms() const { return (see_.rows_ms + see_.exposure_ms) / 2; }
 
@@ -207,7 +213,11 @@ void meet(const Facing& f, int32_t id, int from, int to, const float* __restrict
 }  // namespace
 
 void Scene::paint(uint32_t seq) {
-  const int steps = see_.exposure_ms > 0 ? std::max(1, see_.exposure_steps) : 1;
+  const Shot shot = this->shot(seq);
+  const int steps = shot.exposure_ms > 0 ? std::max(1, see_.exposure_steps) : 1;
+  // (as a sensor says: the room's light by how long it was gathered and the gain, the model's black and noise)
+  const auto& model = run_.body().numbers.model.camera;
+  const double lit = by_ && see_.exposure_ms > 0 ? shot.exposure_ms * shot.gain / see_.exposure_ms : 1, black = by_ ? 4 * model.black_level : 0;
   const size_t n = room_.faces.size();
   const double px = 1 / (run_.body().numbers.model.camera.focal * kW);  // a pixel's width, as a ray has it
   std::vector<double> light((size_t)kW);
@@ -219,7 +229,7 @@ void Scene::paint(uint32_t seq) {
     std::fill(light.begin(), light.end(), 0);
     for (int s = 0; s < steps; s++) {
       if (y == 0 || see_.rows_ms > 0) {
-        const int64_t t = light_us(seq, (y + 0.5) / kH) + (int64_t)llround(1000 * see_.exposure_ms * ((s + 0.5) / steps - 0.5));
+        const int64_t t = light_us(seq, (y + 0.5) / kH) + (int64_t)llround(1000 * shot.exposure_ms * ((s + 0.5) / steps - 0.5));
         const state::Frame3 cam = state::camera_in_world(run_.body(), run_.where(t), run_.head(t));
         for (size_t f = 0; f < n; f++) faces[s][f] = facing(room_.faces[f], cam);
       }
@@ -249,8 +259,10 @@ void Scene::paint(uint32_t seq) {
     uint16_t* out = &px_[(size_t)y * kW];
     Dice dice((uint64_t)see_.seed << 40 ^ (uint64_t)seq << 12 ^ (uint64_t)y);
     for (int x = 0; x < kW; x++) {
-      double v = 4 * see_.light * (hidden_[(size_t)y * kW + x] ? kFace : light[x] / steps);
-      if (see_.noise > 0) v += see_.noise * dice.bell();
+      double v = black + 4 * see_.light * lit * (hidden_[(size_t)y * kW + x] ? kFace : light[x] / steps);
+      // (a raw pixel's noise: twice the working picture's, which is the mean of four, and four counts to its grey level)
+      if (by_) v += 8 * kilo::vision::noise_at(run_.body(), shot.gain, std::min(v / 4, 255.0)) * dice.bell();
+      else if (see_.noise > 0) v += see_.noise * dice.bell();
       out[x] = (uint16_t)std::max(0L, std::min(1023L, lround(v)));
     }
   }

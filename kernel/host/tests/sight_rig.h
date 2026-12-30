@@ -14,6 +14,7 @@
 #include "made_scene.h"
 #include "tests/mind_rig.h"
 #include "vision/follow.h"
+#include "vision/light.h"
 #include "vision/points.h"
 #include "vision/stages.h"
 
@@ -27,14 +28,23 @@ using kilo::vision::Working;
 // The working picture of a frame.
 inline void working_of(const state::Body& body, const camera::Frame& f, Working* out) { kilo::vision::half(body, f, out); }
 
-// How the sensor exposes, as EXPOSURE has it, for so many ms of light.
+// How the sensor exposes, as its registers have it, for so many ms of light.
 inline camera::Exposure exposed(double ms) {
   camera::Exposure e;
   e.line_ns = 31749;
   e.gain_q4 = 16;
   e.lines_q4 = (uint32_t)(ms * 1e6 / e.line_ns * 16);
+  e.frame_lines = 2099;
   return e;
 }
+// The light of one working picture by itself (vision/light.h), the sensor set so: what points is given of it.
+inline kilo::vision::Light lit(const state::Body& body, const Working& w, const camera::Exposure& registers) {
+  static const Working no_picture = {};
+  kilo::vision::Light l;
+  kilo::vision::light(body, w, no_picture, cross::Samples(), state::Sent(), registers, &l);
+  return l;
+}
+inline kilo::vision::Light lit(const state::Body& body, const Working& w, double ms) { return lit(body, w, exposed(ms)); }
 
 // What a track began on.
 struct Born {
@@ -115,7 +125,7 @@ struct Front {
         if (seq > 1) kilo::vision::self_motion(body, reduced[seq % 2], reduced[(seq + 1) % 2], motion_work, &motion);
         working_of(body, f, &working);
         const cross::Samples& s = gyro ? replay->samples() : none;
-        kilo::vision::points(body, working, followed, s, gyro ? replay->sent() : unsent, exposed(exposure_ms), points_work, &points);
+        kilo::vision::points(body, working, followed, s, gyro ? replay->sent() : unsent, lit(body, working, exposure_ms), points_work, &points);
         kilo::vision::follow(body, working, points, motion, s, replay->reading(), gyro ? replay->sent() : unsent, follow_work, &followed);
         kilo::vision::TracksOff off;
         kilo::vision::tracks_check(body, followed, motion, &off);

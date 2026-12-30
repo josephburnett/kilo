@@ -177,6 +177,8 @@ double follow_dps(const state::Body& body, double gathered_us) {
   return gathered_us > 0 ? body.numbers.model.follow.blur_px / (gathered_us / 1e6 * state::px_per_deg(body, kWorkingW)) : 1e9;
 }
 
+double follow_us(const state::Body& body, double px_s) { return px_s > 0 ? body.numbers.model.follow.blur_px / px_s * 1e6 : 1e12; }
+
 void follow(const state::Body& body, const Working& picture, const Points& points, const SelfMotionResult& motion,
             const cross::Samples& raw, const state::Reading& telemetry, const state::Sent& sent, FollowWork& work, Followed* io) {
   Followed& f = *io;
@@ -209,6 +211,12 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   const bool moved_known = !first && m.seq == picture.seq && m.before == f.seq && m.quality != 0;
   f.by_motion = !f.turn_known && moved_known;
   f.roll += f.turn_known ? f.turn[2] : f.by_motion ? m.roll : 0;
+  // (the pictures do not come evenly: the camera's frame is longer while he is still in the dark. What a track did beyond
+  // the turn goes on by the time, not by the picture; within a quarter and four times, what the frame's lengths are apart)
+  const uint64_t since = first ? 0 : picture.t_us - f.t_us, before = f.period_us;
+  const int64_t num = since != 0 && before != 0 ? int64_t(since > 4 * before ? 4 * before : since * 4 < before ? (before + 3) / 4 : since) : 1;
+  const int64_t den = since != 0 && before != 0 ? int64_t(before) : 1;
+  f.period_us = uint32_t(since < 0xFFFFFFFFull ? since : 0);
   f.t_us = picture.t_us;
   f.seq = picture.seq;
   // (the picture's own motion: about its middle, in the reduced picture's pixels)
@@ -245,7 +253,7 @@ void follow(const state::Body& body, const Working& picture, const Points& point
       k.lost = 255;  // out of sight
       continue;
     }
-    const int32_t px = rx + k.own_x, py = ry + k.own_y;
+    const int32_t px = rx + int32_t(k.own_x * num / den), py = ry + int32_t(k.own_y * num / den);
     // (further for one whose own motion is not known yet; not when nothing says how the picture went: what is found
     // far off then is as likely something else)
     const bool told = f.turn_known || f.by_motion;

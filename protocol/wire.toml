@@ -754,7 +754,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 40               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; 34: that he came down hard (HARD_LANDING), a stop's keys from where he is then (PLAY_STOP), and STOP_WAYS of the way a stop really takes, from half way along the frames too; 35: how a move is expected to end (CHECK expects), which refuses nothing, and he is down by the board's word (BOARD_DOWN); 36: sight's working picture, points and tracks (HALF, POINTS, TRACKS with what each track looks like, TRACKS_RESIDUAL), a sight session and sight in use (SIGHT_SESSION, SIGHT_USE, and their REQUEST), where he is and the map (WHERE .. MAP_ADJUSTED, MOVING), the map's file on the card (MAP_FILE), what the estimator's core did not get (SHED MAP); what of the spec the mind and its board must have alike (START board_spec), the trot's landings at their bound (PLANNER at_bound), how near the edge a move takes him (CHECK found EDGE) with every move made whatever is expected of it (MADE why_not), and a get-up of his own refused because a hand turned him over (TURN BY_HAND); 37: a core of sight's that failed (CORE_FAULT, SIGHT_SESSION FAILED), what a move was made without having (MADE misses), no card to read a map from (MAP_FILE NO_CARD), the grid of the floor (GRID_AT, GRID_CELLS) and the distance sensor against it (RANGE_GRID_RESIDUAL), what he would best do next to know more and how each such act came out (ACT_CHOICE, ACT), a look as a request (REQUEST what HEAD), no freeze (C7 puts him into the exploring mode: the holder FROZEN and the reason FROZEN are of older recordings); 38: what moves him that his steps do not explain (OFF_FEET), the floor about his feet as he knows it from where he stands and what it lets him do (FOOTING), an act of the exploring mode ended because where he is was too old, he was lost or his place jumped (ACT event STALE, LOST, JUMPED), that he let go of a map he could not find himself in (WHERE flag LET_GO), a floor's end marked at the nearest ground that did not answer and a grid kept while he looks for himself (GRID_AT event KEPT), that he was taken for lost because of it (WHERE flag THROWN); 39: what of him a move of his own moves, his head alone or more (OWN_MOVE what), a sit of his own that does not move him (OFF_FEET POSED), and a look from side to side with the floor's echo taken on the way (ACT_CHOICE flag SWEEP); 40: ground taken as floor on assumption where the floor gives no echo (FOOTING assumed and its flags ANSWERS and ASSUMED, a cell of GRID_CELLS assumed in bit 3 with how sure in four bits); bump on any change
+walk_format = 41               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; 34: that he came down hard (HARD_LANDING), a stop's keys from where he is then (PLAY_STOP), and STOP_WAYS of the way a stop really takes, from half way along the frames too; 35: how a move is expected to end (CHECK expects), which refuses nothing, and he is down by the board's word (BOARD_DOWN); 36: sight's working picture, points and tracks (HALF, POINTS, TRACKS with what each track looks like, TRACKS_RESIDUAL), a sight session and sight in use (SIGHT_SESSION, SIGHT_USE, and their REQUEST), where he is and the map (WHERE .. MAP_ADJUSTED, MOVING), the map's file on the card (MAP_FILE), what the estimator's core did not get (SHED MAP); what of the spec the mind and its board must have alike (START board_spec), the trot's landings at their bound (PLANNER at_bound), how near the edge a move takes him (CHECK found EDGE) with every move made whatever is expected of it (MADE why_not), and a get-up of his own refused because a hand turned him over (TURN BY_HAND); 37: a core of sight's that failed (CORE_FAULT, SIGHT_SESSION FAILED), what a move was made without having (MADE misses), no card to read a map from (MAP_FILE NO_CARD), the grid of the floor (GRID_AT, GRID_CELLS) and the distance sensor against it (RANGE_GRID_RESIDUAL), what he would best do next to know more and how each such act came out (ACT_CHOICE, ACT), a look as a request (REQUEST what HEAD), no freeze (C7 puts him into the exploring mode: the holder FROZEN and the reason FROZEN are of older recordings); 38: what moves him that his steps do not explain (OFF_FEET), the floor about his feet as he knows it from where he stands and what it lets him do (FOOTING), an act of the exploring mode ended because where he is was too old, he was lost or his place jumped (ACT event STALE, LOST, JUMPED), that he let go of a map he could not find himself in (WHERE flag LET_GO), a floor's end marked at the nearest ground that did not answer and a grid kept while he looks for himself (GRID_AT event KEPT), that he was taken for lost because of it (WHERE flag THROWN); 39: what of him a move of his own moves, his head alone or more (OWN_MOVE what), a sit of his own that does not move him (OFF_FEET POSED), and a look from side to side with the floor's echo taken on the way (ACT_CHOICE flag SWEEP); 40: ground taken as floor on assumption where the floor gives no echo (FOOTING assumed and its flags ANSWERS and ASSUMED, a cell of GRID_CELLS assumed in bit 3 with how sure in four bits); 41: the light of each picture and what the mind sets the camera to (SIGHT_LIGHT, LIGHT_EXPECTED, LIGHT_RESIDUAL, EXPOSE, EXPOSURE_SET), EXPOSURE's line time the model's, a picture too dark by its own spread and noise; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1031,6 +1031,11 @@ ACT_CHOICE = 214               # rec_act_choice: what he would best do next to k
 ACT = 215                      # rec_act: the exploring mode began or ended, an act of it began, or ended: how, and what it gave against what was expected
 OFF_FEET = 216                 # rec_off_feet: something his steps do not explain moves him (a fall, a hand, a trick or a get-up), or he is on his own feet again
 FOOTING = 217                  # rec_footing: the floor about his feet as he knows it from where he stands, and how far it lets his feet go ahead, back and in a turn
+SIGHT_LIGHT = 220              # rec_sight_light: the light of a picture, how the sensor was set for it, how fast the camera turns and how fast it may: once a picture
+LIGHT_EXPECTED = 221           # rec_light_expected: how bright and how noisy the picture should have been, by the one before and how the sensor's setting changed
+LIGHT_RESIDUAL = 222           # rec_light_residual: the picture less that, and how many pictures a change of the setting took to show
+EXPOSE = 223                   # rec_expose: what the mind asks of the camera's sensor from here on: exposure, gain, the frame's length; and why
+EXPOSURE_SET = 224             # rec_exposure_set: what came of writing that to the sensor: taken as asked, refused, read back otherwise; or the mind gave the sensor back to its automatics
 KEPT_APART = 240               # rec_kept_apart: in the repository's copy alone, first in a block: which records of it are kept outside the repository, and their digest
 CORE_FAULT = 241               # rec_core_fault: a core of sight's has failed: nothing runs on it for the rest of the boot
 SETTLED = 225                  # rec_settled: the wait for the attitude after a start of the motion sensor began, or is over, and how; or the sensor has failed
@@ -1730,6 +1735,30 @@ BLURRED = 1                    # his own turning smeared the picture: no points 
 DARK = 2                       # too dark to hold points
 NO_PICTURE = 3                 # there was no working picture
 
+[enums.expose_result]          # rec_exposure_set.result (kernel/mind/camera/sensor.h)
+SET = 0                        # the registers read back what was asked
+REFUSED = 1                    # a write or the reading back was not answered in time
+DIFFERS = 2                    # the registers read back something else
+GAVE_UP = 3                    # after [loops.light] tries of those in a row, or pictures that did not answer its settings: the sensor's own automatics are on again, for the rest of the boot
+OWN_LEFT = 4                   # the mind does not set it ([loops.light] control 0): the sensor's own automatics stay
+
+[enums.light_why]              # rec_expose.why: what decided the setting
+LIGHT = 0                      # the picture's brightness: towards the target
+BRIGHT = 1                     # ... held back by its highlights
+SMEAR = 2                      # the camera turns: the exposure cut to what [model.follow] blur_px allows, the gain up for it
+STILL = 3                      # still and too dark at the frame's longest exposure: a longer frame, fewer pictures
+MOVES = 4                      # no longer still: the frame's own length again
+BLACK = 5                      # nothing seen at all: a step up
+
+[flags.light_flags]            # rec_sight_light.flags (bit numbers)
+STILL = 0                   # neither he nor his head turned for [loops.light] still_ms
+TURN = 1                    # the gyro and the head said how fast the camera turns (turn is said)
+WAITS = 2                   # a setting asked is not in force yet: nothing new is asked on this picture's word
+BY_HAND = 3                 # the mind's setting was in force for this picture (else the sensor's automatics')
+CLIPPED = 4                 # more than [loops.light] clip_pct of it at the top
+LEAST = 5                   # the exposure and the gain are at their least: it cannot be made darker
+MOST = 6                    # ... at their most for the frame: it cannot be made brighter but by a longer frame
+
 [enums.pi_power_event]         # rec_pi_power.event
 FIRST = 0                      # the first read of the flags
 NOW = 1                        # a flag is set now (under-voltage, throttled, the soft temperature limit)
@@ -1861,7 +1890,7 @@ fields = [
   { name = "t_us_hi", type = "u32", unit = "us", note = "... high half" },
 ]
 
-[structs.rec_exposure]         # 18 B: EXPOSURE, with the first frame and when it changed: what the sensor chose for itself, as its registers say
+[structs.rec_exposure]         # 18 B: EXPOSURE, with the first frame and when it changed: the exposure and the gain as the sensor's registers say, its own choice or what the mind set (EXPOSURE_SET)
 record = "EXPOSURE"
 texts = []
 fields = [
@@ -1870,7 +1899,70 @@ fields = [
   { name = "took_us", type = "u16", unit = "us", note = "how long the answer took" },
   { name = "lines", type = "u32", scale = 0.0625, note = "how long a line of the picture gathers light, in lines; 0: the sensor did not answer" },
   { name = "gain", type = "u16", scale = 0.0625, note = "the analogue gain: 1 is none" },
-  { name = "line_ns", type = "u16", unit = "ns", note = "one line's time in the driver's format" },
+  { name = "line_ns", type = "u16", unit = "ns", note = "one line's time: the model's ([model.camera] line_us) from format 41 on; before, the third-party driver's figure, 8 % long" },
+]
+
+[structs.rec_sight_light]      # 27 B: SIGHT_LIGHT, every working picture: what the eye has and can do
+record = "SIGHT_LIGHT"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the frame of the picture (FRAME)" },
+  { name = "lines", type = "u32", scale = 0.0625, note = "the exposure in force for it, in lines: the registers as read [loops.light] lag_pictures before; 0: not known" },
+  { name = "gain", type = "u16", scale = 0.0625 },
+  { name = "frame_lines", type = "u16", note = "... and the frame's length: how often a picture comes" },
+  { name = "line_ns", type = "u16", unit = "ns", note = "a line's time, the model's" },
+  { name = "level", type = "u8", note = "the mean brightness of the open part of the picture, of 255" },
+  { name = "dark", type = "u8", note = "a hundredth of it is darker than this" },
+  { name = "bright", type = "u8", note = "[loops.light] clip_pct of it are brighter than this" },
+  { name = "clipped", type = "u8", unit = "%", note = "of it at [loops.light] clipped_level or over" },
+  { name = "noise", type = "u16", unit = "1/16", note = "how a pixel differs from the picture before, grey levels rms, when nothing moved and the setting was the same; 65535: not measured" },
+  { name = "turn", type = "u16", unit = "px/s", note = "how fast the picture moves by the gyro and the head, the fastest since the picture before (flags TURN)" },
+  { name = "needs", type = "u16", unit = "us/16", note = "how long the sensor must gather light at its highest gain for a picture of [loops.light] level_turn: what a look's rate is made of (vision/follow.h follow_dps)" },
+  { name = "may", type = "u16", unit = "deg/s", note = "... that rate: how fast the camera may turn and still show its tracks" },
+  { name = "flags", type = "u8", flags = "light_flags" },
+]
+
+[structs.rec_light_expected]   # 7 B: LIGHT_EXPECTED, when the picture before was measured and neither is clipped
+record = "LIGHT_EXPECTED"
+texts = []
+fields = [
+  { name = "seq", type = "u32" },
+  { name = "level", type = "u8", note = "the mean brightness it should have: the one before's, by how the exposure and the gain in force changed" },
+  { name = "noise", type = "u16", unit = "1/16", note = "the noise the model has at that gain and level ([model.camera] noise_read, noise_shot)" },
+]
+
+[structs.rec_light_residual]   # 10 B: LIGHT_RESIDUAL, right after it
+record = "LIGHT_RESIDUAL"
+texts = []
+fields = [
+  { name = "seq", type = "u32" },
+  { name = "level", type = "i16", unit = "1/16", note = "the picture's mean brightness less the expected" },
+  { name = "noise", type = "i16", unit = "1/16", note = "the noise measured less the model's; 32767: none measured" },
+  { name = "lag", type = "u8", unit = "pictures", note = "a setting asked after picture n showed first in picture n + 1 + this (half of its step in brightness); 255: none shown at this picture" },
+  { name = "deaf", type = "u8", note = "settings in a row that did not show in the pictures at all" },
+]
+
+[structs.rec_expose]           # 13 B: EXPOSE, when what is asked changes
+record = "EXPOSE"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the picture after which it is asked" },
+  { name = "lines", type = "u32", scale = 0.0625, note = "how long a line is to gather light, in lines" },
+  { name = "gain", type = "u16", scale = 0.0625 },
+  { name = "frame_lines", type = "u16", note = "the frame's length" },
+  { name = "why", type = "u8", enum = "light_why" },
+]
+
+[structs.rec_exposure_set]     # 12 B: EXPOSURE_SET, each time the sensor's registers are written
+record = "EXPOSURE_SET"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the frame after which (EXPOSE)" },
+  { name = "took_us", type = "u16", unit = "us", note = "the writing and the reading back" },
+  { name = "frame_lines", type = "u16", note = "the frame's length as read back (the exposure and the gain read back: EXPOSURE); 0: no answer" },
+  { name = "result", type = "u8", enum = "expose_result" },
+  { name = "by_hand", type = "u8", note = "who sets the exposure (bit 0) and the gain (bit 1) as read back: 1 the mind" },
+  { name = "tries", type = "u16", note = "writes so far that were refused or read back otherwise" },
 ]
 
 [structs.rec_timing]           # 14 B: TIMING

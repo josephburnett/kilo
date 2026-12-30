@@ -104,6 +104,7 @@ MIND_SRCS += \
 	mind/request/request.cpp \
 	mind/camera/camera.cpp \
 	mind/camera/frames.cpp \
+	mind/camera/sensor.cpp \
 	mind/state/asked.cpp \
 	mind/state/kilo.cpp \
 	mind/state/sensed.cpp \
@@ -121,6 +122,7 @@ MIND_SRCS += \
 	mind/map/worker.cpp \
 	mind/vision/stages.cpp \
 	mind/vision/self_motion.cpp \
+	mind/vision/light.cpp \
 	mind/vision/points.cpp \
 	mind/vision/follow.cpp \
 	mind/vision/worker.cpp

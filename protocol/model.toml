@@ -1274,7 +1274,7 @@ one_input_counts = 8           # counts: BATTERY_RAW's two this close are one in
 [loops.sight]
 picture_bin = 8                # px: a REDUCED pixel is the mean of a square of this many raw ones a side: 8 or 4 (640x480 gives 80x60 or 160x120)
 quiet_ms = 2000                # a started camera with no whole frame for this long is FAILED, NO_FRAMES (it is CAPTURING again with the next one)
-exposure_us = 5000             # us: the sensor is asked how it exposes for at most this long, and only when the next frame is further off. A guess: six short transfers at 400 kHz come to about 800 (EXPOSURE took_us says)
+exposure_us = 5000             # us: the sensor is set and asked how it exposes for at most this long, and only when the next frame is further off. A guess: nine registers read at 400 kHz came to 1020 on Kilo (EXPOSURE took_us, b51 to b59); eight written and nine read should come to 2000 (EXPOSURE_SET took_us says)
 raw_every_s = 5                # s: the RAW stream's filter: one whole raw picture in this long
 blocks_every_s = 1             # s: the BLOCKS stream's filter: they can be made again from the REDUCED pictures; this many tell whether that gives the same
 hang_ms = 2000                 # one turn of the work of sight's core or the estimator's that lasts longer than this will not end: the core is taken for FAILED (CORE_FAULT HUNG)
@@ -1289,6 +1289,32 @@ shed_raw_pct = 75              # of the card's room taken by boots nobody has fe
 shed_half_pct = 82             # ... from here no HALF ...
 shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sight never pushes out the body's records
 session_kb = 98304             # KB of RAM waiting for the card up to which a sight session's pictures but RAW are kept (at most 1/2 of the ring), and until it is behind by less than shed_raw_kb again: what a power-off then loses
+
+# The camera's light (kernel/mind/vision/light.h): the loop that sets the sensor's exposure, gain and frame length from each
+# picture's brightness and from how fast the camera turns. Levels are of the working picture, of 255.
+[loops.light]
+control = 1                    # 1: the mind sets the sensor; 0: the sensor's own automatics are left on, and the loop only says what it would ask
+level_target = 90              # the mean brightness the loop steers to
+level_turn = 30                # the mean brightness a picture needs for its points to be followed while the camera turns: what a look's rate is made of
+turn_least_ms = 14.76          # ms: ... with no less light gathered than this, so in a lit room a look is as fast as it was (the sensor's automatics sat at 502 lines in every boot)
+bright_most = 235              # the bright level (clip_pct of the picture are brighter) is held under this
+clip_pct = 5                   # %: this share of a picture may be brighter than bright_most: a lamp, a window
+clipped_level = 250            # a pixel at this or over is clipped
+dead_pct = 15                  # %: a change of the light wanted smaller than this is not asked for
+step_most = 4.0                # the light is changed by at most this factor a step, and by this from a black picture; a clipped one is halved (its root)
+slow_from = 1.5                # a frame twice as long is asked for only when the light wanted is this many times what the frame gives at the highest gain
+slow_most = 4                  # the frame is at most this many times its own length (1, 2, 4): a quarter of the pictures
+still_ms = 500                 # ms: neither he nor his head has turned faster than [loops.still] level_dps for this long: still; the fastest turn is held as long
+rate_ms = 20                   # ms: how fast the picture moves is the fastest stretch of this length since the picture before
+lag_pictures = 2               # a setting written after picture n is in force from picture n + 1 + this on
+settle_pictures = 6            # a step of the light that has not shown in this many pictures after it was asked has not been answered
+deaf_changes = 2               # this many unanswered in a row: the mind gives the sensor back to its automatics for the rest of the boot
+tries = 3                      # ... and so after this many writes in a row that were refused or read back otherwise
+step_seen = 1.3                # a step of the light by at least this factor is waited for and timed: smaller ones are lost in a picture's own changes
+smear_step = 1.414             # the exposure a turn allows is taken on a ladder of steps of this factor down from the frame's longest, so it changes when the turn has changed by much
+noise_out_sd = 3.0             # between two still pictures a pixel further off than this many deviations has moved: not noise
+noise_take = 0.1               # the noise measured between two still pictures, over the model's, is taken into a running mean by this share a pair ...
+noise_most = 4.0               # ... held within this factor of the model's either way: what points holds a corner against
 
 # Where he is and the map (kernel/mind/map/): the estimator that holds a picture's tracks against its landmarks and is
 # carried on between pictures by his feet's push and the gyro. Its own settings: none is a fact of his body. Chosen on made
@@ -2082,7 +2108,14 @@ ultrasonic_cone_deg = 15.0
 #                    the axis as a share of its length along it
 #   place_mm         the lens from the neck: ahead, left, up (the owner: it looks through the gap at his right ear)
 #   turned_deg       how it is turned in the head: to the left, up, its right side up
-#   rows_ms          from its first row's light to its last row's: the rows are read one after another
+#   rows_ms          from its first row's light to its last row's: the rows are read one after another, a line's time each
+#   line_us          a line's time: what the sensor counts its exposure and its frame in
+#   frame_lines      the lines of a frame at its own length, most of them blank: with line_us, a picture every 61.70 ms.
+#                    The mind makes the frame two and four times as long for more light ([loops.light])
+#   black_level      what a pixel of the working picture reads with no light on it
+#   gain_most        the highest gain the mind asks for
+#   noise_read, noise_shot   a pixel of the working picture differs from one picture to the next by
+#                    sqrt((noise_read x gain)^2 + noise_shot x gain x (level - black_level)) grey levels rms (vision/light.h noise_at)
 #   hidden_*         his face: the lower left corner, below a straight edge from the left side to the bottom. Nothing of the
 #                    room is seen there
 [model.camera]
@@ -2091,9 +2124,15 @@ centre = [0.5, 0.5]
 distortion = [0.0, 0.0]
 place_mm = [15.0, -18.0, 45.0]
 turned_deg = [0.0, 0.0, 0.0]
-rows_ms = 15.24
+rows_ms = 14.11
 hidden_left_pct = 40
 hidden_bottom_pct = 42
+line_us = 29.397
+frame_lines = 2099
+black_level = 2.0
+gain_most = 15.5
+noise_read = 0.056
+noise_shot = 0.002
 
 # How the picture moved between two camera frames (kernel/mind/vision/self_motion.h), on the reduced grey
 # picture (80 x 60 or 160 x 120): the grid of blocks, how far it looks, and when a block or the answer counts.
@@ -2127,9 +2166,11 @@ align_rounds = 6
 [model.points]
 patch_px = 7
 corner_min = 40.0
+corner_spread = 128.0
+corner_noise = 10.0
 cell_px = 20
 cells_most = 48
-dark_level = 12
+dark_spread = 8.0
 blur_px = 2.0
 
 # The points he follows from picture to picture (kernel/mind/vision/follow.h), in pixels of the working picture. Chosen on
@@ -2247,9 +2288,9 @@ noise_ms = 0.001
 lag_ms = 0.0
 [sources.camera.says]
 offset = "UNMEASURED: how it sits in the head (model.camera place_mm, turned_deg): what is left of the picture's turn when he pans"
-noise = "MEASURED: from one frame's time to the next, 61.704 ms: b44 and b45, 5500 frames; the lines of one frame are read one after another over most of that"
+noise = "MEASURED: from one frame's time to the next, 61.704 ms at the frame's own length ([model.camera] frame_lines of line_us): b44 to b59; twice and four times that while the mind has the frame longer; the lines of one picture are read one after another over rows_ms of it"
 lag = "UNMEASURED: two boots show it, +3.2 ms (b51) and +1.9 ms (b52), from the pictures his body alone turned with his head still (learn/lag.h); it is said from three boots on. The 22 ms lead read earlier was the head, which follows its keys sooner than the model's servos (model.head.late_ms). To measure it: a run with sight in use in which he turns on the spot with his head still"
-exposure_lag = "UNMEASURED: how many frames after EXPOSURE a picture is the first exposed so: the pictures' brightness against EXPOSURE in that boot"
+exposure_lag = "UNMEASURED: [loops.light] lag_pictures, 2, from memory of what Linux's camera stack takes for this sensor. The sensor's automatics changed the gain in trains of small steps (b51 to b59), which do not show it. The loop measures it at each step it asks for itself (LIGHT_RESIDUAL lag; `python -m kilo.logs sight` says what it found) (item 640)"
 
 # What each number is, for `kilo model show`: [what, unit, where it comes from].
 # Python only (MODEL_ABOUT); keys are "name" for [model] and "table.name" below it.
@@ -2326,14 +2367,22 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "camera.distortion" = ["how far past a straight lens a ray lands: k1 of r^2, k2 of r^4", "", "CHOSEN: none; to measure it: what landmarks miss by towards the picture's corners (item 72)"]
 "camera.place_mm" = ["the lens from the neck: ahead, left, up", "mm", "CHOSEN: beside his right ear, where the owner says it looks out; to measure it: a ruler from the neck to the lens; near landmarks as he pans (item 72)"]
 "camera.turned_deg" = ["how the camera is turned in the head: to the left, up, its right side up", "deg", "CHOSEN: straight; to measure it: which way the picture goes when he pans and tilts, and a level edge while he stands level (item 72)"]
-"camera.rows_ms" = ["from the light of the picture's first row to its last row's", "ms", "GIVEN: 480 rows of 31.748 us, the line's time the sensor says (EXPOSURE line_ns, b51 to b54)"]
+"camera.rows_ms" = ["from the light of the picture's first row to its last row's", "ms", "DERIVED: 480 rows of line_us"]
+"camera.line_us" = ["a line's time: what the sensor counts its exposure and its frame in", "us", "MEASURED: a picture every 61.704 ms (FRAME, 10681 frames of b58, the same in b44 to b59) over the 2099 lines the start writes as the frame's length; the third-party driver's figure, 31.749, would give 66.64 ms. That the sensor holds 2099 is read back from the first run on (EXPOSURE_SET frame_lines)"]
+"camera.frame_lines" = ["the lines of a frame at its own length, most of them blank", "lines", "GIVEN: what the start writes to the sensor (kernel/src/camera.cpp)"]
+"camera.black_level" = ["what a pixel of the working picture reads with no light on it", "grey levels", "MEASURED: 565 working pictures of a dim room (b58): the darkest pixel of a picture reads 1 (the middle picture), its darkest hundredth 3"]
+"camera.gain_most" = ["the highest gain the mind asks of the sensor", "", "CHOSEN: where the sensor's own automatics stopped, which its pictures show it gives (b58: every picture); to measure it: the noise at higher gains from a dim room's SIGHT_LIGHT (item 642)"]
+"camera.noise_read" = ["a pixel's noise with no light, for each 1 of gain", "grey levels", "MEASURED: at gain 15.5 only: 1.03 to 1.05 grey levels rms at level 10 (the quiet quarter of 369 pairs of working pictures a second apart with the gyro still, b58), less the shot noise there and the rounding to whole levels; that it goes with the gain is taken, not measured (item 642)"]
+"camera.noise_shot" = ["what the light itself adds to a pixel's noise squared, for each 1 of gain and each grey level above black", "grey levels", "MEASURED: at gain 15.5 only: 1.5 to 2.0 grey levels rms at levels 40 to 160 (the quiet tenth of 90 pairs, b57) (item 642)"]
 "camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "MEASURED: on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
 "camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "MEASURED: as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
 "points.patch_px" = ["the patch a corner's score is of, a side (odd)", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
-"points.corner_min" = ["a corner's patch has at least this mean squared gradient in its weakest direction", "(grey levels/px)^2", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"points.corner_min" = ["a corner's patch has at least this mean squared gradient in its weakest direction, in a picture of full spread", "(grey levels/px)^2", "CHOSEN: on made scenes; to measure it: a sight session's working pictures through the stage with other values (item 458)"]
+"points.corner_spread" = ["the spread of a picture's levels, dark to bright, from which corner_min holds as it is; a flatter picture's bound is less by the square of its spread", "grey levels", "CHOSEN: half the range, under what the made rooms and his lit room (b57) spread over, so their bound is as it was; to measure it: the share of a dim picture's points found again in the next still one (kilo.logs corners) (item 643)"]
+"points.corner_noise" = ["... and never under this many times what the sensor's noise alone scores", "", "CHOSEN: on b58's 565 dim working pictures (level 10, gain 15.5, every square asked) 10 gives 16.3 points a picture and 28 % of them found again a second later, 5 gives 23.5 and 25 %, 3 gives 28.3 and 23 %; to measure it: the points a picture of a covered lens gives, and those figures from a sight session (item 643)"]
 "points.cell_px" = ["the grid's squares, a side: one point each", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "points.cells_most" = ["so many of the squares that hold no track are asked for a point a picture, each in its turn", "", "CHOSEN: by the stage's time on the host, times what self_motion takes on Kilo over the host; to measure it: TIMING of the stage in the first sight session (item 471)"]
-"points.dark_level" = ["a picture whose mean brightness is under this holds no points", "grey levels", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"points.dark_spread" = ["a picture whose levels spread over less than this many times the sensor's noise holds no points", "", "CHOSEN: noise alone spreads over five times itself between the darkest and the brightest hundredth; to measure it: pictures of a covered lens (item 643)"]
 "points.blur_px" = ["no new point is taken from a picture his turning smeared further than this", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "follow.look_px" = ["a track's look, a side (odd): the patch compared and room to turn it", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "follow.patch_px" = ["the patch of the look that is held against the picture, a side (odd)", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]

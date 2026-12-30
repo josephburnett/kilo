@@ -85,7 +85,7 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
     run = core.with_numbers(numbers, so.kc_replay_new)
     says, any_, t = core.struct("kc_stages_says")(), False, 0
     sight = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.MOTION, R.BLOCKS)]
-    tracked = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.POINTS, R.TRACKS, R.TRACKS_RESIDUAL)]
+    tracked = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.POINTS, R.TRACKS, R.TRACKS_RESIDUAL, R.SIGHT_LIGHT, R.EXPOSE)]
     watch = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in WATCH]
     walk = [(k, C.create_string_buffer(STRUCTS[k].SIZE)) for k in WALK]
     check, size = C.create_string_buffer(64), C.c_int()
@@ -261,7 +261,9 @@ def watched(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | 
 
 def report(data: bytes, numbers: dict[str, float] | None = None, map_file: bytes = b"") -> dict[str, Any]:
     out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unwatched": 0, "doubts": Counter(),
-                           "tracked": {"pictures": 0, "tracks": 0, "begun": 0, "dropped": 0, "says": Counter()}, "tracks_recorded": {"pictures": 0, "tracks": 0}}
+                           "tracked": {"pictures": 0, "tracks": 0, "begun": 0, "dropped": 0, "says": Counter()}, "tracks_recorded": {"pictures": 0, "tracks": 0},
+                           "light": {"pictures": 0, "recorded": 0, "unlike": 0, "asks": Counter()}}
+    lit: dict[int, Any] = {}  # SIGHT_LIGHT as he recorded it, by the picture's frame
     at = 0
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
@@ -335,6 +337,16 @@ def report(data: bytes, numbers: dict[str, float] | None = None, map_file: bytes
             said_tr["begun"] += tr.begun
             said_tr["dropped"] += tr.dropped
             said_tr["says"][P.TracksSay(tr.say).name] += 1
+            # the light of the same picture: what was measured of it is the picture's alone, and is held one to one; what
+            # the loop would ask goes by the pictures before as well, which a recording seldom has: counted
+            li, was = P.RecSightLight.unpack(again[R.SIGHT_LIGHT]), lit.get(tr.seq)
+            out["light"]["pictures"] += 1
+            out["light"]["asks"][P.LightWhy(P.RecExpose.unpack(again[R.EXPOSE]).why).name] += 1
+            if was is not None:
+                out["light"]["recorded"] += 1
+                out["light"]["unlike"] += (li.level, li.dark, li.bright, li.clipped) != (was.level, was.dark, was.bright, was.clipped)
+        if kind == R.SIGHT_LIGHT:
+            lit[P.RecSightLight.unpack(p).seq] = P.RecSightLight.unpack(p)
         if kind == R.TRACKS:
             out["tracks_recorded"]["pictures"] += 1
             out["tracks_recorded"]["tracks"] += P.RecTracks.unpack(p).n
@@ -530,6 +542,10 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
         out.append(f"tracks      {tr['pictures']} whole pictures through points and follow: {tr['tracks'] / tr['pictures']:.0f} tracks a picture, "
                    f"{tr['begun']} begun, {tr['dropped']} dropped; said: " + ", ".join(f"{k} {v}" for k, v in tr["says"].most_common())
                    + (f"; he recorded {was['tracks'] / was['pictures']:.0f} a picture in {was['pictures']}" if was["pictures"] else ""))
+    if (li := r["light"])["pictures"]:
+        out.append(f"light       {li['pictures']} whole pictures through the stage light"
+                   + (f": the brightness he recorded of {li['recorded']} of them (SIGHT_LIGHT), {li['unlike']} not alike" if li["recorded"] else
+                      ": he recorded none of it (the recording is from before the mind set the camera)"))
     if (m := r["map"])["recorded"] or m["again"]:
         out.append(f"where       {m['again']} records of where he is and the map made again from the tracks and the body's streams; he recorded {m['recorded']}"
                    + (f": {m['unlike']} not alike" if m["held"] and m["recorded"] else "")

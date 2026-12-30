@@ -271,6 +271,49 @@ def test_how_the_sensor_exposed(tmp_path):
     assert LP.report(flight.load(f))["exposure_none"] is None
 
 
+def test_the_light_and_the_pictures_not_used(tmp_path):
+    """The light of the pictures as the report has it: the brightness, how long the sensor gathered light, its gain and how
+    often a picture came, in their units; the points a picture over those that could be used; the others by reason; what the
+    mind asked and what came of each write; after how many pictures a step showed. An older recording, with only POINTS and
+    EXPOSURE, says the brightness and that the sensor set itself."""
+    F, own = P.LightFlags, int(P.MODEL_CAMERA_FRAME_LINES)
+    light = lambda seq, lines, gain, frame, level, flags, noise=0xFFFF: (K.SIGHT_LIGHT, P.RecSightLight(  # noqa: E731
+        seq=seq, lines=lines * 16, gain=gain, frame_lines=frame, line_ns=29397, level=level, dark=3, bright=level + 60, clipped=0, noise=noise,
+        turn=7, needs=14760 // 16, may=60, flags=flags).pack())
+    points = lambda seq, say, n, level: (K.POINTS, P.RecPoints(seq=seq, say=say, n=n, level=level, blur=8).pack())  # noqa: E731
+    left = lambda seq, off, lag: (K.LIGHT_RESIDUAL, P.RecLightResidual(seq=seq, level=off * 16, noise=0x7FFF, lag=lag, deaf=0).pack())  # noqa: E731
+    recs = [light(1, 502, 248, own, 10, F.STILL), points(1, P.TracksSay.DARK, 0, 10),
+            (K.EXPOSE, P.RecExpose(seq=1, lines=2095 * 16, gain=248, frame_lines=own, why=P.LightWhy.LIGHT).pack()),
+            (K.EXPOSURE_SET, P.RecExposureSet(seq=1, took_us=2100, frame_lines=own, result=P.ExposeResult.SET, by_hand=3, tries=0).pack()),
+            light(2, 502, 248, own, 10, F.STILL | F.WAITS), points(2, P.TracksSay.BLURRED, 0, 10),
+            light(3, 502, 248, own, 11, F.STILL | F.WAITS, 17), points(3, P.TracksSay.OK, 12, 11)]
+    recs += [x for q in range(4, 10) for x in (light(q, 2095, 248, 2 * own if q > 6 else own, 40, F.STILL | F.BY_HAND | F.MOST, 24), points(q, P.TracksSay.OK, 30, 40))]
+    recs += [left(4, 2, 2), left(5, -1, 0xFF),
+             (K.EXPOSE, P.RecExpose(seq=6, lines=4194 * 16, gain=248, frame_lines=2 * own, why=P.LightWhy.STILL).pack())]
+    f = tmp_path / "x.krec"
+    R.write_blocks(f, R.boot_meta(BOOT), block(1, recs, T0 + 900_000))
+    s = flight.load(f)
+    x = LP.light(s)
+    assert (x["by"], x["pictures"], x["by_hand"], x["still"], x["at_most"], x["clipped"]) == ("the mind", 9, 6, 9, 6, 0)
+    assert x["level"] == [10, 40, 40] and x["exposure_ms"][0] == pytest.approx(14.76, abs=0.01) and x["exposure_ms"][2] == pytest.approx(61.59, abs=0.01)
+    assert x["gain"] == [15.5, 15.5, 15.5] and x["frames_long"] == {"1": 6, "2": 3, "4": 0} and x["between_ms"][2] == pytest.approx(123.4, abs=0.1)
+    assert x["asked"] == {"LIGHT": 1, "STILL": 1} and x["sets"] == {"SET": 1}
+    assert x["residual"] == {"pictures": 2, "rms": 1.58, "lag_pictures": {2: 1}, "deaf_most": 0}
+    assert x["noise"]["pictures"] == 7 and x["noise"]["measured"][1] == 1.5 and x["may_dps"] == [60, 60, 60]
+    assert LP.unused(s) == {"DARK": 1, "BLURRED": 1}
+    text = "\n".join(LP.light_text(x, LP.unused(s)))
+    assert "set by the mind" in text and "not used: 1 dark, 1 blurred" in text and "1 after 2" in text and "3 at twice" in text
+    # before the mind set it: what POINTS and EXPOSURE say
+    old = [points(q, P.TracksSay.DARK if q < 3 else P.TracksSay.OK, 5, 9 + q) for q in range(1, 6)]
+    old.append((K.EXPOSURE, P.RecExposure(seq=1, asked_us=T0, took_us=1020, lines=502 * 16, gain=248, line_ns=31749).pack()))
+    R.write_blocks(f, R.boot_meta(BOOT), block(1, old, T0 + 900_000))
+    x = LP.light(flight.load(f))
+    assert x == {"by": "the sensor's own automatics", "pictures": 5, "level": [10, 12, 14], "exposure_ms": [15.94, 15.94], "gain": [15.5, 15.5]}
+    assert "the sensor's own automatics" in LP.light_text(x, {"DARK": 2})[0]
+    R.write_blocks(f, R.boot_meta(BOOT), seen())
+    assert LP.light(flight.load(f)) is None and LP.light_text(None, {}) == []
+
+
 def test_the_pictures_as_png(store, tmp_path, capsys):
     px = (np.arange(640 * 480, dtype=np.uint16) % 1024).reshape(480, 640)
     grey = pattern(1, 4800)

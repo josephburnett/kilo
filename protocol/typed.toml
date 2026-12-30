@@ -18,6 +18,9 @@ owed = [0.5]
 ["kernel/mind/behaviour/drives.h"]
 owed = [0.2, 0.3, 0.8]
 
+["kernel/mind/behaviour/explore.h"]
+"counts and sizes: the places a look from side to side goes by (each side, half way, straight ahead)" = [5]
+
 ["kernel/mind/behaviour/library.cpp"]
 owed = [1.5]
 
@@ -47,6 +50,9 @@ owed = [1.5]
 
 ["kernel/mind/camera/frames.h"]
 "the camera's own format, and buffers" = [2, 3]
+
+["kernel/mind/camera/sensor.h"]
+"the sensor's registers: their bits, and the least and the most each takes, as its driver has them" = [2, 4, 16, 1023, 32767]
 
 ["kernel/mind/cross/checks.cpp"]
 "sizes of buffers, how often it is said, rounding, pi" = [1000000]
@@ -286,9 +292,6 @@ owed = [10000]
 
 ["kernel/mind/map/estimate.h"]
 "counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 32, 64, 64, 2048]
-
-["kernel/mind/behaviour/explore.h"]
-"counts and sizes: the places a look from side to side goes by (each side, half way, straight ahead)" = [5]
 
 ["kernel/mind/map/footing.cpp"]
 "a ray that looks level or up meets no floor (as the grid's beam); a chord is twice the sine of half its angle" = [0.05, 2]
@@ -562,11 +565,17 @@ owed = [2]
 ["kernel/mind/vision/follow.h"]
 "the sizes of what it keeps" = [12]
 
+["kernel/mind/vision/light.cpp"]
+"rounding, the grid a picture is measured on, a grey level's range, the least a ladder's step may be set to" = [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.05, 4, 16, 255, 255, 255, 256]
+
+["kernel/mind/vision/light.h"]
+"the sizes of what it keeps" = [8, 16]
+
 ["kernel/mind/vision/match.h"]
 "whole-number arithmetic, a square root's digits, sizes" = [8, 16, 20, 24, 31, 200, 256, 256, 1024, 16384]
 
 ["kernel/mind/vision/points.cpp"]
-"pi, rounding, a word's largest value" = [0.5, 2, 2, 3.141592653589793, 65535]
+"pi, rounding, a word's largest value" = [0.5, 3.141592653589793, 65535]
 
 ["kernel/mind/vision/points.h"]
 "the sizes of what it works in" = [16, 24, 32]
@@ -686,6 +695,7 @@ owed = [90]
 
 ["mind/kilo/logs/pictures.py"]
 "a word's largest value: not known" = [65535]
+"a record's words for none measured" = [255, 32767, 65535]
 
 ["mind/kilo/logs/proto2.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [3, 4, 6, 11, 17, 255]

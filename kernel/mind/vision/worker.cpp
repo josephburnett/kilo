@@ -1,4 +1,5 @@
 #include "vision/worker.h"
+#include "camera/sensor.h"
 #include "state/kilo.h"
 #include "util/mem.h"
 
@@ -26,11 +27,12 @@ bool Worker::work(bool closed) {
   camera::Frame f;
   const bool any = !closed && camera_.hold(last_seq_, &f);
   take_body();
-  if (!any) return false;
+  if (!any) return !closed && moves();
   last_seq_ = f.seq;
   notes_.put(KILO_WALK_RECORD_FRAME, kilo_rec_frame_t{f.seq, (uint32_t)f.t_us, (uint32_t)(f.t_us >> 32)});
-  uint8_t fps = camera_.found().fps;
-  uint64_t next = f.t_us + 1000000u / (fps != 0 ? fps : 1u);
+  // (the next frame: as soon as the shorter of the frame set and the one in force has it)
+  const uint32_t set_us = picture_us(runner_.body(), registers_), force_us = picture_us(runner_.body(), light_.exposed);
+  uint64_t next = f.t_us + (set_us < force_us ? set_us : force_us);
   if (runner_.run<streams::Reduce>(f.seq, next, reduced_.claim(), f)) {
     reduced_.publish();
     const Reduced* before = reduced_.back(1);
@@ -52,7 +54,9 @@ bool Worker::work(bool closed) {
     raw_every_.took(f.t_us);
   }
   camera_.release(f);
-  ask_exposure(f.seq, next);
+  const uint64_t now = clock_.now_us();
+  const uint32_t limit_us = numbers_.loops.sight.exposure_us;
+  if (now + limit_us <= next) set_camera(f.seq, limit_us);
   return true;
 }
 
@@ -60,7 +64,27 @@ bool Worker::work(bool closed) {
 // leaves the ones after it what there is: with no points the tracks there are are still followed.
 void Worker::track(const Working& w, uint32_t seq, uint64_t next) {
   take_body();  // (what came of the body while the stages before ran)
-  if (!runner_.run<streams::Points>(seq, next, &points_, w, followed_, samples_, sent_, exposed_, points_work_)) {
+  const Working* before = half_.back(1);
+  const bool lit = runner_.run<streams::Light>(seq, next, &light_, w, before != nullptr ? *before : no_picture_, samples_, sent_, registers_);
+  if (lit && light_.any) {
+    kilo_rec_sight_light_t l;
+    record_of(light_, &l);
+    notes_.put(KILO_WALK_RECORD_SIGHT_LIGHT, l);
+    if (light_.expected) {
+      kilo_rec_light_expected_t e;
+      kilo_rec_light_residual_t r;
+      record_of(light_, &e, &r);
+      notes_.put(KILO_WALK_RECORD_LIGHT_EXPECTED, e);
+      notes_.put(KILO_WALK_RECORD_LIGHT_RESIDUAL, r);
+    }
+    if (light_.asked) {
+      kilo_rec_expose_t x;
+      record_of(light_, &x);
+      notes_.put(KILO_WALK_RECORD_EXPOSE, x);
+    }
+    if (light_.needs_us != 0) __atomic_store_n(&gathered_us_, light_.needs_us, __ATOMIC_RELAXED);
+  }
+  if (!lit || !runner_.run<streams::Points>(seq, next, &points_, w, followed_, samples_, sent_, light_, points_work_)) {
     points_.seq = seq;
     points_.say = TracksSay::OK;
     points_.n = 0;
@@ -79,19 +103,55 @@ void Worker::track(const Working& w, uint32_t seq, uint64_t next) {
     notes_.put(KILO_WALK_RECORD_TRACKS_RESIDUAL, tracks_off_.residual);
 }
 
-void Worker::ask_exposure(uint32_t seq, uint64_t next_us) {
+// Between frames: the frame is longer than its own and he begins to move: its own length is asked for at once.
+bool Worker::moves() {
+  if (control_ != KILO_EXPOSE_RESULT_SET || !light_moves(runner_.body(), samples_, sent_, registers_, clock_.now_us(), &light_)) return false;
+  kilo_rec_expose_t x;
+  record_of(light_, &x);
+  notes_.put(KILO_WALK_RECORD_EXPOSE, x);
+  set_camera(last_seq_, numbers_.loops.sight.exposure_us);
+  return true;
+}
+
+// What the loop asks goes to the sensor, and the sensor is read: after a write always, else while its own automatics set
+// it, and until it has answered once. left_us: the time there is for all of it on the control bus.
+void Worker::set_camera(uint32_t seq, uint32_t left_us) {
   const uint64_t start = clock_.now_us();
-  const uint32_t limit_us = numbers_.loops.sight.exposure_us;
-  if (start + limit_us > next_us) return;
-  camera::Exposure e;
-  camera_.exposure(limit_us, &e);
+  const auto& set = numbers_.loops.light;
+  const auto said = [&](uint8_t result, const camera::Exposure& e) {
+    const uint64_t took = clock_.now_us() - start;
+    notes_.put(KILO_WALK_RECORD_EXPOSURE_SET, kilo_rec_exposure_set_t{seq, (uint16_t)(took < 0xFFFF ? took : 0xFFFF), e.frame_lines, result, e.by_hand, fails_});
+  };
+  if (control_ == KILO_EXPOSE_RESULT_SET && set.control == 0) control_ = KILO_EXPOSE_RESULT_OWN_LEFT;
+  if (control_ == KILO_EXPOSE_RESULT_SET && (fails_in_row_ >= (uint32_t)set.tries || light_.deaf >= (uint32_t)set.deaf_changes)) giving_up_ = true;
+  bool gave_up = false;
+  if (giving_up_ && (registers_.by_hand == 0 || camera::sensor::own(camera_, &left_us)))
+    giving_up_ = false, gave_up = true, control_ = KILO_EXPOSE_RESULT_GAVE_UP, said_own_ = false;
+  const bool write = control_ == KILO_EXPOSE_RESULT_SET && !giving_up_ && registers_.lines_q4 != 0 && light_.ask.lines_q4 != 0 &&
+                     !camera::sensor::same(light_.ask, registers_);
+  uint8_t result = KILO_EXPOSE_RESULT_SET;
+  if (write) result = camera::sensor::set(camera_, light_.ask, registers_, &left_us);
+  camera::Exposure e = registers_;
+  const bool own = registers_.by_hand != (camera::sensor::kExposureByHand | camera::sensor::kGainByHand);
+  if (write || own || gave_up || registers_.lines_q4 == 0 || !asked_) camera::sensor::read(camera_, line_ns(runner_.body()), &left_us, &e);
+  if (write) {
+    if (e.lines_q4 == 0) result = KILO_EXPOSE_RESULT_REFUSED;
+    else if (result == KILO_EXPOSE_RESULT_SET && !camera::sensor::same(light_.ask, e)) result = KILO_EXPOSE_RESULT_DIFFERS;
+    if (result != KILO_EXPOSE_RESULT_SET) fails_++, fails_in_row_++;
+    else fails_in_row_ = 0;
+    said(result, e);
+  } else if (control_ != KILO_EXPOSE_RESULT_SET && !said_own_ && e.lines_q4 != 0) {
+    said_own_ = true;  // once: the sensor's automatics have it, and why
+    said(control_, e);
+  }
+  registers_ = e;
   if (asked_ && e.lines_q4 == exposed_.lines_q4 && e.gain_q4 == exposed_.gain_q4) return;
   const uint64_t took = clock_.now_us() - start;
   notes_.put(KILO_WALK_RECORD_EXPOSURE, kilo_rec_exposure_t{seq, (uint32_t)start, (uint16_t)(took < 0xFFFF ? took : 0xFFFF),
                                                             e.lines_q4, e.gain_q4, e.line_ns});
   asked_ = true;
   exposed_ = e;
-  __atomic_store_n(&gathered_us_, camera::gathered_us(e), __ATOMIC_RELAXED);
+  if (light_.needs_us == 0) __atomic_store_n(&gathered_us_, camera::gathered_us(e), __ATOMIC_RELAXED);
 }
 
 // One part of the oldest picture waiting; false when there is none (or it had no room: it is let go).
