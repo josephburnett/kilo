@@ -14,7 +14,10 @@
 //          feet, once he has looked steeply down from side to side at this stand and heard nothing. Nothing says it is
 //          floor: he walks on it in short legs with the distance guard as for a key's walk, and nothing holds him at an
 //          edge of such a floor. It is recorded as its own kind (FOOTING assumed, the grid's cells ASSUMED), never as heard.
-//          On a floor that has answered nothing is assumed: not its width either;
+//          And on a floor that answers the steep look alone (a smooth one): that echo is of the ground under his head and
+//          says nothing of where his feet go, so the same ground is assumed there once that look has answered all the way
+//          across at this stand; where it stops answering under his head the floor ends, and nothing is assumed there.
+//          On a floor that answers a flatter look nothing is assumed: not its width either;
 // and on the ground between such places: what lies between places that are floor is taken as floor (a table's top and a
 // room's floor have no hole and no notch that he could tell: he cannot see a drop). So the floor he knows is the ground
 // those places enclose, and each line about it is as unsure as the places it runs between.

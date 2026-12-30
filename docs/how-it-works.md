@@ -1571,7 +1571,9 @@ the head to each side its places lie up to 10 cm from his middle and 8 to
 14 cm ahead, and with them the floor he knows holds both front feet some 7
 cm on: a leg of 3 to 4 cm, his head level as he walks so that the guard
 sees ahead. Where the floor answers the steep look alone the strip holds no
-leg: he stands and looks (worklist 630). On every floor that answers, the floor he knows
+leg by hearing: there the ground about his feet is taken on assumption, as on a
+floor that never answers, once the steep look has answered all the way across at the stand, and where it loses the
+echo under his head the floor ends for him (worklist 655). On every floor that answers, the floor he knows
 is the ground between places that were heard or stood on, each line drawn
 in by what its ends may be off: on a top with no notch that ground lies
 inside the top, however an edge lies to his heading.

@@ -505,12 +505,21 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     // (assume_readings new readings of it) with no echo from where a floor could answer from, the ground assumed_mm
     // about his feet is taken as floor on assumption. (An echo from there that is not his own floor's, by the narrow
     // rule, is no silence: something answers, and nothing is assumed of it.)
-    if (!f.answers && !stepped && stands(body, e) && out->sounded[kSteep] >= n.assume_readings && out->neared[kSteep] == 0 && out->assumed_at != f.carried) {
+    // A floor that answers the steep look alone (a smooth one: heard_near): that echo is of the ground under his head,
+    // and says nothing of the ground his feet go on beside and beyond it, as on a floor that never answers. There too
+    // the ground about his feet is taken on assumption, by the owner's decision, once the steep look has been held from
+    // side to side at this stand and the floor answered it all the way: its echo in at least answer_share of the
+    // readings, and no echo of it, or one from beyond, in no more than end_share of them. Where more of them got
+    // none, the floor ends under his head: nothing is assumed at this stand, and he does not go past it.
+    const double looked = out->sounded[kSteep], beyond = looked - out->neared[kSteep];
+    const bool never = !f.answers && out->neared[kSteep] == 0;
+    const bool below = heard_near(f) && out->echoed[kSteep] >= n.answer_share * looked && beyond <= n.end_share * looked;
+    if ((never || below) && !stepped && stands(body, e) && out->sounded[kSteep] >= n.assume_readings && out->assumed_at != f.carried) {
       const double about = n.assumed_mm, back = num.params.leg_lb_mm + about, half = num.params.leg_w_mm / 2.0 + about;
       const double corner[4][2] = {{about, half}, {about, -half}, {-back, half}, {-back, -half}};
       if (drop(out, Footing::ASSUMED)) enclose(out, n.stood_mm);  // (what was assumed at the last stand is taken anew from this one)
       for (const auto& c : corner) put(out, n.same_mm, Footing::ASSUMED, c[0], c[1], 0);
-      f.assumed = f.silent = true, out->assumed_at = f.carried;
+      f.assumed = true, f.silent = never, out->assumed_at = f.carried;
       enclose(out, n.stood_mm), changed = true;
     }
   }

@@ -382,7 +382,7 @@ void test_thrown_with_nothing_placed() {
 // A smooth floor as boot 58's recording has the owner's: it answers only a beam 50 degrees and more below level, reads what
 // the rule of the floor's echo says, and a quarter of its echoes come some waves late. Walls 1.5 m off, nothing near. What he
 // does there in 2, 5 and 10 minutes, as it comes out; and what must hold: the floor's echo never sits him down, nothing of his
-// is begun to be cut off, and no foot goes anywhere the floor he knows does not hold it.
+// is begun to be cut off, and he walks and turns, on ground recorded as assumed.
 void test_a_smooth_floor() {
   ExploreRig r(cfg());
   r.floor = {-1500, -1500, 1500, 1500, true};
@@ -409,8 +409,13 @@ void test_a_smooth_floor() {
     CHECKF(p.sits == 0 && r.mind.guard().reactions() == 0 && r.mind.guard().stops() == 0, "%d sits, %u reactions of the guard with nothing near", p.sits, (unsigned)r.mind.guard().reactions());
     // nothing of his is begun to be cut off by his own next act (a key stops what plays as it begins the mode, and so does a startle)
     CHECKF(p.small_cut <= started_in + p.startles, "%d of %d small moves were stopped before their end, with %d startles", p.small_cut, p.small, p.startles);
-    CHECKF(f.answers && !f.assumed, "the floor answers the steep look (%d), and nothing of it is assumed (%d)", (int)f.answers, (int)f.assumed);
+    CHECKF(f.answers, "the floor answers the steep look (%d)", (int)f.answers);
   }
+  // he does not stand still on such a floor: he walks legs and turns, on ground recorded as assumed
+  int assumed = 0;
+  for (const auto& f : all<kilo_rec_footing_t>(r.records(), KILO_WALK_RECORD_FOOTING)) assumed += (f.v.flags & KILO_FOOTING_FLAGS_ASSUMED) != 0 && (f.v.flags & KILO_FOOTING_FLAGS_ANSWERS) != 0;
+  CHECKF(r.gone_mm >= 10 * r.mind.kilo().body.numbers.loops.explore.leg_least_mm && r.turned_deg >= 30 && assumed > 0, "in 10 min he went %.0f mm and turned %.0f deg; ground said to be assumed in %d FOOTING",
+         r.gone_mm, r.turned_deg, assumed);
   CHECKF(r.bumps == 0 && r.drops == 0, "into things %d, off the floor %d", r.bumps, r.drops);
 }
 
@@ -603,13 +608,16 @@ void on_a_table(const Table& t) {
     // (with marks on the top he may go by those and need no assumption)
     CHECKF((assumed > 0 || !t.bare) && answered == 0 && heard_then == 0, "%s: ground on assumption in %d FOOTING, heard beside it in %d, the floor said to answer in %d", t.name, assumed, heard_then, answered);
     CHECKF(r.gone_mm > 0, "%s: on a floor that gives no echo he went %.0f mm", t.name, r.gone_mm);
-  } else {
-    // (whatever his steps carry him: beyond the recorded spread as well, since nothing but what he hears lets a foot go)
+  } else if (t.steep == 0 || assumed == 0) {
+    // A top that answers every look down, or one on which nothing came to be assumed: nothing but what he hears lets a
+    // foot go (whatever his steps carry him: beyond the recorded spread as well), and no foot leaves it.
     CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
-    // On a top that answers, however steeply only, nothing is ever assumed: not its width either. (How far he then
-    // goes on a top that answers the steep look alone is said as it came out: what he hears there lies between his
-    // front feet's ways.)
-    CHECKF(assumed == 0 && (t.steep == 0 || answered > 0), "%s: ground taken on assumption %d times on a top that answers, the floor said to answer in %d", t.name, assumed, answered);
+    CHECKF(t.steep == 0 ? assumed == 0 : answered > 0, "%s: ground taken on assumption %d times, the floor said to answer in %d", t.name, assumed, answered);
+  } else {
+    // A top that answers only a steep beam: what he hears is the ground under his head, and the ground his feet go on is
+    // taken on assumption once that look has answered all across at a stand (the owner's decision: map/footing.cpp).
+    // Said as it came out above; held to this: the floor was heard, and that ground was recorded as assumed.
+    CHECKF(answered > 0, "%s: ground on assumption in %d FOOTING, the floor said to answer in %d", t.name, assumed, answered);
   }
   // (whatever the floor: a walk straight back goes only over ground his own feet have stood on)
   CHECKF(r.drops_back == 0, "%s: a foot of his left the top %d times as he walked back", t.name, r.drops_back);

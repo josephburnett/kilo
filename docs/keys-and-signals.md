@@ -109,11 +109,13 @@ depends on it:
   beside and ahead of both front feet far enough for real steps (strides of 16 mm and more: shorter ones his feet push
   and he does not go); where it has not, he looks again and does not shuffle. This protects him at an edge in the same
   way, whichever way it lies.
-- A floor that answers only the steep look: a smooth, hard floor, the owner's wood floor among them. Nothing is
-  assumed of it: what he hears is a strip under his nose, narrower than his feet stand, so it holds no walk and no
-  turn. He stands and looks, and does not move from where he was put. He does not put a foot off such a floor,
-  because he puts a foot nowhere. Whether he should walk on such a floor on assumption, as he does on one that gives
-  no echo at all, is the owner's to decide (worklist 655).
+- A floor that answers only the steep look: a smooth, hard floor, the owner's wood floor among them. What he hears
+  there is a strip of ground under his head, narrower than his feet stand, so hearing holds no walk. He walks all the
+  same: at each place he stops he looks steeply down from side to side, and when the floor answered all the way he
+  takes the ground 15 cm about his feet as floor on assumption, walks a leg of some 8 cm with his head up, or turns,
+  and looks again. Where that look loses the floor's echo under his head, the floor ends there for him and he does not
+  go on. That catches an edge straight ahead of him. It does not catch one beside or behind him, or one that runs
+  along his way: on a smooth table stay with him. The recording says each time that the ground was assumed.
 - A floor that gives no echo at all. See below: nothing protects him there.
 
 On a floor that answers, an echo counts as floor only when it reads what his own floor reads there. What that is was

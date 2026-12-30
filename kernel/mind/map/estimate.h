@@ -20,7 +20,7 @@
 //
 //   Why not every landmark in the one filter: a hundred landmarks of three numbers with his four are 304; a picture
 //   of a hundred tracks then costs a hundred updates of a 304 x 304 covariance, some 2 x 10^7 multiply-adds, 0.2 to
-//   0.4 s on the Pi's core at 15 pictures a second. The split above costs under a thousandth of that
+//   0.4 s on the Pi's core at 16 pictures a second (one every 61.7 ms; fewer while the frame is long). The split above costs under a thousandth of that
 //   (kernel/host/tests/test_map.cpp times it) and gives up what a full filter keeps: how a landmark's error goes with his own.
 //   What that would hide is put back by hand, in three places, each tested against truth:
 //     - what all tracks of a picture share (the lens, the attitude) is not averaged away: at most

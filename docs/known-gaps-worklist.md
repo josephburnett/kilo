@@ -2676,7 +2676,7 @@ Where the code is not yet one path, one model and one stream.
       him, he went 0.03 to 0.84 m in 4 to 8 minutes on the live model and 0 to 0.80 m on the frozen one, with no foot
       off; on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. The owner's
       wood floor is such a floor: in boot 58 it answered beams 50 to 62 degrees below level and none flatter. So on it
-      he stands and looks, and neither walks nor turns: the decision is item 655.
+      the ground his feet go on is taken on assumption (item 655).
     - To close: the three looks' readings on his floors (`RANGE_GRID_RESIDUAL` at each, `FOOTING` ANSWERS). If a floor
       of his answers only the steepest look: a sensor that looks down beside his feet, or the owner's decision what he
       should do there (stand, as now, or walk on assumption as on a silent floor).
@@ -2929,19 +2929,21 @@ Where the code is not yet one path, one model and one stream.
       the guard's rule too (today every reading is the floor's while he lies, item 637), then the lying readings as rows
       of the same stage.
 
-655. **On a smooth floor he neither walks nor turns: the owner's decision.**
-    - Gap: the owner's wood floor answers only the steep look (item 630), and what that look hears lies under his nose,
-      in a strip narrower than his feet stand. A foot goes only onto ground known from where he stands, so on that floor
-      nothing is offered but looks: in boot 58 replayed with this build he sits 0 times, walks 0 mm and turns 0 degrees.
-      On a floor that gives no echo at all he walks, by the owner's earlier decision (item 615): the ground 15 cm about
-      his feet is taken on assumption after a silent steep look. So he explores a floor he cannot hear and stands on one
-      he hears a little of. No sensor of his can hear where his hind feet swing in a turn, on any floor (item 624).
-    - The choices: (a) as now: he stands and looks on a smooth floor; (b) the same assumption as on a silent floor, once
-      the steep look has answered all the way across at this stand: legs of some 8 cm and turns, and an edge straight
-      ahead is still heard 7 cm before his front feet, but one that runs along his way within some 20 degrees is not,
-      and none behind or beside him; (c) as (b) for walking only, his head held down as he goes, no turns. Recommended:
-      (b) on the floor, with the owner beside a table as today.
-    - To close: the owner's word; then `map/footing.cpp` (the assumption's rule) and the made tops again.
+655. **On a smooth floor he walks and turns on assumed ground, with one check under his head.**
+    - Gap: the owner's wood floor answers only the steep look (item 630), and what that look hears lies under his head,
+      in a strip narrower than his feet stand: by hearing alone it holds no walk and no turn. By the owner's decision
+      he does not stand still there: at each stand, once the steep look has been held from side to side and the floor
+      answered it all the way (its echo in half the readings or more, none or one from beyond in a tenth at most:
+      `[loops.footing]` answer_share, end_share), the ground 15 cm about his feet is taken on assumption, recorded as
+      assumed (`FOOTING` ASSUMED with ANSWERS), and he walks a leg of some 8 cm, his head level so that the distance
+      guard sees ahead, or turns, and looks again. Where the steep look gets no echo under his head, nothing is assumed
+      at that stand. What this does and does not protect: an edge that crosses the strip under his head, 7 to 9 cm
+      ahead of his shoulders, is heard at the stand before it; an edge beside him, behind him, or along his way
+      outside that strip is not, and a turn's swing is never heard. On the made tops that answer only steeply the
+      feet that went off are counted in the tests' output (`kernel/host/tests/test_explore.cpp`, `on_a_table`).
+      end_share is chosen from one boot's readings.
+    - To close: the first runs on the wood floor: `FOOTING` (assumed, answers) against where he went; a table with a
+      smooth top, with the owner beside it: where his feet were when the steep look first lost its echo.
 
 656. **The shortest stride that carries him rests on five walks of one cycle.**
     - Gap: `[loops.explore]` stride_least_mm 16: boot 58's walks pushed 8.9, 8.9, 13.0, 13.8 and 17.9 mm and went 2, 0,
@@ -2989,3 +2991,25 @@ Where the code is not yet one path, one model and one stream.
       moved, beside one from where it was, may read as something closing fast.
     - To close: the `APPROACH` records about those two startles; then the beam's turn over the whole window
       (`Approach::beam_deg`, which the guard's rule already goes by) in place of the turn since the first range.
+
+662. **What is counted in pictures runs slower while the frame is long, and the head's sweep is as fast in the dark.**
+    - Gap: the mind now sets a longer frame in a dim room at rest (the camera's loop), and a look goes at the rate the
+      light allows (13 deg/s in a room as dim as boot 58's, 45 in a lit one). Counted in pictures, and so slower then:
+      a choice every `[loops.explore]` choose_every pictures, the floor about his feet said every `[loops.footing]`
+      floor_every, and `[loops.map]` lost_pictures, stray_pictures and key_gap. `[loops.explore]` look_dwell_s 0.7 s
+      is over a second of waiting at a long frame. The measuring sweep and the nod go at fixed rates
+      (`[loops.measure]`), whatever the exposure. The exploring mode's own waits scale with the look's rate (a look's
+      timeout is its way over that rate), and the made rooms ran at the dim rate; nothing was run at the lit one's.
+    - To close: those counts as times; the sweep's rate from the exposure in force; the made furnished room once
+      with a lit room's exposure.
+
+663. **On assumed ground his legs are 3 cm long.**
+    - Gap: on the made floor that answers as the owner's does he went 1.1 m in 40 legs in ten minutes, on both models:
+      under 3 cm of true way a leg, one leg every 15 seconds, with a steep look from side to side before each. The
+      ground assumed is 15 cm about his feet (`[loops.footing]` assumed_mm); a step's length, the share his steps may
+      carry him further, the stop's own way and the share of his push that he goes come off it. That is not what a
+      person calls walking. A longer leg needs evidence further on: his head held steeply down as he walks, the leg
+      going on while the floor under his head keeps answering and ending where it stops, with the distance guard blind
+      to what stands ahead for as long (the steep beam meets the floor 10 cm on).
+    - To close: that leg, in `behaviour/explore.cpp` and `map/footing.cpp` (the assumption carried on by the echo under
+      his head as he goes), with the made rooms' walls and tops; or the owner's word that assumed_mm may be larger.

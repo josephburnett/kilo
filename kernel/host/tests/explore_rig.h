@@ -64,10 +64,10 @@ struct RigWorker : map::Worker {
 
 struct ExploreRig : MindRig {
   static constexpr double kHz = 15;
-  // The sensor gathers light as long as it did in a dim room on Kilo (boot 57's EXPOSURE: 15.94 ms in every picture): a
+  // The sensor gathers light as long as it did in a dim room on Kilo (boot 57's EXPOSURE: 14.76 ms in every picture): a
   // look then turns the head no faster than the points he follows live through.
   struct Dim final : camera::Exposed {
-    uint32_t us = 15940;
+    uint32_t us = 14760;
     uint32_t gathered_us() const override { return us; }
   } dim;
   made::Room room;
