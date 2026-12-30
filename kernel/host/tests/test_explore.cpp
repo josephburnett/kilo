@@ -174,6 +174,16 @@ void say_footing(const char* name, const ExploreRig& r) {
     std::printf("FOOTING | %-30s | %-7s %5.0f ahead %5.0f left | off %3.0f, across %3.0f %3.0f, carried since %3.0f, swung since %.3f rad | stand %u of %u\n", name, kKind[p.kind], c * dx + s * dy,
                 c * dy - s * dx, p.off, p.tx, p.ty, f.carried - p.carried, f.swung - p.swung, (unsigned)p.stand, (unsigned)f.stand);
   }
+  for (int i = 0; i < f.edges[3]; i++) {
+    const auto& e = f.edge[3][i];
+    const auto body = [&](double x, double y, double* a, double* l) { *a = c * (x - f.x) + s * (y - f.y), *l = c * (y - f.y) - s * (x - f.x); };
+    double aa, al, ba, bl;
+    body(e.ax, e.ay, &aa, &al), body(e.bx, e.by, &ba, &bl);
+    std::printf("FOOTING | %-30s | edge from %4.0f %4.0f (off %3.0f) to %4.0f %4.0f (off %3.0f)\n", name, aa, al, e.a_off, ba, bl, e.b_off);
+  }
+  for (const double t : {0.0, 40.0, 80.0, 120.0, 160.0, 200.0})
+    std::printf("FOOTING | %-30s | %3.0f mm ahead: room for the front feet %4.0f %4.0f, hind %4.0f %4.0f | edges %d %d %d %d\n", name, t, map::footing_room(f, t, num.params.leg_w_mm / 2.0), map::footing_room(f, t, -num.params.leg_w_mm / 2.0),
+                map::footing_room(f, t - num.params.leg_lb_mm, num.params.leg_w_mm / 2.0), map::footing_room(f, t - num.params.leg_lb_mm, -num.params.leg_w_mm / 2.0), f.edges[0], f.edges[1], f.edges[2], f.edges[3]);
   for (const double a : {10.0, 20.0, 30.0, 40.0, 60.0}) {
     const double ca = std::cos(a * M_PI / 180), sa = std::sin(a * M_PI / 180), back = num.params.leg_lb_mm, half = num.params.leg_w_mm / 2.0;
     std::printf("FOOTING | %-30s | turned %2.0f deg left about his shoulders: room for the hind feet %4.0f and %4.0f mm; about the middle of his feet: front %4.0f %4.0f, hind %4.0f %4.0f\n", name, a,
@@ -603,13 +613,24 @@ void test_thrown() {
       footing_gone = footing_gone || !a.footing.any();
       kept = kept || r.worker->gridded().kept_any;
     }
-    // ... and nothing moves him by sight until he has found himself; then he explores on
+    // ... and nothing moves him by sight until he has found himself; then he explores on. The piece of map he makes
+    // meanwhile does not use up the map he is looking for himself in: of its keyframes as he was thrown, how many are
+    // still there at the least.
+    const auto of_the_map = [&r] {
+      int n = 0;
+      const map::Estimate& e = r.worker->estimate();
+      for (int i = 0; i < map::kKeys; i++) n += e.key[i].used && !e.key[i].adrift;
+      return n;
+    };
+    const int keys_thrown = of_the_map();
+    int keys_least = keys_thrown;
     double moved_lost = 0;
     uint32_t found_ms = 0;
     double mark = r.gone_mm + r.turned_deg;
     for (uint32_t t = 0; t < 240000 && found_ms == 0; t += 4) {
       const bool walking = r.mind.walker().active() && r.mind.kilo().now.owner.asker() == (uint8_t)request::Asker::Behaviour;
       r.pass();
+      if (r.worker->estimate().adrift) keys_least = std::min(keys_least, of_the_map());
       if (walking && r.mind.kilo().around->here.lost) moved_lost += r.gone_mm + r.turned_deg - mark;
       mark = r.gone_mm + r.turned_deg;
       if (r.worker->estimate().thrown > 0 && !r.worker->estimate().astray() && !r.mind.kilo().now.off_feet.by) found_ms = t + 4;
@@ -624,8 +645,9 @@ void test_thrown() {
     r.run_ms(120000);
     const Acts a = acts_of(r.records());
     std::printf("THROWN | %-7s | OFF_FEET said for it %d (for anything %d), WHERE THROWN %d | lost at once %d, the floor about his feet let go %d, the grid he had kept aside %d (%u cells known before) | "
-                "moved by the mode while lost: %.0f | found himself after %.1f s, then %.0f mm off | 2 min on: walks ended as meant %d, into things %d, lost %d\n",
-                how.name, said, said_any, thrown, (int)lost_at_once, (int)footing_gone, (int)kept, (unsigned)cells, moved_lost, found_ms / 1000.0, at.place_mm,
+                "moved by the mode while lost: %.0f | of the map's %d keyframes %d were left at the least while he looked for himself | found himself after %.1f s, then %.0f mm off | "
+                "2 min on: walks ended as meant %d, into things %d, lost %d\n",
+                how.name, said, said_any, thrown, (int)lost_at_once, (int)footing_gone, (int)kept, (unsigned)cells, moved_lost, keys_thrown, keys_least, found_ms / 1000.0, at.place_mm,
                 a.done[KILO_ACT_WALK] + a.done[KILO_ACT_PASS], r.bumps, (int)r.mind.kilo().around->here.lost);
     // The floor about his feet is let go in every case. A fall and a trick are said (OFF_FEET) and he is lost at once. A hand
     // is said only when what he feels is judged, which it is not while the mode's own looks move him (worklist 568): the
@@ -634,7 +656,9 @@ void test_thrown() {
     CHECKF(moved_lost == 0, "%s: the mode moved him %.0f while he did not know where he is", how.name, moved_lost);
     if (how.by != KILO_OFF_FEET_HAND) {
       CHECKF(said >= 1 && thrown >= 1 && lost_at_once && kept, "%s: OFF_FEET %d, THROWN %d, lost %d, grid kept %d", how.name, said, thrown, (int)lost_at_once, (int)kept);
-      CHECKF(found_ms != 0 && at.place_mm <= 150, "%s: found after %u ms, %.0f mm off", how.name, (unsigned)found_ms, at.place_mm);
+      // (found in seconds: long before the map would be let go, [loops.map] adrift_most_s)
+      CHECKF(found_ms != 0 && found_ms <= 30000 && at.place_mm <= 150, "%s: found after %u ms, %.0f mm off", how.name, (unsigned)found_ms, at.place_mm);
+      CHECKF(keys_thrown - keys_least <= r.mind.kilo().body.numbers.loops.map.adjust_keys, "%s: of the map's %d keyframes only %d were left while he looked for himself", how.name, keys_thrown, keys_least);
     }
     CHECKF(r.bumps == 0 && r.mind.exploring(), "%s: into something %d times; exploring %d", how.name, r.bumps, (int)r.mind.exploring());
   }

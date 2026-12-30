@@ -243,16 +243,23 @@ double footing_room(const Footing& f, double ahead, double left) {
   in_frame(f, ahead, left, &x, &y);
   for (int level = 0; level < Footing::kLevels; level++) {
     if (f.edges[level] < 3) continue;
-    double room = 1e9;
-    for (int i = 0; i < f.edges[level] && room > best; i++) {
+    // Each line may truly run anywhere within what its ends may be off, a share of each by how far along it: so the
+    // place is surely inside when it is inside every line and further from each, as the line runs between its two ends
+    // and no further, than the line may be off where it is nearest. (Not from the line carried on past its ends: there
+    // it is the next lines that bound the ground, and a far line that points past a place says nothing of it.)
+    double room = 1e9, inside = 1e9;
+    for (int i = 0; i < f.edges[level]; i++) {
       const Footing::Edge& e = f.edge[level][i];
       const double dx = (double)e.bx - e.ax, dy = (double)e.by - e.ay, len2 = dx * dx + dy * dy;
       if (!(len2 > 0)) continue;
       const double len = root(len2), in = (dx * (y - e.ay) - dy * (x - e.ax)) / len;
       const double u = d_clamp((dx * (x - e.ax) + dy * (y - e.ay)) / len2, 0, 1);
-      room = d_min(room, in - (e.a_off + u * (e.b_off - e.a_off)));
+      const double off = e.a_off + u * (e.b_off - e.a_off), qx = e.ax + u * dx - x, qy = e.ay + u * dy - y;
+      room = d_min(room, root(qx * qx + qy * qy) - off);
+      inside = d_min(inside, in);
     }
-    best = d_max(best, room);
+    // (beyond a line it is not floor he knows at all)
+    best = d_max(best, inside < 0 ? d_min(inside, room) : room);
   }
   return best;
 }

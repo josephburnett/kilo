@@ -108,14 +108,20 @@ void forget_key(Estimate* e, int slot) {
 
 // A slot for a keyframe. When the map is full one goes: never the first, nor one of the last few (the adjustment's);
 // of the rest the older of two that are as good as each other (nearer than key_like_mm, looking the same way to
-// key_like_deg), else the one fewest placed landmarks hang on.
+// key_like_deg), else the one fewest placed landmarks hang on. Adrift, the piece he makes does not use up the map he
+// is looking for himself in: it takes no more of the map's keyframes than an adjustment holds (adjust_keys), and from
+// then on its own keyframes make room for each other.
 int key_slot(const ModelNumbers& n, Estimate* e) {
   const auto& k = n.loops.map;
-  for (int i = 0; i < kKeys; i++)
+  int own = 0;
+  for (int i = 0; i < kKeys; i++) {
     if (!e->key[i].used) return i;
+    own += e->key[i].adrift;
+  }
+  const bool among_own = e->adrift && own >= k.adjust_keys;
   uint16_t newest = 0, first = 0xFFFF;
   for (int i = 0; i < kKeys; i++) newest = e->key[i].id > newest ? e->key[i].id : newest, first = e->key[i].id < first ? e->key[i].id : first;
-  const auto may_go = [&](const Key& a) { return a.id != first && a.id + k.adjust_keys <= newest; };
+  const auto may_go = [&](const Key& a) { return a.id != first && a.id + k.adjust_keys <= newest && a.adrift == among_own; };
   int goes = kNone;
   const double like = k.key_like_mm / e->scale, turn = k.key_like_deg * kRad;
   for (int i = 0; i < kKeys && goes == kNone; i++) {
@@ -123,7 +129,8 @@ int key_slot(const ModelNumbers& n, Estimate* e) {
     if (!may_go(a)) continue;
     for (int j = 0; j < kKeys; j++) {
       const Key& b = e->key[j];
-      if (j == i || b.id < a.id) continue;
+      // (a keyframe of the piece he makes adrift lies in that piece's own frame: it is as good as none of the map's)
+      if (j == i || b.id < a.id || b.adrift != a.adrift) continue;
       const double dx = a.x - b.x, dy = a.y - b.y;
       if (dx * dx + dy * dy < like * like && d_fabs(wrapped(a.th - b.th)) < turn) goes = i;
     }

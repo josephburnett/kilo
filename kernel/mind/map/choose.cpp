@@ -216,6 +216,8 @@ struct Scorer {
     e.world(&x, &y, cov);
     return root(cov[0][0] > cov[1][1] ? cov[0][0] : cov[1][1]);
   }
+  // The grid's whole width (map mm): nothing is asked of it further off, however unsure he is of his place.
+  double span() const { return kSide * g.cell_mm; }
   // How far from where he is his hind feet come as he turns on the spot.
   double swing_mm() const {
     const auto& p = body.numbers.params;
@@ -234,7 +236,8 @@ struct Scorer {
     const double far = root(d_max(front * front, back * back) + half * half) + p.leg_lb_mm / 2.0, mm = e.scale * g.cell_mm;
     const double by = body.numbers.loops.footing.turn_step_deg > 0 ? body.numbers.loops.footing.turn_step_deg : 5, way = deg < 0 ? -1 : 1;
     const double c0 = cosine(e.th), s0 = sine(e.th);
-    const int r = (int)planner::ceil_i((real)(far / mm));
+    // (no further than the grid goes, however unsure he is of his place)
+    const int r = (int)d_min(planner::ceil_i((real)(far / mm)), kSide);
     int ci, cj;
     if (!cell_at(g, e.x, e.y, &ci, &cj)) return true;
     for (int di = -r; di <= r; di++)
@@ -270,7 +273,7 @@ struct Scorer {
   // guard lets him stand at ([loops.range] stand_blue_mm and its way out): the guard would sit him down for it.
   bool faces_clear(double deg) const {
     if (!(g.cell_mm > 0)) return true;
-    const double far = stands_off() / e.scale, cone = body.numbers.model.sensor.ultrasonic_cone_deg;
+    const double far = d_min(stands_off() / e.scale, span()), cone = body.numbers.model.sensor.ultrasonic_cone_deg;
     for (double off = -cone; off <= cone; off += cone / 2) {
       const double a = e.th + (deg + off) * kRad, c = cosine(a), s = sine(a);
       for (double t = g.cell_mm / 2; t <= far; t += g.cell_mm / 2) {
@@ -320,7 +323,8 @@ struct Scorer {
   // when he turns there, the margin and what he is unsure of his place.
   void standable() {
     const double mm = e.scale * g.cell_mm;
-    const int feet = (int)planner::ceil_i((real)(body.numbers.params.leg_w_mm / 2.0 / mm)), room = (int)planner::ceil_i((real)((swing_mm() + n.margin_mm + unsure_mm()) / mm));
+    // (no further than the window goes, however unsure he is of his place)
+    const int feet = (int)planner::ceil_i((real)(body.numbers.params.leg_w_mm / 2.0 / mm)), room = (int)d_min(planner::ceil_i((real)((swing_mm() + n.margin_mm + unsure_mm()) / mm)), kWin);
     for (int a = 0; a < kWin; a++)
       for (int b = 0; b < kWin; b++) {
         int i, j;
@@ -449,8 +453,8 @@ struct Scorer {
       double go = hears() ? n.leg_most_mm : d_min(n.leg_most_mm, hold);
       // (nothing the grid has standing, and no end of the floor, on the way or beside it as far as his feet stand apart,
       // the margin and what he is unsure of)
-      const double aside = (body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale;
-      for (double t = cell / 2; t <= (go + d_max(swing_mm(), stands_off())) / e.scale && go > 0; t += cell / 2)
+      const double aside = d_min((body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale, span());
+      for (double t = cell / 2; t <= d_min((go + d_max(swing_mm(), stands_off())) / e.scale, span()) && go > 0; t += cell / 2)
         for (double a = -aside; a <= aside + cell / 4; a += cell / 2) {
           int i, j;
           if (!cell_at(g, e.x + c * t - s * a, e.y + s * t + c * a, &i, &j) || (g.at[i][j].is() != Floor::BLOCKED && g.at[i][j].is() != Floor::DROP)) continue;
@@ -476,8 +480,8 @@ struct Scorer {
       const double hold = footing_ahead(body.numbers, floor, n.leg_most_mm, true) - n.fresh_s * n.walk_mm_s;
       const double c = cosine(e.th), s = sine(e.th), cell = g.cell_mm;
       double go = d_min(n.back_mm, hold);
-      const double aside = (body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale, tail = body.numbers.params.leg_lb_mm + n.margin_mm + unsure_mm();
-      for (double t = cell / 2; t <= (go + tail) / e.scale && go > 0; t += cell / 2)
+      const double aside = d_min((body.numbers.params.leg_w_mm / 2.0 + n.margin_mm + unsure_mm()) / e.scale, span()), tail = body.numbers.params.leg_lb_mm + n.margin_mm + unsure_mm();
+      for (double t = cell / 2; t <= d_min((go + tail) / e.scale, span()) && go > 0; t += cell / 2)
         for (double a = -aside; a <= aside + cell / 4; a += cell / 2) {
           int i, j;
           if (!cell_at(g, e.x - c * t - s * a, e.y - s * t + c * a, &i, &j) || g.at[i][j].is() != Floor::BLOCKED) continue;

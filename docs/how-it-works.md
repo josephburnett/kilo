@@ -1233,7 +1233,11 @@ same on Kilo and over a recording. Its state is where he is and the map.
   that picture he does not know where he is, at once: he is adrift in the
   map he had, exactly as at a start with a map from the card, what he
   followed is let go, and the piece he makes meanwhile is let go when a
-  picture's looks find him in the map again (`WHERE` says `THROWN`).
+  picture's looks find him in the map again (`WHERE` says `THROWN`). That
+  piece does not use up the map he is looking for himself in: when the map
+  is full it takes the place of no more of its keyframes than an adjustment
+  holds (`adjust_keys`), and from then on its own keyframes make room for
+  each other.
 - One meaning of "he does not know where he is": lost, or adrift in a map
   he has not found himself in (`Estimate::astray`, `Here::lost`). The grid,
   the choice and the exploring mode all go by that one word: nothing is
@@ -1366,7 +1370,10 @@ own body*. The rule:
 - The ground between such places is floor: a table's top and a room's floor
   have no hole or notch that he could tell. So the floor he knows is the
   ground those places enclose, and each line about it is drawn in by what
-  its two ends may be off across it.
+  its two ends may be off across it: a place is floor he knows when it
+  lies inside every line and further from each, between that line's two
+  ends, than the line may be off where it is nearest (a far line that
+  only points past a place says nothing of it).
 - His steps, at the model's share of his feet's push, and the gyro alone
   carry those places with him; nothing of sight is in it. The gyro's turn
   counts while his feet push him or it turns him as fast as a turn on the

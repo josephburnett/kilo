@@ -2617,15 +2617,6 @@ Where the code is not yet one path, one model and one stream.
       sensor that looks down beside or behind him. Or the owner's decision to take floor from marks again where he will
       not be on a table.
 
-625. **On the live model he does not find himself after a trick of his own.**
-    - Gap: in the made furnished room on the live model, after a trick threw him (he stood where he had stood), no track of
-      the picture looked like any landmark of his map (268 tried, 50 to 125 tracks with a look, 0 pairs) for the 120 s
-      after which the map is let go and begun anew; once he found himself after 9.6 s, 371 mm off. On the frozen model: 1.4
-      to 6 s, 20 mm off. The cause is not found: what his map keeps (512 landmarks, most of them floor marks seen with his
-      head down) may not be what a level look sees.
-    - To close: over the made run, which landmarks the map holds as he is thrown and which of them the next pictures show;
-      then what is kept, or which looks he takes to find himself.
-
 626. **A trick of his own seldom has room on a floor he knows by hearing.**
     - Gap: a trick plays in the exploring mode only with `[loops.footing]` trick_room_mm of known floor about each foot.
       Heard floor lies ahead of his shoulders, so about his hind feet that room is there only after a straight walk: on a
@@ -2646,3 +2637,16 @@ Where the code is not yet one path, one model and one stream.
       Python (`mind/kilo/logs/neck.py`), not in the core library where the neck is fitted
       (`kernel/mind/learn/neck.cpp`). The three numbers say so (`protocol/standing.toml`, `[built_in]`).
     - To close: the three read where the neck is learned, and Python left to tabulate what that says.
+
+629. **Which keyframe goes when the map is full does not look at his head.**
+    - Gap: two keyframes count as good as each other when they were taken within `[loops.map]` key_like_mm at one heading
+      of his body (key_like_deg), whichever way his head looked. A look from side to side at one stand makes some 15
+      keyframes and the map holds 64: of each stand the older ones go, with every landmark first seen from them, though
+      they looked other ways. Judged by the camera's own direction instead (tried on the made rooms and tables), the map
+      keeps more and he found himself after a trick in 4 s where he otherwise needs up to 120; but on one made table (wide
+      top, seed 3) the estimator, following landmarks of his first keyframes again, slid where he holds himself to be by
+      460 mm in 20 s while he stood, and said he was sure of his place to no better than 0.9 m without saying he was
+      lost. So the rule stands as it was. (With that unsureness the chooser's loops over the grid ran for minutes: they
+      are bounded by the grid's size now.)
+    - To close: over that made run, why his place slides when landmarks of old keyframes are followed again (their
+      distances, what the adjustment moves, each as a residual); then the rule by the camera's direction.
