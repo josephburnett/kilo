@@ -315,6 +315,7 @@ owed = [10000]
 
 ["kernel/mind/measure/head_sweep.h"]
 "counts and sizes: the looks of the sweep, which its script lists" = [12]
+"counts and sizes: the nod's three pans and how often it nods at each, which its script lists" = [3, 3]
 
 ["kernel/mind/measure/measure.cpp"]
 "counts and sizes of the script, POSE's largest attitude" = [480, 480, 1000000]

@@ -108,7 +108,7 @@ void way_trick(const BodyModel& m, const Joints& from, const Joints* at, int n, 
   t->repeats = 0;
   t->joint_mask = 0;
   for (int k = 0; k < kJoints; k++) t->joint_mask = (uint16_t)(t->joint_mask | (1u << tricks::kCanonical[k]));
-  t->flags = 0;
+  t->flags = tricks::kTrickHeadFree;  // (the head is asked where it goes by itself: request/request.h head_rest)
   t->end_posture = posture;
   t->frames = frames;
   t->stop_ticks = m.change.stop_ticks;

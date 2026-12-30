@@ -42,6 +42,11 @@ enum Easing : uint8_t { kLinear = 0, kCosine = 1, kStep = 2, kEasingReserved = 3
 constexpr uint8_t kEasingMask = 0x03;
 // Trick flags.
 constexpr uint8_t kTrickFallOk = 0x02;  // played while the fall reflex holds him: the get-up (righting)
+// Its keys leave the pan and the tilt to whoever holds the head (POSE head NOT_HELD), whatever its frames have there:
+// a posture move. A look in force keeps the head, or it goes to the posture's own at the rate of his looks
+// (request/request.h head_rest): never with the legs, in the legs' time. The frames keep the posture's head, which is
+// what the predictor and the makers' kept ways go by.
+constexpr uint8_t kTrickHeadFree = 0x04;
 
 // Wire order of the 11 driven joints as legacy slots (model.py CANONICAL).
 extern const uint8_t kCanonical[KILO_JOINT_COUNT];
@@ -82,7 +87,7 @@ struct Trick {
   uint8_t loop_end;
   uint8_t repeats;      // total plays of the loop: 0 and 1 once, 255 until stopped
   uint16_t joint_mask;  // u16 over the 16 legacy slots
-  uint8_t flags;        // kTrickFallOk
+  uint8_t flags;        // kTrickFallOk, kTrickHeadFree
   uint8_t end_posture;  // KILO_POSTURE_*: the posture the body takes when it ends
   int8_t exp_roll;      // whole degrees, clamped to +-127: the attitude expected (the balance's reference)
   int8_t exp_pitch;

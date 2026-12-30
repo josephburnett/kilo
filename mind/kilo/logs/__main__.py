@@ -226,6 +226,10 @@ def build_parser() -> argparse.ArgumentParser:
                                      "boot's pictures show them (kilo.logs.neck)")
     nk.add_argument("files", nargs="*", help="recordings, or folders of boots (default: data/)")
     nk.add_argument("--json", action="store_true")
+    fl = sub.add_parser("floor", help="what the distance sensor reads of a floor it looks down at, as each boot's readings show it: "
+                                      "the rule of the floor's echo (kilo.logs.floor)")
+    fl.add_argument("files", nargs="*", help="recordings, or folders of boots (default: data/)")
+    fl.add_argument("--json", action="store_true")
     rf = sub.add_parser("refresh", help="after every fetch, everything derived from data/: the index, the battery "
                                         "table and bounds, the generated protocol files, each gait's own turn "
                                         "(kilo.logs.refresh)")
@@ -434,6 +438,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import neck
 
         return neck.main(args)
+    if args.cmd == "floor":
+        from kilo.logs import floor
+
+        return floor.main(args)
     if args.cmd == "refresh":
         from kilo.logs import refresh
 

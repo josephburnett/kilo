@@ -1545,7 +1545,7 @@ NO_BODY = 2                    # the body's streams did not reach all of it
 
 [flags.range_map_flags]        # rec_range_map_residual.flags
 UNEXPLAINED = 0                # the map has nothing in the beam: the reading is not held against it
-FLOOR = 1                      # the beam looks at the floor: not held against the map
+FLOOR = 1                      # the beam looks down past where a floor is in view: not held against the map, whatever the reading is of (the floor, or the room beyond it)
 USED = 2                       # the reading set the map's size
 GATED = 3                      # further off the map than the two can be apart: something the map does not hold
 

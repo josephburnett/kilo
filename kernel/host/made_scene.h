@@ -87,11 +87,19 @@ enum class Seen { YES, HIDDEN, OUTSIDE };  // behind something, or his face; pas
 
 // The first face of a room a ray meets, from a point along a way (of any length).
 Hit cast(const Room& room, const P3& from, const P3& way);
-// What the distance sensor hears in a room from where he is, his head as it is: the nearest thing in its cone that throws
-// the sound back, mm; 0: nothing. A face it meets at a flatter angle than the floor's when it first hears that ([model.sensor]
-// ultrasonic_floor_tilt_deg), or than the face's own (Face::steep), throws it away. (Scene::echo_mm is this along a run; a room he moves through by himself,
-// tests/explore_rig.h, asks here.)
-double echo_mm(const Room& room, const kilo::state::Body& body, const Where& where, const Head& head);
+// What the distance sensor hears in a room from where he is, his head as it is, mm; 0: nothing. Of what stands: the nearest
+// of it in its cone that throws the sound back; a face it meets at a flatter angle than the floor's when it first hears that
+// ([model.sensor] ultrasonic_floor_tilt_deg), or than the face's own (Face::steep), throws it away. Of a floor (a face that
+// lies flat): what the one rule of the floor's echo says (state/view.h floor_echo, [model.sensor] floor_*): it answers where
+// the cone's near rim meets it (the place the rule takes an echo to be of) and reads what the rule says of a floor that far
+// below the sensor; a floor answers a beam that looks at it no flatter than Face::steep less the cone's half width (the
+// model's: any beam that looks at the floor at all).
+// of_floor: it was a floor's. (Scene::echo_mm is this along a run; a room he moves through by himself,
+// kernel/host/tests/explore_rig.h, asks here.)
+double echo_mm(const Room& room, const kilo::state::Body& body, const Where& where, const Head& head, bool* of_floor = nullptr);
+// How much later a floor's echo reads when it is timed some waves late (Off::floor_late_share): `even` is the draw, 0 to 1.
+constexpr double kWaveMm = 4.3;  // half a wave of the sensor's sound: the echo goes there and back
+double late_waves(double share, double most_mm, bool of_floor, double even);
 
 class Scene {
  public:
@@ -115,7 +123,7 @@ class Scene {
   Seen sees(uint32_t seq, const P3& at, double* u, double* v) const;
 
   // What the distance sensor hears at a moment (echo_mm() above, where the run has him then).
-  double echo_mm(int64_t t_us) const;
+  double echo_mm(int64_t t_us, bool* of_floor = nullptr) const;
   // ... into the run's TELEMETRYs, a new one every fourth tick, as the board has it.
   void echoes(Run* run) const;
 
@@ -141,7 +149,7 @@ struct Made {
   std::unique_ptr<Run> run;
   std::unique_ptr<Scene> scene;
 };
-constexpr const char* kNames[] = {"pan", "walk", "turn", "sway", "table", "sweep"};
+constexpr const char* kNames[] = {"pan", "walk", "turn", "sway", "table", "sweep", "nod"};
 //   pan     he stands and looks about: left, right, up and down
 //   walk    straight past boxes, 8 s
 //   turn    in place, to the left and back

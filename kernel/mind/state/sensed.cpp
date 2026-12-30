@@ -11,8 +11,9 @@ namespace state {
 FloorEcho floor_seen(const Body& body, const Reading& r, const Sent& sent, const Beam& beam) {
   if (beam.down <= body.numbers.model.sensor.ultrasonic_floor_tilt_deg) return FloorEcho();  // (it does not look at the floor)
   const PitchRoll<int32_t> at = attitude_of(r.t);
-  const double pitch = r.settled ? from_a16((double)at.pitch) : 0, roll = r.settled ? from_a16((double)at.roll) : 0;
-  return floor_echo(body, beam.down, beam.rise + cross::height_at(body, sent, r, r.t.tick, pitch, roll));
+  Where w;  // (level while his attitude is not known)
+  if (r.settled) body_attitude(body, from_a16((double)at.pitch), from_a16((double)at.roll), &w);
+  return floor_echo(body, beam.down, beam.rise + cross::height_at(body, sent, r, r.t.tick, w.pitch, w.roll));
 }
 
 void state_estimate(const Body& body, const Reading& r, const Prior& prior, const Sent& sent, Sensed* s) {
@@ -24,7 +25,8 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
   // his own motion as the servos show it now: the commands of their dead time ago
   const Sent::Own own = sent.at((uint16_t)(t.tick - (uint16_t)body.lag_ticks(KILO_TICK_MS)));
   // which way the beam goes: where the neck has the head (state/view.h), on the body as it is tipped (level, while that is not known)
-  const Beam beam = beam_of(body, r.settled ? from_a16((double)pitch) : 0, r.settled ? from_a16((double)roll) : 0, {own.pan(), own.tilt()});
+  // (level, while that is not known: what the sensor reads level)
+  const Beam beam = beam_of(body, r.settled ? from_a16((double)pitch) : (double)body.imu_pitch_deg, r.settled ? from_a16((double)roll) : (double)body.imu_roll_deg, {own.pan(), own.tilt()});
   const FloorEcho floor = prior.lying ? FloorEcho() : floor_seen(body, r, sent, beam);
   // His head is as near the floor as lying has it (the beam's near rim meets the floor nearer than the sensor ever read
   // it lying, [loops.posture] floor_min_mm): on his way down, or in a trick. So near, what the sensor reads is the floor,

@@ -7,6 +7,7 @@
 #include <array>
 #include <vector>
 #include "cross/checks.h"
+#include "engine/posture.h"
 #include "learn/lag.h"
 #include "perception/approach.h"
 #include "proto/kilo_streams.h"
@@ -26,6 +27,19 @@ struct Attitude {
   double pitch, roll;
   bool stream;
 };
+// A new reading of the distance sensor, whatever it read (0: no echo), with what says where its beam went: where the keys
+// had the head (as late as the servos follow), the attitude, and how high his body's origin then was (cross/checks.h
+// height_at: by his legs' keys in a stream, else as he stands).
+struct Sounded {
+  int64_t at_us;
+  double mm, pan, tilt, pitch, roll, height;
+  bool held, stream;   // as Way's
+};
+// What the board put out for his legs (JOINTS, once a second): how far the furthest of them was from the standing posture's, degrees.
+struct Legs {
+  int64_t at_us;
+  double off_stand;    // INFINITY: a leg was limp
+};
 
 // A way's number at a moment, between the two readings about it; NAN: before the first or after the last.
 double between(const std::vector<Way>& w, double us, double Way::*v);
@@ -38,6 +52,8 @@ struct Gathered {
   std::vector<Attitude> attitudes;
   perception::Range range{body.numbers};  // (its judgement of what is a reading; its median would add a lag of its own)
   std::vector<Way> ranges;  // (ahead: the reading, mm; pan, tilt: where the beam was, his own turn with the head's)
+  std::vector<Sounded> sounded;  // every new reading of the sensor, the floor's and no echo too (learn/floor.h)
+  std::vector<Legs> legs;
   std::vector<kilo_rec_motion_t> motions;
   std::vector<std::pair<uint32_t, int64_t>> frames;
   Values pack_counts;
@@ -80,6 +96,12 @@ struct Gathered {
         cross::Joints j;
         j.m = r.as<kilo_joints_t>(i);
         joint(j, reading, sent);
+        state::Moment stand;
+        engine::posture_moment(KILO_POSTURE_STAND, &stand);
+        double off = 0;
+        for (int k = state::Sent::kHead; k < cross::kDriven; k++)  // (his legs' joints: after the head's and the tail's)
+          off = j.m.angle[k] == cross::kNoKey ? INFINITY : std::max(off, fabs(j.m.angle[k] - stand.joint[k]) / 16.0);
+        legs.push_back({(int64_t)i.t_us, off});
       } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_BATTERY_RAW) {
         pack_counts.push_back(r.as<kilo_battery_raw_t>(i).pack_counts);
       }
@@ -111,6 +133,10 @@ struct Gathered {
     const state::FloorEcho floor = state::floor_seen(body, r, sent, beam);
     range.feed((double)at / 1e6, r.t, floor.from, 0, floor.far);
     if (range.reading()) ranges.push_back({at, beam.left, beam.down, (double)range.raw()});
+    if (range.fresh())
+      sounded.push_back({at, (double)range.raw(), pan[0], tilt[0], r.t.pitch / 16.0, r.t.roll / 16.0,
+                         cross::height_at(body, sent, r, r.t.tick, r.t.pitch / 16.0 - body.imu_pitch_deg, r.t.roll / 16.0 - body.imu_roll_deg),
+                         ways.back().held, ways.back().stream});
   }
 
   // A joint the keys move, where the board adds nothing of its own.

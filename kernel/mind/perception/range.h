@@ -71,6 +71,9 @@ class Range {
   // of it and not the range: learn/lag.h.)
   bool reading() const { return fresh_ && last_ == Seen::Reading; }
   uint16_t raw() const { return raw_; }
+  // The last feed brought a new reading of the sensor, whatever it was (raw() mm; 0: no echo): for whoever goes over every
+  // one of them (learn/floor.h).
+  bool fresh() const { return fresh_; }
   Seen last() const { return last_; }
   bool close_hold() const { return hold_; }  // no echo after something near: holding the range
   uint32_t readings() const { return readings_; }

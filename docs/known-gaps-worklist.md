@@ -2672,17 +2672,18 @@ Where the code is not yet one path, one model and one stream.
       up to 7 cm (frozen model) or 10 cm (live) from his middle and 8 to 14 cm ahead: with it the floor holds both
       front feet 65 to 73 mm on, a leg of 33 to 36 mm. On the made tops that answer a beam from 45 degrees, square to
       him, he went 0.03 to 0.84 m in 4 to 8 minutes on the live model and 0 to 0.80 m on the frozen one, with no foot
-      off; on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. Which beams
-      his floors answer nobody has measured (616), so which of these his wood floor is is not known.
+      off; on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. The owner's
+      wood floor is such a floor: in boot 58 it answered beams 50 to 62 degrees below level and none flatter. So on it
+      he stands and looks, and neither walks nor turns: the decision is item 655.
     - To close: the three looks' readings on his floors (`RANGE_GRID_RESIDUAL` at each, `FOOTING` ANSWERS). If a floor
       of his answers only the steepest look: a sensor that looks down beside his feet, or the owner's decision what he
       should do there (stand, as now, or walk on assumption as on a silent floor).
 
 631. **Where the floor he knows is short he walks slower than any recorded walk.**
-    - Gap: a leg's speed is the fastest at which the floor he knows holds the least leg, down to 8 mm/s (strides of 8 mm:
-      `[loops.walk]` stride_min_mm). The share of his feet's push that he goes (`[model.travel]`), and how far it may be
-      off (`[loops.map]` share_off_most), are from walks at 58 mm/s and faster; what strides of 8 to 20 mm carry him is
-      not recorded, and with a servo's slack he may not move at all. A step's length, the stop's own way and the least
+    - Gap: a leg's speed is the fastest at which the floor he knows holds the least leg, down to 17 mm/s (strides of
+      16 mm: `[loops.explore]` stride_least_mm; it was 8, and boot 58's five walks at 9 to 18 mm a push showed that the
+      short ones do not carry him: item 656). The share of his feet's push that he goes (`[model.travel]`), and how far
+      it may be off (`[loops.map]` share_off_most), are from walks at 58 mm/s and faster. A step's length, the stop's own way and the least
       leg are taken in proportion to the speed (`map/footing.h` at_speed), which the walk's timing gives for the stride
       and nothing measured gives for the stop.
     - To close: `STEP_RESIDUAL` over legs of the exploring mode at these speeds on Kilo; the stop's way from where a
@@ -2698,25 +2699,24 @@ Where the code is not yet one path, one model and one stream.
     - To close: `pip install rerun-sdk` on the server, `--serve` once, and `ss -ltn` while it runs.
 
 633. **Whether a real floor's first echo comes from the cone's near rim is not measured.**
-    - Gap: an echo says "floor, a foot may go there" only within `[loops.grid]` floor_off_pct (10 %) of where the cone's
-      near rim meets the floor he stands on (`state/view.h` `FloorEcho::own`). That is where a made floor answers from.
-      The cone's width is a chosen number (item 455), and a real sensor hears less well off its axis: if his floors answer
-      from nearer the axis, every such echo is neither floor nor silence, and he stands and looks where he could walk.
-      That is the safe way to be wrong, and it would show in the first recording.
-    - To close: `RANGE_GRID_RESIDUAL` at each of the three looks on a floor that answers (a rug): the reading against the
-      rim's distance; then the cone, or the share, from that.
+    - Gap: it does not read as the rim's distance on the one floor recorded: the owner's wood floor read 101 to 119 mm
+      where the rim meets it at 65 to 72 (boot 58). What a floor reads is now learned (`[model.sensor]` floor_*,
+      `learn/floor.h`), and an echo says "floor, a foot may go there" within the recorded spread of that rule. Where
+      the echo comes from is still not measured: item 652. A floor that answers flatter beams (a rug) has not been
+      recorded at all: item 653.
+    - To close: items 652 and 653.
 
-634. **A step down of less than about 8 mm reads as his floor.**
+634. **A step down of up to about 2 cm reads as his floor.**
     - Gap: ground lower than his feet answers from further off by its depth over the sine of the beam's angle. Within
-      floor_off_pct of the sensor's height (65 to 76 mm up at the three looks: 7 to 8 mm) that is inside what the reading
-      and the beam's angle may be off, and is taken for his floor. Steps of 20 and 40 mm are not: on the made tops with
+      the learned window (`[model.sensor]` floor_over_mm: 22 mm of reading on his wood floor, which a step down of some
+      2 cm comes to at the steep look) that is inside what his own floor's echo spreads over, and is taken for his floor. Steps of 20 and 40 mm are not: on the made tops with
       such a step all round no foot went down it (both models, the three kinds of top that answer).
     - To close: nothing with this sensor; a door sill of that height he walks over or down.
 
 635. **A thing that answers from exactly as far as his floor would is still floor.**
     - Gap: a wall, a rail or a hand beyond an edge answers from another distance than the floor's and is no longer taken
       for floor (made tops with a wall 30 to 100 mm and a rail or a hand 20 to 90 mm beyond the edge ahead: no foot off,
-      both models). One reading that happens to lie within floor_off_pct of the rim's distance still counts as the
+      both models). One reading that happens to lie within the learned window about what his floor reads still counts as the
       floor's echo, and three in a row at one look make that look answered. A floor's echo stays as far off while he
       walks, a thing's comes nearer by his steps: nothing holds the reading against his steps yet.
     - To close: the residual of each floor echo against the one before it and his steps between, as a stage; an echo
@@ -2755,3 +2755,105 @@ Where the code is not yet one path, one model and one stream.
     - To close: the first boot recorded by this build with an hour of sleep: `python -m kilo.logs refresh`, each learning
       stage's rows against the boots before; `kilo.logs stages` told which stretches were kept thin (the block's
       `skipped`) so that it does not hold them against the recorded beliefs; then the log's status lines as records.
+
+651. **What the floor reads is learned from one boot, and the stage's own numbers are chosen.**
+    - Gap: `[model.sensor]` floor_answer_deg, floor_late_mm, floor_under_mm and floor_over_mm are from boot 58 alone: 262
+      readings in 19 looks down, standing, the beam 49 to 62 degrees below level (`python -m kilo.logs floor`). No other
+      boot has a reading taken standing with the head down and the floor answering (boots 31 to 52 read 54 to 63 mm at
+      that beam, but lying: the board says the standing posture while he still lies, and the stage now goes by what it
+      put out for his legs, `JOINTS`). So no boot is left out to hold the numbers against, and they are written from one
+      boot (`[loops.floor]` boots_min 1; the rest of `[loops.floor]` chosen by hand on that boot and on made nods,
+      `kernel/host/tests/test_floor.cpp`). The window's near side is 2.4 mm, under the 4.3 mm the readings step by.
+    - To close: the slow nod (`kilo measure nod --host`) on the wood floor in two more boots, nothing within a metre;
+      then boots_min back to `[loops.evidence]`'s, and the spread of each number with one boot left out.
+
+652. **Where on a smooth floor the echo comes from is not known.**
+    - Gap: the readings give the reading against the beam's angle, one curve. The part of the cone that answers, the
+      sensor's own zero and its place in the head move that curve alike over the 13 degrees recorded, so the fit's
+      -9 degrees and 12.6 mm stand for all three together (their fits go together by +0.99). The readings come in steps
+      of 4.3 mm (half a wave), up to five steps late: a weak echo. A smooth floor throws the beam away and can answer
+      only from straight below the sensor, through the beam's skirt, 28 to 40 degrees off its axis: that would read as
+      his height and some waves more, grow as the beam goes flatter, and stop near 40 degrees off, which is what was
+      recorded. Lying (the sensor some 31 mm up) it read 63 to 75 mm, which every form fits. The place taken as heard
+      is where the cone's near rim meets the floor, 2 to 4 cm ahead of the point below the sensor: if the echo is from
+      straight below, that much ground is taken as heard that was not. It holds no walk either way (item 630).
+    - To close: he stands on the wood floor with his head fully down (the nod's low end, or a look of the exploring mode);
+      a folded towel is slid over the floor from 20 cm ahead of him towards his feet, slowly, twice. The readings stop
+      being the floor's when the towel covers the place the echo comes from; the pictures show where its edge then was.
+
+653. **The floor's rule is recorded over 13 degrees of beam, on one kind of floor.**
+    - Gap: beams of 49 to 62 degrees below level, the wood floor. The two flatter looks down (21 and 40 degrees) and a
+      floor that answers them (a rug) were never recorded: there the rule rests on its form, and it reads far (some 35 cm
+      at the shallow look where the cone's near rim meets the floor at 13). The made floors answer as the rule says, on
+      both models: where the near rim meets them, with the rule's reading; whether a rug does nobody knows. The window is as wide at every angle as it was at the steep one.
+    - To close: the slow nod on a rug, and on the wood floor: `python -m kilo.logs floor` gives the reading at every
+      angle; if the two floors read by different rules, the rule needs the floor's kind.
+
+654. **The floor's echo lying is not held against the rule.**
+    - Gap: lying, the sensor is some 31 mm up and reads 63 to 75 mm (boots 57, 59); the learned rule gives 56. It is a
+      second height, which would help tell the echo's lateness from its angle, and the stage leaves it out: it takes
+      his height as standing (`cross/checks.h` height_at) and counts only readings taken standing.
+    - To close: his height by the posture he is in (`engine/posture.h` posture_moment for REST), in `height_at` and so in
+      the guard's rule too (today every reading is the floor's while he lies, item 637), then the lying readings as rows
+      of the same stage.
+
+655. **On a smooth floor he neither walks nor turns: the owner's decision.**
+    - Gap: the owner's wood floor answers only the steep look (item 630), and what that look hears lies under his nose,
+      in a strip narrower than his feet stand. A foot goes only onto ground known from where he stands, so on that floor
+      nothing is offered but looks: in boot 58 replayed with this build he sits 0 times, walks 0 mm and turns 0 degrees.
+      On a floor that gives no echo at all he walks, by the owner's earlier decision (item 615): the ground 15 cm about
+      his feet is taken on assumption after a silent steep look. So he explores a floor he cannot hear and stands on one
+      he hears a little of. No sensor of his can hear where his hind feet swing in a turn, on any floor (item 624).
+    - The choices: (a) as now: he stands and looks on a smooth floor; (b) the same assumption as on a silent floor, once
+      the steep look has answered all the way across at this stand: legs of some 8 cm and turns, and an edge straight
+      ahead is still heard 7 cm before his front feet, but one that runs along his way within some 20 degrees is not,
+      and none behind or beside him; (c) as (b) for walking only, his head held down as he goes, no turns. Recommended:
+      (b) on the floor, with the owner beside a table as today.
+    - To close: the owner's word; then `map/footing.cpp` (the assumption's rule) and the made tops again.
+
+656. **The shortest stride that carries him rests on five walks of one cycle.**
+    - Gap: `[loops.explore]` stride_least_mm 16: boot 58's walks pushed 8.9, 8.9, 13.0, 13.8 and 17.9 mm and went 2, 0,
+      6, 10 and 15 by the distance sensor on a wall 3.9 m ahead. Each was one cycle, with sits and stands between two
+      of them. `STEP_RESIDUAL` says nothing: no stretch had sight.
+    - To close: from 60 cm straight at a wall, head level: ten of the shortest steps, then ten at the walk's own stride
+      (`kilo.logs wall`).
+
+657. **The head's one owner: what has not run on him, and who never lets go.**
+    - Gap: a posture move no longer drives the pan and the tilt; the head is asked to the posture's own place by
+      `SET_HEAD` at the rate of his looks (`request/request.h` head_rest). Lying down, his head therefore reaches the
+      floor after his body does (0.7 s at 120 deg/s, 2 s while sight is in use), where it went down with the first
+      stage; the move was judged on the model with the head where it was. Not run on Kilo. A look of the laptop's or of
+      the measuring sweep stays in force until another look replaces it; the board's own posture changes (the
+      calibration pose, waking from limp) still move the head at the board's pace.
+    - To close: `JOINTS` of the head through the stands, sits and lie-downs of the next run: no more than the look's
+      rate in any second; whether he lies level with the head coming down late.
+
+658. **What his own look turns the beam onto is not what came close: judged by the beam's turn alone.**
+    - Gap: in the exploring mode a blue or red zone entered while his own look has just turned the beam (more than
+      `[loops.range]` own_sweep_deg in the window an approach is judged over, `perception/approach.h` beam_deg) gets no
+      look at it, no sit and no backing off (`guard/guard.h` GuardHost::looked_at). A hand that comes close in the same half second is taken for
+      what he looked at, until it comes into the red zone or the zone clears and is entered again.
+    - To close: `GUARD` records of the next runs: every blue entry left alone for this reason against the pictures.
+
+659. **The rear-up leans the same way every time and loads one servo past what it holds.**
+    - Gap: boot 59: five rear-ups by key A1, four stopped by the watch (roll 4.2 to 9.2 degrees off, always the same
+      way), two tumbles with three hard landings (462 deg/s, 3.4 g), two get-ups at the first try. The right hind
+      shoulder was asked 1.43 kg cm where a servo holds 0.90; the check let each play begin as a first try.
+    - To close: the centre of mass to his right as the recordings bound it (`[model.correction]` com_dy_mm), then the
+      rear-up's plan again; the owner's decision whether the key refuses until a try has held.
+
+660. **Thrown with nothing placed he begins anew, and adrift he waits by the clock.**
+    - Gap: after a lift or a fall with no placed landmark in his map he lets the map go at once and goes on by his steps
+      and the gyro (`map/estimate.cpp` thrown_off); adrift for `[loops.map]` adrift_most_s he lets the map go whatever
+      his pictures showed, where it counted only pictures that could be held against it. So a map from the card is let
+      go after two minutes in a dark room, where it would have been kept until there was light.
+    - To close: the first boot that starts with a map on the card in a dim room: whether two minutes were too few.
+
+661. **He startles once or twice in ten minutes with nothing near.**
+    - Gap: on the made smooth floor with walls 1.5 m off, nothing moving, he startled twice in ten minutes on the frozen
+      model and once on the live one (`kernel/host/tests/test_explore.cpp`, `test_a_smooth_floor`), each time cutting a
+      small move of a pause. Not followed up. The approach is judged over the ranges of a short window and counts the
+      beam's turn only from the first range in it (`perception/approach.cpp`): a range that appears after his head has
+      moved, beside one from where it was, may read as something closing fast.
+    - To close: the `APPROACH` records about those two startles; then the beam's turn over the whole window
+      (`Approach::beam_deg`, which the guard's rule already goes by) in place of the turn since the first range.

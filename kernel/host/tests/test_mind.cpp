@@ -769,14 +769,17 @@ void test_a_rush_startles(const char* during, uint8_t reason, bool (*enter)(KeyR
   }
 }
 
-// The guard has had him sit (something close as he stood): a rush is the lean back he has, and he stays sitting.
+// In the random mode the guard has had him sit (something close as he stood): a rush is the lean back he has, and he
+// stays sitting. (The mode is begun by its key: the guard's sit starts nothing of the behaviour.)
 void test_a_rush_at_him_sat_down() {
   MindConfig cfg = MindRig::remote_cfg();
   cfg.seed = 7;
   KeyRig r(cfg);
   CHECK(stand_up(r));
-  r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
-  r.body.dist_mm = 110;
+  r.press(0xE0);  // A5
+  CHECK(r.until([](KeyRig& k) { return k.mind.behaviour_active(); }, 2000));
+  // (asked as the guard asks it: with a reading the mode's own first choice may have sat him before the guard does)
+  r.mind.sit_and_behave();
   CHECK(r.until([](KeyRig& k) { return k.mind.sitting_variant() && k.mind.alive().sitting() && !k.mind.intent().active(); }, 10000));
   r.body.dist_mm = 0;
   r.run_ms(3000);
@@ -1732,7 +1735,8 @@ void test_pose_from_the_stream() {
     CHECK(poses.back().payload.size() == sizeof(kilo_pose_t) &&
           std::memcmp(poses.back().payload.data(), &sent.key, sizeof(kilo_pose_t)) == 0);
   const state::Sent::Own end = sent.at(sent.key.tick);
-  CHECK(end.pan() == (double)sent.key.head[0] / 16 && end.tilt() == (double)sent.key.head[1] / 16 && end.ahead_mm == 0);
+  // (a posture move's keys leave the pan and the tilt to whoever holds the head: request/request.h, one owner of the head)
+  CHECK(sent.key.head[0] == (int16_t)KILO_HEAD_NOT_HELD && sent.key.head[1] == (int16_t)KILO_HEAD_NOT_HELD && end.ahead_mm == 0);
   double d = 0;
   CHECK(sent.joint_deg(3, &d) && d == (double)sent.key.leg[0] / 16);
   CHECK(sent.joint_deg(10, &d) && d == (double)sent.key.leg[7] / 16 && !sent.joint_deg(2, &d));
@@ -1740,11 +1744,76 @@ void test_pose_from_the_stream() {
 
 }  // namespace
 
+// One owner of the head (request/request.h). A posture move's keys do not drive the pan and the tilt: with no look in
+// force the head is asked to where the posture has it, by SET_HEAD at the rate of his looks, as the move begins; with a
+// look in force it stays where the look has it; and when the look's asker lets go it goes back the same way. (Boot 58:
+// every stand and sit swung the head with the legs, 80 degrees in half a second.)
+void test_the_head_has_one_owner() {
+  MindConfig cfg;
+  cfg.remote = true;
+  Rig r(cfg);
+  struct Head {
+    int16_t pan, tilt;
+    uint16_t dps;
+  };
+  const auto goal = [&](Head* h) {
+    const Goal* g = r.mind.link().goal(KILO_MSG_SET_HEAD);
+    if (g == nullptr) return false;
+    kilo_set_head_t m;
+    memcpy(&m, g->payload, sizeof m);
+    *h = {m.pan, m.tilt, m.max_speed_dps};
+    return m.mode == KILO_HEAD_MODE_HOLD;
+  };
+  // the keys of every POSE sent from `from` on leave the pan and the tilt to whoever holds the head
+  const auto head_left = [&](size_t from, size_t* n) {
+    const auto poses = r.body.of(KILO_MSG_POSE);
+    bool left = true;
+    for (size_t i = from; i < poses.size(); i++) {
+      kilo_pose_t k;
+      memcpy(&k, poses[i].payload.data(), sizeof k);
+      left = left && k.head[0] == (int16_t)KILO_HEAD_NOT_HELD && k.head[1] == (int16_t)KILO_HEAD_NOT_HELD;
+    }
+    *n = poses.size() - from;
+    return left;
+  };
+  const double rate = r.mind.look_dps();
+  // B6: no look in force, so the head is asked straight ahead at the rate of his looks
+  size_t before = r.body.count(KILO_MSG_POSE), n = 0;
+  r.body.event(KILO_EVENT_IR_KEY, 0x02);
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  Head h = {};
+  CHECKF(goal(&h) && h.pan == 0 && h.tilt == 0 && h.dps == (uint16_t)std::lround(rate), "no look in force: the head asked to %d, %d at %u deg/s (his looks: %.0f)", h.pan / 16, h.tilt / 16, h.dps, rate);
+  CHECK(!r.mind.requests().head_asked());
+  // a look in force: A7 lays him down, and the head stays where the look has it
+  CHECK(r.mind.requests().ask(request::Request::head(request::Asker::Laptop, 30, -20)).accepted && r.mind.requests().head_asked());
+  r.run_ms(500);
+  before = r.body.count(KILO_MSG_POSE);
+  r.body.event(KILO_EVENT_IR_KEY, 0xA2);
+  CHECK(r.until_posture(KILO_POSTURE_REST));
+  CHECKF(head_left(before, &n) && n > 0, "the way down: %zu keys, the head left to its holder", n);
+  CHECKF(goal(&h) && h.pan == 30 * 16 && h.tilt == -20 * 16, "a look in force: the head held at %d, %d", h.pan / 16, h.tilt / 16);
+  // its asker lets go: the head to where the posture he lies in has it, at the rate of his looks
+  r.mind.requests().head_release(request::Asker::Guard);
+  CHECKF(r.mind.requests().head_asked(), "another's look is not let go by whoever asks");
+  r.mind.requests().head_release(request::Asker::Laptop);
+  const int row = engine::posture_row(KILO_POSTURE_REST);
+  CHECKF(!r.mind.requests().head_asked() && goal(&h) && h.pan == engine::kPostureRows[row].ang[engine::kPan] * 16 && h.tilt == engine::kPostureRows[row].ang[engine::kTilt] * 16 &&
+             h.dps == (uint16_t)std::lround(rate),
+         "let go: the head asked to %d, %d at %u deg/s", h.pan / 16, h.tilt / 16, h.dps);
+  // B6 from lying: the stand-up's keys leave the head, which is asked straight ahead again
+  before = r.body.count(KILO_MSG_POSE);
+  r.body.event(KILO_EVENT_IR_KEY, 0x02);
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  CHECKF(head_left(before, &n) && n > 0, "the stand-up: %zu keys, the head left to its holder", n);
+  CHECKF(goal(&h) && h.pan == 0 && h.tilt == 0 && h.dps == (uint16_t)std::lround(rate), "standing: the head asked to %d, %d at %u deg/s", h.pan / 16, h.tilt / 16, h.dps);
+}
+
 int main() {
   std::printf("sizeof(Mind) %zu B\n", sizeof(Mind));
   g_keys = shared_by_cases<KeyTally>();
   std::vector<Case> cases = {
       CASE(test_body_reading_after_each_boot),
+      CASE(test_the_head_has_one_owner),
       CASE(test_remote_through_the_mind),
       CASE(test_behaviour_through_the_mind),
       CASE(test_behaviour_from_the_remote),

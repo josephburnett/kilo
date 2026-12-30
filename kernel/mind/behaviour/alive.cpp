@@ -96,7 +96,7 @@ void Alive::enter(intent::State v, double now) {
 }
 
 void Alive::stop() {
-  if (looked_) req_.ask(request::Request::head(request::Asker::Idle, 0, 0));  // the sitting looks: the head back to straight ahead
+  if (looked_) req_.head_release(request::Asker::Idle);  // the sitting looks: the head back to where the posture has it
   looked_ = false;
   drawn_ = false;  // a move drawn, not yet played: not played
   drawn_scale_ = 1.0;
@@ -862,7 +862,7 @@ bool Alive::play_move(AliveMove m, double now, bool standing) {
   return true;
 }
 
-void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
+void Alive::poll(double now, Mode mode, bool moving, bool hold, bool calm, double head_pan, double head_tilt, uint8_t asked,
                  const state::Sensed& sensed) {
   const uint8_t where = sensed.where();
   head_pan_ = head_pan;
@@ -901,6 +901,7 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
     enter(v, now);
   }
   if (held_ == intent::State::Unknown) return;  // no posture held to move from: nothing
+  if (hold) return;  // (nothing new begins, no look either; what plays goes on to its end)
   const BodyState& b = link_.state();
   bool idle = b.has_telemetry && b.telemetry.mode == KILO_MODE_IDLE;
   // held or pushed off the posture he plays nothing by himself; a trick asked for plays

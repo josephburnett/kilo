@@ -212,6 +212,8 @@ void Requests::play_ended(const tricks::PlayResult& r, uint8_t end_posture) {
   const bool there = r.state == tricks::PlayState::Done && (r.reason == tricks::kDone || r.reason == tricks::kStopped);
   if (asking_ != nullptr)
     asking_->play_ended(there, there ? end_posture : state::kNoPosture, ours ? asker : state::kNobody);
+  // (a move that had the head has let go of it: with no look in force it goes to the posture's own, at the rate of his looks)
+  if (there) head_rest(end_posture);
   if (!ours) return;
   char name[24];
   format(name, sizeof name, "%s", owner_.play_name());
@@ -475,9 +477,25 @@ Answer Requests::head(const Request& r) {
   if (owner_.linkless()) return refuse(KILO_KEY_REASON_HELD, state::Owner::words(owner_.holder()));
   if (owner_.laptop() && r.who != Asker::Laptop) return refuse(KILO_KEY_REASON_LAPTOP, state::Owner::words(KILO_ACTIVITY_LAPTOP));
   if (!client_look(link_, r.pan, r.tilt, r.dps > 0 ? r.dps : head_rate())) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_HEAD");
+  head_asked_ = true, head_by_ = r.who;
   Answer a;
   a.accepted = true;
   return a;
+}
+
+void Requests::head_rest(uint8_t posture) {
+  if (head_asked_ || owner_.maintenance() || owner_.linkless() || owner_.laptop()) return;
+  const int row = engine::posture_row(posture);
+  if (row < 0) return;
+  client_look(link_, engine::kPostureRows[row].ang[engine::kPan], engine::kPostureRows[row].ang[engine::kTilt], head_rate());
+}
+
+void Requests::head_release(Asker who) {
+  if (!head_asked_ || head_by_ != who) return;
+  head_asked_ = false;
+  // (where he is, or is on his way to: what was last asked of his body, else what the estimate has him in)
+  const uint8_t asked = asking_ != nullptr ? asking_->now().posture : state::kNoPosture;
+  head_rest(asked != state::kNoPosture ? asked : sensed_ != nullptr ? sensed_->where() : (uint8_t)KILO_POSTURE_STAND);
 }
 
 namespace {
@@ -550,6 +568,8 @@ Answer Requests::be(Asker who, intent::State goal, int8_t balance, const char* w
   else if (down != nullptr) a = refuse(KILO_KEY_REASON_FALLEN, down);
   else if (reading_.failed() && (goal != intent::State::Resting || reading_.limp())) a = unbelieved(false);  // (settling, it waits for him to come to rest)
   else a = pose(r, goal, balance, words, tempo, false);
+  // (the head goes there by itself, at the rate of his looks, unless a look is in force: the move does not drive it)
+  if (a.accepted) head_rest(r.posture);
   record(r, a, name_of(r));
   note();
   return a;

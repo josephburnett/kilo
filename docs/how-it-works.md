@@ -1243,7 +1243,12 @@ same on Kilo and over a recording. Its state is where he is and the map.
   that picture he does not know where he is, at once: he is adrift in the
   map he had, exactly as at a start with a map from the card, what he
   followed is let go, and the piece he makes meanwhile is let go when a
-  picture's looks find him in the map again (`WHERE` says `THROWN`). That
+  picture's looks find him in the map again (`WHERE` says `THROWN`). A map
+  with no placed landmark has nothing he could find himself by: thrown with
+  such a map he lets it go at once (`WHERE` `LET_GO`) and begins anew from
+  where he is, as at a start. And adrift for `adrift_most_s`, by the clock
+  whatever his pictures show (a dark room gives none he could use), he lets
+  the map go too. That
   piece does not use up the map he is looking for himself in: when the map
   is full it takes the place of no more of its keyframes than an adjustment
   holds (`adjust_keys`), those furthest from where he last knew himself to
@@ -1325,22 +1330,49 @@ no echo, or one from beyond, the nearest ground that should have answered
 (where the cone's near rim meets the floor) is marked as a place the floor
 may end. What the floor's echo is, is one rule that everything goes by
 (`state/view.h` `floor_echo`: the range and so the guard, the grid, the
-floor about his feet, the looks that are chosen): for the beam as the neck
-has it and the sensor as high as he stands, a reading from three quarters
-of where the cone's near rim meets the floor, and no further than where its
-far rim does (or than the shallowest way the model has a floor answer) and
-a little more, is the floor's; nearer, something stands before the floor.
-That window is wide, for whoever must not take the floor for a thing (the
-guard). What says "a foot may go there" is narrower (`FloorEcho::own`): the
-floor he stands on is level with his feet, so its first echo comes from the
-cone's near rim and from nowhere else, and a reading is that floor's own
-only within `[loops.grid] floor_off_pct` of the rim. A wall or a hand just
-beyond an edge, and ground that lies lower than his feet, answer from inside
-the wide window and outside the narrow one: they are neither floor nor
-silence. Ground lower than his feet by less than that share of the sensor's
-height (7 to 8 mm) he cannot tell from his floor. A floor counts as silent,
-and is then walked on assumption, only when nothing at all answers from the
-wide window.
+floor about his feet, the looks that are chosen), for the beam as the neck
+has it and the sensor as high as he stands. What the sensor reads of a
+floor is learned from his recordings (`[learning]` floor_heard and
+floor_learn, `kernel/mind/learn/floor.h`; `python -m kilo.logs floor`): the
+way from the sensor to the floor along one ray of its cone
+(`[model.sensor] floor_answer_deg` off the axis) and `floor_late_mm` more.
+The run made for it is the slow nod (`kilo measure nod --host`,
+`measure/head_sweep.h`): standing on a floor with nothing near, the head
+from level to fully down and back three times, straight ahead and to each
+side, so that the floor is read at every angle the neck reaches. A reading
+no more than `floor_under_mm` nearer and `floor_over_mm` further than the
+rule says is the echo of the floor he stands on (`FloorEcho::own`): that
+window is the spread the recorded readings had about the rule, and it is
+what says "a foot may go there". For whoever must not take the floor for a
+thing (the guard) the window is wider: from three quarters of where the
+cone's near rim meets the floor (nothing of a floor answers from nearer) to
+the furthest a floor's echo is expected from and a little more; nearer,
+something stands before the floor. A wall or a hand just beyond an edge,
+and ground that lies lower than his feet, answer from inside the wide
+window and outside the narrow one unless they happen to read as his floor
+does: they are neither floor nor silence. A floor counts as silent, and is
+then walked on assumption, only when nothing at all answers from the wide
+window.
+
+What the recordings tell and what they do not. They give one curve: the
+reading against how steeply the beam looks. On the owner's wood floor,
+standing, a beam 50 to 62 degrees below level read 119 down to 101 mm where
+the cone's near rim meets the floor at 65 to 72 (boot 58); a flatter beam
+got no echo of the floor. The part of the cone that answers, the sensor's
+own zero, and where the sensor sits in the head each move that curve the
+same way over the angles a neck reaches, so the learned numbers hold all
+three together, and where on the floor the echo comes from is not known.
+The steps the readings come in (4.3 mm: half a wave of the sensor's sound)
+say the echo is weak and timed some waves late, which is what a smooth
+floor would give if it answered from straight below the sensor and not
+from ahead of it. So the place taken as heard is the nearest the model's
+cone allows, where its near rim meets the floor, and a floor's echo is
+never taken to say more ground than that. A towel slid over the floor
+towards him while he looks down would settle it (worklist 652). The beam's
+own angle is worked out from his body's attitude, which is what the tilt
+sensor reads less what it reads when he stands level (`state/view.h`
+`beam_of`, `body_attitude`): the same for the guard's beam and the
+estimator's.
 Landmarks
 whose place is known well, while he follows them in his pictures: on the
 floor they free their cell, above it and no higher than he is they block
@@ -1522,9 +1554,23 @@ A look's rate: while sight follows points the head turns no faster than a
 share (`[loops.explore] look_blur_share`) of the rate at which a picture is
 smeared as far as `[model.follow] blur_px` in the time the sensor gathers
 light (`vision::follow_dps`); in a dim room about 40 degrees a second. Every
-`SET_HEAD` of the mind is asked of the request path. The board holds a look
-while a move of his own that plays has the head; the mode begins no act
-then, and its idle moves come in its pauses. A look is over when the head
+`SET_HEAD` of the mind is asked of the request path, and the head has one
+owner at a time (`request/request.h` `head_asked`, `head_release`). A look
+asked is in force until another replaces it or its asker lets go (the mode
+that asked it ends, the guard's zone clears). While one is in force, a
+posture move and the way out of a stopped move leave the head where the
+look has it: their keys do not drive the pan and the tilt. With none in
+force the head goes to where the posture he is in, or is asked into, has
+it, by the same `SET_HEAD` at the rate of his looks: never with the legs in
+the legs' time (the board's own pace for a posture is 150 degrees a
+second). A trick's own frames have the head while it plays, and when it
+ends the head goes back the same way. The board holds a look while a move
+of his own that plays has the head; the mode begins no act then. Its idle
+moves come only in its pauses: while an act is under way or due the alive
+layer begins nothing, and one of its moves that still plays when a pause
+ends plays to its end, since an act begins only when nothing of his plays.
+A look begins when he stands (he is stood up first) and is over when
+something sits him down: what a look down hears is heard from standing. A look is over when the head
 is believed where it was asked, or has stopped at its limit, not by the clock.
 
 The check against a source: before a reading is put in, what the grid had

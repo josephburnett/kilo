@@ -731,6 +731,21 @@ share_tol = 0.02               # ...and a servo's share, or the lens
 rounds = 30                    # the fit goes round this often at most
 draws = 100                    # its spread is over the stretches drawn again this many times
 
+# The floor's echo learned from his recordings (kernel/mind/learn/floor.h, on the laptop only). Chosen by hand.
+[loops.floor]
+level_deg = 3.0                # deg: a reading counts while he stands in the standing posture: his legs put out, and his attitude, this near that posture's own
+band = [0.75, 2.0]             # ... and reads from this share of where the cone's near rim meets the floor up to this many times where its axis does: nearer is a thing, further the room beyond
+readings_min = 40              # a boot says the floor's echo from this many such readings ...
+span_min_deg = 10.0            # deg: ...and which part of the cone answers only when the beam looked down over at least this much; else that is the model's
+gap_s = 2.0                    # s: readings further apart than this are of another look down
+answer_deg = [-25.0, 20.0, 0.25]  # deg: the part of the cone that answers is looked for from the first to the second, off the beam's axis, by steps of the third
+band_pct = 2.5                 # %: the window about the rule holds all but this share of the readings on each side
+draws = 200                    # the spread of the fit is over the looks down drawn again this many times
+answer_tol_deg = 1.0           # deg: the model's answering part is another than the recordings' from this on ...
+late_tol_mm = 2.0              # mm: ...and how much later the echo reads, and each side of the window
+left_most_mm = 10.0            # mm: a boot says the floor's echo when its rule leaves at most this a reading: else what it read was not one floor
+boots_min = 1                  # the floor's echo is written from this many boots on: one boot's readings are nearer the truth than a geometry nothing measured, and it is told as resting on few
+
 # The model's numbers found by prediction: what he was sent replayed on the dynamics against what the tilt sensor read
 # (kernel/mind/learn/fit.h, on the laptop only). First each number a fit may change: the step its slope is taken over
 # either side, and the least and the most that is plausible for him. All chosen by hand; block_pm_scale from made-up runs.
@@ -1027,6 +1042,8 @@ sweep_pan_deg = 60             # deg: the head's slow sweep (measure/head_sweep.
 sweep_tilt_deg = 20            # deg: ...and nods this far up and down
 sweep_dps = 15                 # deg/s: ...this fast: his pictures then smear under [model.points] blur_px at his longest exposure (16 ms: 22 deg/s), so points are followed all the way
 sweep_hold_s = 1.0             # s: ...and it is still this long at each end
+nod_pan_deg = 30               # deg: the slow nod (measure/head_sweep.h) is made straight ahead and with the head this far to each side ...
+nod_dps = 10                   # deg/s: ...this fast: the distance sensor reads every 80 ms, so the beam moves under a degree between two readings
 touch_mm = 0.1                 # mm: a foot this close to the plane of the others stands on it
 crossing_front_mm = 8          # mm: the model's crossing, the feet's x where he tips onto a lifted front foot, flat ...
 crossing_back_mm = 8           # mm: ...onto a lifted back foot ...
@@ -1342,7 +1359,7 @@ range_floor_mm = 30.0           # a landmark lower than this is a mark on the fl
 range_min = 3                  # landmarks in the beam that must lie at one distance (to range_sd_pct) for the reading to say how large the map is
 look_bits = 48                 # of the 256 bits of a look this many may differ for two to be the same thing ...
 look_lead_bits = 16            # ... and the next best must differ by this many more
-adrift_most_s = 120.0          # s: adrift in a map he began with (the card's) for this long of pictures that could be held against it, he lets it go and the piece he has made since is his map. CHOSEN (item 569)
+adrift_most_s = 120.0          # s: adrift in a map he began with (the card's) or had before something threw him for this long, by the clock, he lets it go and the piece he has made since is his map. CHOSEN (item 569)
 no_card_s = 5.0                # s: no card for this long since it was first asked for: he begins without one, with no map (a card that comes later has its map read then). CHOSEN: longer than the card takes to answer after the power comes on
 save_every_s = 30               # s: the map goes onto the card when a keyframe was taken, no more often than this (and when he goes limp or into maintenance)
 found_min = 10                 # landmarks of a keyframe whose looks a picture must hold, and which must land where one place of his puts them, for him to be there
@@ -1365,8 +1382,7 @@ free_decay_s = 120.0           # s: ... and its evidence that nothing stands the
 clear_deg = 5.0                # deg: the beam clears cells this far to each side of its axis (its cone is wider: a thing in the cone's rim may give the echo)
 block_deg = 4.0                # deg: ... and blocks them this far to each side where it ended
 clear_short_mm = 60.0          # mm: the beam clears up to this much before its echo
-floor_far_pct = 15.0           # a reading at a floor-looking tilt is the floor's up to this share beyond where the far rim of the cone meets the floor
-floor_off_pct = 10.0           # ... and it is the echo of the floor he stands on, which says a foot may go there, only within this share of where the cone's near rim meets that floor (state/view.h FloorEcho::own): a wall or a hand beyond an edge and ground lower than his feet answer from elsewhere. Ground lower by less than this share of the sensor's height (65 to 76 mm up at the three looks: 7 to 8 mm) reads as his floor. CHOSEN: the sensor's noise (6 mm at most, [sources.ultrasonic]), his height to some 3 mm and the beam's angle to some 3 degrees come to 8 to 13 mm at the three looks; whether his sensor's first echo of a real floor comes from the cone's rim, as the model has it, is not measured (item 633)
+floor_far_pct = 15.0           # a reading at a floor-looking tilt is the floor's, for the guard, up to this share beyond the furthest the floor's echo is expected from (where the cone's far rim meets the floor, or the furthest his recordings show it read: state/view.h floor_echo)
 jump_mm = 30.0                 # mm: where he is moved further than this between two pictures beyond what his steps carry him (he found himself, the map's size was told anew): what he took for floor he took from another place, and it is floor no more until it is heard, seen or stood on again
 landmark_sd_mm = 30.0          # mm: a landmark tells the grid once its place is known this well
 landmarks_a_picture = 64       # landmarks gone over each picture
@@ -1424,12 +1440,13 @@ looked_s = 60.0                # s: ... and for this long: then that way is to b
 turn_deg = [60.0, 120.0, 180.0]  # deg: the turns on the spot he chooses among, each way
 turn_share = 0.4               # a cell a turn brings within the head's reach counts this share of a cell: it is still to be looked at
 turn_dps = 12.0                # deg/s: how fast a turn on the spot turns him, for what a turn costs
-walk_mm_s = 40.0               # mm/s: the walk's speed asked for; slower, down to the walk's shortest stride a cycle ([loops.walk] stride_min_mm: 8 mm/s), only on a floor that answers the steep look alone, where the floor he knows ahead is short (map/footing.h footing_leg)
+walk_mm_s = 40.0               # mm/s: the walk's speed asked for; slower, down to the shortest stride that carries him a cycle (stride_least_mm: 17 mm/s), only on a floor that answers the steep look alone, where the floor he knows ahead is short (map/footing.h footing_leg)
 aim_deg = 8.0                  # deg: a walk's target further off his heading than this is turned to first
 settle_s = 1.2                 # s: after a walk or a turn before the next act: he stands still and the estimate settles
 margin_mm = 30.0               # mm: room kept between the swing of his feet in a turn and anything blocked or a floor that ends, beside what he is unsure of his place
 leg_most_mm = 250.0            # mm: a walk no longer than this before he looks again
 leg_least_mm = 40.0            # mm: ... and no shorter, at walk_mm_s (slower in proportion: a second's walk): nearer a border of the floor he knows he is at it. CHOSEN: a step and a half; what one look down hears, less its margins, is often no more
+stride_least_mm = 16.0         # mm: the shortest stride he walks with in this mode: a leg is walked no slower than this a cycle of the walk (17 mm/s), and where the floor he knows holds no such leg he looks again. Shorter strides his feet push and he does not go: [standing]
 back_mm = 120.0                # mm: a leg straight back, over ground his own feet have stood on and no other, is no longer than this: far enough that what he stood too near to turn away from is then further off than the distance guard's blue. CHOSEN (item 622)
 arrive_mm = 25.0               # mm: nearer the target than this he is there
 stop_short_mm = 30.0           # mm: the walk's stop is asked this far before the target: the stop's own way at walk_mm_s (slower in proportion)
@@ -2068,7 +2085,8 @@ damping_g_s = 15000.0
 # The ultrasonic sensor in the head (the distance guard, kernel/mind/guard):
 # its height above the floor standing (taken a little low), and the beam's
 # downward tilt past which the floor is in view. Where its front is from the neck (ahead, left, up: the head's own frame,
-# state/view.h), and how far off its axis it still hears an echo.
+# state/view.h), and how far off its axis it still hears an echo. What it reads of a floor it looks down at is learned
+# from his recordings (learned.toml [model.sensor], state/view.h floor_echo).
 [model.sensor]
 ultrasonic_floor_tilt_deg = 12
 ultrasonic_place_mm = [38.0, 0.0, -19.0]

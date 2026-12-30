@@ -8,6 +8,8 @@
 #include <vector>
 #include <stdio.h>
 #include <string.h>
+#include "learn/floor.h"
+#include "learn/gathered.h"
 #include "learn/lag.h"
 #include "learn/neck.h"
 #include "proto/kilo_names.h"
@@ -90,6 +92,33 @@ int kl_neck_pairs(const void* r, int motions_only, int steady_only, const double
             {said[i].turn[0], said[i].turn[1], said[i].turn[2]}};
   }
   return (int)said.size();
+}
+
+int kl_floor_of(const void* r, const double* with, kl_floor* o) {
+  const auto body = std::make_unique<state::Body>(power::spec_moves());
+  const learn::Gathered g(rec(r), *body);
+  const learn::FloorSeen seen = learn::floor_seen(g);
+  const learn::FloorFit f = learn::floor_fit(*body, seen);
+  *o = {};
+  o->looked = seen.looked, o->readings = (int32_t)seen.heard.size(), o->looks = seen.looks, o->down_lo = seen.down_lo, o->down_hi = seen.down_hi;
+  o->any = f.any, o->told_answer = f.told_answer;
+  o->is[0] = f.is.answer, o->is[1] = f.is.late, o->sd[0] = f.sd.answer, o->sd[1] = f.sd.late;
+  o->under = f.under, o->over = f.over, o->left_mm = f.left_mm, o->left_model_mm = f.left_model_mm, o->tied = f.tied;
+  o->left_with_mm = with != nullptr ? learn::floor_leaves(*body, seen, {with[0], with[1]}) : NAN;
+  return 1;
+}
+
+int kl_floor_heard_of(const void* r, const double* with, kl_floor_heard* o, int cap) {
+  const auto body = std::make_unique<state::Body>(power::spec_moves());
+  const learn::Gathered g(rec(r), *body);
+  const learn::FloorSeen seen = learn::floor_seen(g);
+  const learn::FloorRule rule = with != nullptr ? learn::FloorRule{with[0], with[1]} : learn::FloorRule::of(body->numbers);
+  int n = 0;
+  for (const learn::FloorHeard& h : seen.heard) {
+    if (n++ >= cap) continue;
+    o[n - 1] = {h.at_us / 1e6, h.mm, h.down, h.high, state::floor_reads(*body, h.down, h.high, rule.answer, rule.late), h.look};
+  }
+  return n;
 }
 
 int kl_quiets(const void* r, kl_quiet* o, int cap) {

@@ -68,7 +68,7 @@ struct Sounding {
   bool any = false;            // ... and was the echo of the floor he stands on (FloorEcho::own); then where it came from, as it lies from him:
   double ahead = 0, left = 0;  // mm from his body's origin
   double from_ahead = 0, from_left = 0;  // ... and the sensor, over the floor
-  double reading = 0;          // mm along the beam
+  double reading = 0;          // mm from the sensor to that place (the cone's near rim: state/view.h FloorEcho::ground)
   double swept_deg = 0;        // how far the head has moved since the picture before: the beam was somewhere between
 };
 
@@ -140,8 +140,8 @@ double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool 
 // further, and what he goes before a stale place is seen to be one ([loops.explore] fresh_s): each is shorter the slower
 // he walks, since the walk's stride goes by its speed (engine/gait.h). So on a floor that does not answer the shallow
 // look (heard_near), where what he hears ahead is short, he walks slower: the fastest, up to [loops.explore] walk_mm_s, at which it
-// holds the least leg (leg_least_mm at walk_mm_s, shorter in proportion), and no slower than the walk's shortest stride
-// makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where the shallow look
+// holds the least leg (leg_least_mm at walk_mm_s, shorter in proportion), and no slower than the shortest stride that
+// carries him makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where the shallow look
 // is answered, a missing shallow echo says the floor may end. mm 0: no leg.
 struct Leg {
   double mm_s = 0, mm = 0;
@@ -154,7 +154,8 @@ bool leg_worth(const ModelNumbers& n, const Leg& leg, double go);
 // look no faster than makes `go` a least leg (a leg chosen when the floor he knew was shorter is walked as slowly as
 // it was chosen for, however far that floor holds his feet by the time it begins).
 double leg_mm_s(const ModelNumbers& n, const Footing& f, const Leg& leg, double go);
-// The slowest he walks: the walk's shortest stride ([loops.walk] stride_min_mm) a cycle of the gait.
+// The slowest he walks: the shortest stride his recordings show carries him ([loops.explore] stride_least_mm) a cycle of
+// the gait. Shorter ones his feet push and he does not go (the walker's own least, [loops.walk] stride_min_mm, is one).
 double walk_least_mm_s(const ModelNumbers& n);
 // What a leg's lengths come to at a speed: [loops.explore] leg_least_mm, stop_short_mm and the like are as long at
 // walk_mm_s and shorter in proportion below it (a stride, and so the stop's own way, goes by the speed).

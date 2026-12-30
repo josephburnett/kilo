@@ -456,6 +456,14 @@ bool Mind::may_back(double mm) {
   return floor != nullptr && map::footing_ahead(kilo_.body.numbers, *floor, mm, true) >= mm;
 }
 
+// The beam has just been turned onto what it reads by a look of the exploring mode: his head's own move took it further
+// than [loops.range] own_sweep_deg within the time an approach is judged over (perception/approach.h: past that the
+// readings are of different things). He looked at it, it did not come.
+bool Mind::looked_at() {
+  return exploring() && req_.head_asked() && req_.head_asker() == KILO_REQUEST_ASKER_BEHAVIOUR &&
+         kilo_.now.sensed.approach.beam_deg() > kilo_.body.numbers.loops.range.own_sweep_deg;
+}
+
 bool Mind::known_thing() {
   return exploring() && map::around_fresh(*kilo_.around, clock_.now_us(), kilo_.body.numbers) && !kilo_.around->here.lost && kilo_.around->range_known;
 }
@@ -554,10 +562,11 @@ void Mind::poll() {
                                                                         : behaviour::Alive::Mode::Off;
     // what was asked and where the estimate has him; a posture move, the get-up, a walk or a key's action
     // (a trick being made, a walk being stopped ...) has the body: the layer waits
-    // ... and so while an act of the exploring mode is under way (behaviour/explore.h): its pauses are the layer's
+    // While an act of the exploring mode is under way or due (behaviour/explore.h) the layer begins nothing: its small
+    // moves come in the mode's pauses, and one that still plays when a pause ends plays to its end (the act waits for it).
     const state::Footing* floor = exploring() ? footing() : nullptr;
     alive_.set_exploring(exploring(), floor != nullptr && map::footing_about(kilo_.body.numbers, *floor) >= kilo_.body.numbers.loops.footing.trick_room_mm);
-    alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.alive_waits() || (exploring() && runner_.context().data.acting), calm, head_held(2),
+    alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.alive_waits(), exploring() && runner_.context().data.acting, calm, head_held(2),
                 head_held(4), kilo_.now.asked.now().posture, kilo_.now.sensed);
   }
   lap("the alive layer (a trick made)");
@@ -1671,14 +1680,17 @@ bool Mind::sweep_look(const measure::SweepLook& look) {
 
 bool Mind::sweep_sight(bool on) { return req_.ask(request::Request::seeing(request::Asker::Measure, on)).accepted; }
 
-// (`head_sweep` is no trick: the head's slow sweep, measure/head_sweep.h, asked the same way so that no message is added for it)
+// (`head_sweep` and `head_nod` are no tricks: the head's slow sweep and nod, measure/head_sweep.h, asked the same way so that no message is added for them)
 const char* Mind::laptop_trick(const char* name) {
-  if (str_eq(name, "head_sweep")) {
+  const bool nod = str_eq(name, "head_nod");
+  if (nod || str_eq(name, "head_sweep")) {
     if (kilo_.now.owner.maintenance()) return state::Owner::words(KILO_ACTIVITY_MAINTENANCE);
     if (kilo_.now.owner.limp() || kilo_.now.owner.asleep()) return "he is limp or asleep: the head is not held";
     if (kilo_.now.owner.trick() || kilo_.now.owner.walking() || kilo_.now.owner.posing() || kilo_.now.owner.measuring()) return "he is moving";
     if (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) return "the exploring mode has his head: end it first";
-    return sweep_.begin(clock_.now_us());
+    // (the nod is read against how high he stands: learn/floor.h)
+    if (nod && kilo_.now.sensed.is() != intent::State::Standing) return "he does not stand: press B6 first";
+    return sweep_.begin(clock_.now_us(), nod ? measure::Looks::Nod : measure::Looks::Sweep);
   }
   if (kilo_.now.owner.maintenance() && engine::find_trick(name) >= 0) {
     remote_.laptop_trick(name);  // recorded as refused
@@ -1799,14 +1811,14 @@ void Mind::sit_and_behave() {
     req_.posture(request::Asker::Guard, "sit", -1, "guard");
     return;
   }
-  sitting_variant_ = true;
   if (behaviour_active()) {
+    sitting_variant_ = true;
     runner_.context().data.forget_goals();  // the tree re-asserts its posture, now as a sit
     req_.posture(request::Asker::Guard, "sit", -1, "guard");
     return;
   }
-  const char* what = nullptr;
-  if (runner_hook_.start(request::Asker::Guard, false, &what)) req_.posture(request::Asker::Guard, "sit", -1, "guard");
+  // No mode is on: he sits, and that is all. Nothing of the behaviour runs until a key starts it (A5, C7).
+  req_.posture(request::Asker::Guard, "sit", -1, "guard");
 }
 
 // ---- the self-measurement, as the remote starts it (C5 twice) --------------------------------
@@ -1850,6 +1862,8 @@ void Mind::RunnerHook::stop() {
   m_.behaviour_mode();
   m_.alive_.stop();
   m_.sitting_variant_ = false;
+  // (the mode's last look is over with it: the head back to where his posture has it, at the rate of his looks)
+  m_.req_.head_release(request::Asker::Behaviour);
 }
 
 // C7 while he explores: a look around now (behaviour/explore.h).
@@ -1876,6 +1890,8 @@ void Mind::explore(bool on, uint8_t why) {
   }
   sight_asked_as_ = 0;  // (on: sight_rules asks, now and whenever what refused it is over)
   if (!on && (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) != 0) sight_wanted(false);
+  // (the mode's last look is over with it: the head back to where his posture has it, at the rate of his looks)
+  if (!on) req_.head_release(request::Asker::Behaviour);
 }
 
 // A5 while the runner runs: one of the alive layer's tricks (behaviour/alive.h).
@@ -1959,6 +1975,11 @@ void Mind::Body::walk_stop() {
 bool Mind::Body::standing() {
   const state::Owner& o = m_.kilo_.now.owner;
   return m_.still() == intent::State::Standing && !o.posing() && !o.trick();
+}
+
+bool Mind::Body::sat() {
+  const uint8_t asked = m_.kilo_.now.asked.now().posture;
+  return asked == KILO_POSTURE_SIT || asked == KILO_POSTURE_REST;
 }
 
 // (a small move of his own has his head while it plays: an act waits for its end)

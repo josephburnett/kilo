@@ -42,6 +42,10 @@ bool way_out(const tricks::Trick& t, uint8_t speed_q6, const Prediction& p, uint
   }
   out->speed_q6 = tricks::kSpeedUnity;
   if (!posture_moment(t.end_posture, &out->at[0]) || !posture_frame(t.end_posture, (int)ticks, &out->frames[0])) return false;
+  // (straight back his legs and tail go in the stop's time; his head is let go by the keys sent, which go by where he
+  // is at each frame's end: a look in force has it, or it goes to the posture's own at the rate of his looks,
+  // request/request.h head_rest, never in the legs' time. The frame, which the predictor follows, has the posture's.)
+  out->at[0].joint[kPan] = out->at[0].joint[kTilt] = (int16_t)KILO_HEAD_NOT_HELD;
   out->n = 1;
   return true;
 }

@@ -314,7 +314,7 @@ double at_speed(const ModelNumbers& n, double mm, double mm_s) {
 
 double step_mm(const ModelNumbers& n, double mm_s) { return at_speed(n, step_mm(n), mm_s); }
 
-double walk_least_mm_s(const ModelNumbers& n) { return n.loops.walk.stride_min_mm / (n.loops.gaits.cycle_ticks[0] * KILO_TICK_MS / 1000.0); }
+double walk_least_mm_s(const ModelNumbers& n) { return n.loops.explore.stride_least_mm / (n.loops.gaits.cycle_ticks[0] * KILO_TICK_MS / 1000.0); }
 
 double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool back, double turned_deg, double mm_s) {
   // His steps may carry him further than he asks, by carry_mm_mm of the way, and a foot lands a step's length ahead of

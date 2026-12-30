@@ -12,6 +12,14 @@ void Approach::feed(double t, const Range& r, double yaw_dps, double pan_deg, do
     count_--;
   }
   hist_[(head_ + count_++) % kHist] = {t, turn_ + pan_deg, down_deg, ahead_mm, r.renewed() ? r.mm() : -1};
+  {
+    double lo[2] = {pt(0).turn, pt(0).down}, hi[2] = {pt(0).turn, pt(0).down};
+    for (int i = 1; i < count_; i++) {
+      lo[0] = d_min(lo[0], pt(i).turn), hi[0] = d_max(hi[0], pt(i).turn);
+      lo[1] = d_min(lo[1], pt(i).down), hi[1] = d_max(hi[1], pt(i).down);
+    }
+    beam_ = d_max(hi[0] - lo[0], hi[1] - lo[1]);
+  }
   if (!r.has()) {
     for (int i = 0; i < count_; i++) hist_[(head_ + i) % kHist].mm = -1;
     state_ = KILO_APPROACH_STATE_NO_RANGE;

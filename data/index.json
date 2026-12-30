@@ -6641,6 +6641,326 @@
      "play": "none (seen while he explored and turned his head)"
     }
    ]
+  },
+  {
+   "files": {
+    "kilo-card-b58.log": 159869,
+    "rec-card-b58.krec": 10294345,
+    "run-b58-127s-walk-10.krec": 112594,
+    "run-b58-135s-trick-11.krec": 73711,
+    "run-b58-139s-trick-12.krec": 76199,
+    "run-b58-152s-trick-13.krec": 76371,
+    "run-b58-161s-trick-14.krec": 70284,
+    "run-b58-165s-trick-15.krec": 76725,
+    "run-b58-168s-trick-16.krec": 78222,
+    "run-b58-18s-trick-1.krec": 65029,
+    "run-b58-222s-trick-17.krec": 76563,
+    "run-b58-229s-trick-18.krec": 73420,
+    "run-b58-260s-walk-19.krec": 99610,
+    "run-b58-266s-trick-20.krec": 77542,
+    "run-b58-272s-trick-21.krec": 75416,
+    "run-b58-277s-trick-22.krec": 70748,
+    "run-b58-291s-trick-23.krec": 74477,
+    "run-b58-300s-trick-24.krec": 74416,
+    "run-b58-311s-trick-25.krec": 77103,
+    "run-b58-317s-trick-26.krec": 75414,
+    "run-b58-322s-trick-27.krec": 76402,
+    "run-b58-371s-trick-28.krec": 75120,
+    "run-b58-379s-trick-29.krec": 77867,
+    "run-b58-385s-trick-30.krec": 78008,
+    "run-b58-387s-trick-31.krec": 77147,
+    "run-b58-400s-trick-32.krec": 75222,
+    "run-b58-415s-trick-33.krec": 78030,
+    "run-b58-423s-trick-34.krec": 76459,
+    "run-b58-424s-trick-35.krec": 71870,
+    "run-b58-42s-trick-2.krec": 77363,
+    "run-b58-449s-trick-36.krec": 67860,
+    "run-b58-456s-trick-37.krec": 82243,
+    "run-b58-464s-trick-38.krec": 75921,
+    "run-b58-469s-trick-39.krec": 75888,
+    "run-b58-46s-trick-3.krec": 77529,
+    "run-b58-471s-trick-40.krec": 77115,
+    "run-b58-477s-trick-41.krec": 76853,
+    "run-b58-491s-trick-42.krec": 77713,
+    "run-b58-496s-trick-43.krec": 76501,
+    "run-b58-501s-trick-44.krec": 77109,
+    "run-b58-515s-trick-45.krec": 76196,
+    "run-b58-518s-trick-46.krec": 71236,
+    "run-b58-559s-trick-47.krec": 75580,
+    "run-b58-564s-trick-48.krec": 75777,
+    "run-b58-579s-trick-49.krec": 75847,
+    "run-b58-57s-walk-4.krec": 95734,
+    "run-b58-583s-trick-50.krec": 75928,
+    "run-b58-590s-trick-51.krec": 74046,
+    "run-b58-595s-trick-52.krec": 74792,
+    "run-b58-607s-trick-53.krec": 76532,
+    "run-b58-614s-trick-54.krec": 76378,
+    "run-b58-61s-walk-5.krec": 93846,
+    "run-b58-620s-trick-55.krec": 76939,
+    "run-b58-633s-trick-56.krec": 78983,
+    "run-b58-639s-trick-57.krec": 76576,
+    "run-b58-645s-trick-58.krec": 75075,
+    "run-b58-650s-trick-59.krec": 69238,
+    "run-b58-68s-trick-6.krec": 74714,
+    "run-b58-71s-trick-7.krec": 76618,
+    "run-b58-87s-walk-8.krec": 70257,
+    "run-b58-90s-walk-9.krec": 107935
+   },
+   "boot": 58,
+   "mind_build": "f256cb4e",
+   "options": [
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "052de66b",
+     "protocol": "3.9"
+    },
+    {
+     "build": "f256cb4e",
+     "protocol": "3.9"
+    }
+   ],
+   "protocol": "3.9",
+   "started": null,
+   "started_from": null,
+   "duration_s": 659.2,
+   "battery_mv": {
+    "first": 8378,
+    "last": 8231
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7520,
+     "filtered_mv": 8181,
+     "at_s": 582.66,
+     "playing": "be_standing frame 0 (frame 0), 0.36 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 659.19,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8237,
+     "filtered_mv": 8231,
+     "last_move": "be_resting at 649.7 s",
+     "update": false
+    }
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 26,
+     "ended": {
+      "DONE": 26
+     }
+    },
+    {
+     "move": "be_sitting",
+     "kind": "trick",
+     "plays": 25,
+     "ended": {
+      "DONE": 25
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 38,
+     "ended": {
+      "DONE": 8,
+      "STOPPED": 30
+     }
+    },
+    {
+     "move": "trot forward",
+     "kind": "walk",
+     "plays": 6,
+     "ended": {
+      "STOPPED": 5,
+      "stopped before the stream started": 1
+     }
+    },
+    {
+     "move": "alive_sit",
+     "kind": "trick",
+     "plays": 10,
+     "ended": {
+      "DONE": 8,
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    }
+   ],
+   "partial_to_s": null,
+   "fetched_by": null,
+   "fetched_at": null,
+   "laptop_clock": null,
+   "notes": "",
+   "observations": [
+    {
+     "file": "observations/b58-b59-first-explore-run.md",
+     "bytes": 556,
+     "source": "the owner, notes written after the run",
+     "play": "the exploring mode (C7), and boot 59 after it"
+    }
+   ]
+  },
+  {
+   "files": {
+    "card-b59-body-result.txt": 2980,
+    "card-b59-body.json": 137,
+    "kilo-card-b59.log": 31942,
+    "rec-card-b59.krec": 1045929,
+    "run-b59-12s-trick-2.krec": 153904,
+    "run-b59-18s-trick-3.krec": 190511,
+    "run-b59-28s-trick-4.krec": 126361,
+    "run-b59-38s-trick-5.krec": 87224,
+    "run-b59-43s-trick-6.krec": 150264,
+    "run-b59-49s-trick-7.krec": 146431,
+    "run-b59-5s-trick-1.krec": 75247,
+    "run-b59-62s-trick-8.krec": 87513,
+    "run-b59-66s-trick-9.krec": 69581
+   },
+   "boot": 59,
+   "mind_build": "f256cb4e",
+   "options": [
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "f256cb4e",
+     "protocol": "3.9"
+    }
+   ],
+   "protocol": "3.9",
+   "started": null,
+   "started_from": null,
+   "duration_s": 72.9,
+   "battery_mv": {
+    "first": 8325,
+    "last": 8240
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7651,
+     "filtered_mv": 8200,
+     "at_s": 5.55,
+     "playing": "be_standing frame 0 (frame 0), 0.34 s in"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 72.93,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8267,
+     "filtered_mv": 8240,
+     "last_move": "be_resting at 66.2 s",
+     "update": false
+    }
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "rear_up",
+     "kind": "trick",
+     "plays": 5,
+     "ended": {
+      "STOPPED": 3,
+      "DONE": 1,
+      "PREEMPTED": 1
+     }
+    },
+    {
+     "move": "pop",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    }
+   ],
+   "partial_to_s": null,
+   "fetched_by": null,
+   "fetched_at": null,
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
   }
  ],
  "sets": [

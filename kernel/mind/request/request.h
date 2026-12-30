@@ -198,6 +198,15 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // How fast a look turns the head now, deg/s (the mind's: no faster than the points sight follows live through).
   using HeadRate = double (*)(void* mind);
   void set_head_rate(HeadRate rate, void* mind) { head_rate_ = rate, head_rate_ctx_ = mind; }
+  // One owner of the head at a time. A look asked (a Head request) is in force until another replaces it or its asker
+  // lets go (head_release): while one is, a posture move and the way out of a stopped move leave the head where it
+  // has it (their keys do not drive the pan and the tilt). With none in force the head goes to where the posture he
+  // is in, or is asked into, has it, at the rate of his looks (head_rate()), by the same SET_HEAD: never with the
+  // legs, in the legs' time.
+  bool head_asked() const { return head_asked_; }
+  uint8_t head_asker() const { return (uint8_t)head_by_; }
+  // The asker's look is over (its mode ended, what it looked at is gone): the head back to the posture's own.
+  void head_release(Asker who);
   double head_rate() const { return head_rate_ != nullptr ? head_rate_(head_rate_ctx_) : (double)KILO_HEAD_SPEED_DPS; }
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
@@ -297,6 +306,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   Answer start_measure(const Request& r);
   Answer look(const Request& r);
   Answer head(const Request& r);
+  void head_rest(uint8_t posture);  // no look in force: the head to where this posture has it, at the rate of his looks
   // r as the arbiter is told it (event: enum turn_event).
   state::Turn turn(uint8_t event, const Request& r, const char* name) const;
   // The arbiter told: recorded, then its stage run.
@@ -336,6 +346,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   void* look_ctx_ = nullptr;
   HeadRate head_rate_ = nullptr;
   void* head_rate_ctx_ = nullptr;
+  bool head_asked_ = false;        // a look is in force ...
+  Asker head_by_ = Asker::Mind;    // ... this asker's
   const state::Reading& reading_;
   state::Want& want_;
   state::Owner& owner_;  // the stage's output

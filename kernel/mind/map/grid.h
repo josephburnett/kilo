@@ -121,10 +121,12 @@ struct Beam {
   double floor_mm = 0;         // from where on a reading is the floor's (state/view.h floor_echo: the one rule); 0: no floor in it
   double axis_mm = 0, rim_mm = 0, far_mm = 0;  // where its axis, its near rim and (with the grid's allowance) its far rim meet the floor
   double own_lo_mm = 0, own_hi_mm = 0;  // a reading from the one to the other is the echo of the floor he stands on (FloorEcho::own)
+  double at_mm = 0;            // what the sensor is expected to read of the floor (FloorEcho::at)
+  double heard_mm = 0;         // real mm over the floor, from under the sensor: the nearest ground a floor's echo can be of (FloorEcho::ground)
   bool floor_in_reach = false; // its axis meets the floor within the sensor's reach
   double ground(double along) const { return along * flat / mm; }
-  // Where on the floor an echo `reading` long came from: as far over the floor as that is from the sensor's height.
-  void floor_at(double reading, double* x, double* y) const;
+  // Where on the floor its echo is taken to come from: the nearest ground it can be of (heard_mm along the beam's way).
+  void floor_at(double* x, double* y) const;
 };
 Beam beam_of(const state::Body& body, const Estimate& e, const View& v);
 // The middle of his feet: half the legs' length behind the shoulders.

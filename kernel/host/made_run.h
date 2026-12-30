@@ -48,6 +48,9 @@ struct Off {
   double gyro_dps[3] = {0, 0, 0};    // pitch, roll, yaw: what it reads when nothing turns
   double gyro_noise_dps = 0;         // each sample's own, rms
   double range_noise_mm = 0;
+  // A weak echo of a floor is timed some whole waves late (kWaveMm each): this share of a floor's echoes read later, by
+  // one wave up to as many as come to floor_late_most_mm.
+  double floor_late_share = 0, floor_late_most_mm = 0;
   uint32_t seed = 1;                 // of the noise
 };
 

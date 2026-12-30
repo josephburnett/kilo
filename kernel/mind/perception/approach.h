@@ -39,6 +39,9 @@ class Approach {
   double own_mm_s() const { return own_; }
   double left_mm_s() const { return closing_ - own_; }
   double sweep_deg() const { return sweep_; }
+  // How far the beam turned or tilted over the whole of that time, whatever it read (a range or none): his head's own
+  // move and his body's turn. For whoever asks whether a look of his own has just turned the beam (guard/guard.h looked_at).
+  double beam_deg() const { return beam_; }
 
  private:
   struct Pt {
@@ -63,7 +66,7 @@ class Approach {
   int head_ = 0, count_ = 0;
   double turn_ = 0;
   uint8_t state_ = KILO_APPROACH_STATE_NO_RANGE;
-  double closing_ = 0, own_ = 0, sweep_ = 0;
+  double closing_ = 0, own_ = 0, sweep_ = 0, beam_ = 0;
 };
 
 }  // namespace perception

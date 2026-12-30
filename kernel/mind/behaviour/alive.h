@@ -188,10 +188,11 @@ class Alive {
   // standing), Off; moving: a posture move (an intent), a walk or a key's action has the body, the layer
   // waits; calm: the tree's choice is idle or explore, or the mind got him up for an asked trick (Random
   // only); head_pan, head_tilt: where a SET_HEAD hold has the head (0 when not held: a standing move starts
-  // and ends there); asked: what was asked (Kilo::now.asked: the goal latched, else the end
+  // and ends there); hold: nothing new begins (an act of the exploring mode is under way or due), and what plays is
+  // left to play to its end; asked: what was asked (Kilo::now.asked: the goal latched, else the end
   // posture of the trick that ended; state::kNoPosture none); where: the posture the state estimate has him
   // settled in and his attitude against the posture's (Kilo::now.sensed). now in seconds.
-  void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
+  void poll(double now, Mode mode, bool moving, bool hold, bool calm, double head_pan, double head_tilt, uint8_t asked,
             const state::Sensed& sensed);
   // The setting of the behaviour (tree.h Context::exploring): exploring, the tricks come at the exploring mode's rate.
   // floor: there is floor he knows about his feet for a trick (map/footing.h): exploring, a trick of his own waits for it.

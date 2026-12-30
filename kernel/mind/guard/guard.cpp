@@ -210,6 +210,10 @@ bool DistanceGuard::react_still(uint64_t now, intent::State s) {
   if (s != intent::State::Standing && s != intent::State::Sitting) return false;
   if (red_new_) {
     red_new_ = blue_new_ = false;
+    if (host_ != nullptr && host_->looked_at()) {
+      decide(still_name(s), "eyes only (his own look turned the beam onto it: nothing came close)");
+      return false;
+    }
     if (backs_ >= n_.backs_max) {
       decide(still_name(s), "eyes only (backed off twice: clear for 1 s first)");
       return false;
@@ -229,6 +233,10 @@ bool DistanceGuard::react_still(uint64_t now, intent::State s) {
     blue_new_ = false;
     if (host_ != nullptr && host_->known_thing()) {
       decide(still_name(s), "eyes only (it stands there in his grid: nothing came close)");
+      return false;
+    }
+    if (host_ != nullptr && host_->looked_at()) {
+      decide(still_name(s), "eyes only (his own look turned the beam onto it: nothing came close)");
       return false;
     }
     reactions_++;
@@ -353,7 +361,7 @@ void DistanceGuard::poll() {
         return;
       }
       if (host_ != nullptr) host_->sit_and_behave();
-      set_action(Action::Holding, "stopped: sitting, the behaviour runner's sitting variant");
+      set_action(Action::Holding, "stopped: sitting");
       return;
     case Action::Backing:
       decide(state, "backing off");
@@ -410,6 +418,7 @@ void DistanceGuard::poll() {
         v_ = 0;
         gait_ = "";
         set_action(Action::Watch, "clear: forward walking allowed again");
+        req_.head_release(request::Asker::Guard);  // (its look at what came close is over)
         decide(state, "clear");
         return;
       }

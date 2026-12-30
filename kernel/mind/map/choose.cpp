@@ -213,9 +213,9 @@ struct Scorer {
   // The ground between his feet and where a beam that looks down would hear the floor that is not yet floor he knows from
   // where he stands (map/footing.h), in cells' lengths.
   double floor_shown(const Beam& b) const {
-    if (!b.floor_in_reach || b.rim_mm < b.floor_mm) return 0;  // (what it would hear there the range does not take for the floor)
+    if (!b.floor_in_reach || !(b.floor_mm > 0)) return 0;
     double px, py, fx, fy;
-    b.floor_at(b.rim_mm, &px, &py);
+    b.floor_at(&px, &py);
     feet_of(body.numbers, e, &fx, &fy);
     const double far = root((px - fx) * (px - fx) + (py - fy) * (py - fy)), cell = body.numbers.loops.grid.cell_mm / e.scale;
     if (!(far > 0)) return 0;

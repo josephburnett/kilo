@@ -252,6 +252,15 @@ void Run::say() {
       reading.at_us = (uint64_t)t, reading.heard_us = (uint64_t)t, reading.settled = true, reading.count++, reading.t = m;
       sent.on_reading(reading);
     }
+    // what the board puts out for his joints, once a second, while he stands in the posture (JOINTS)
+    if (!stream && k % (1000 / KILO_TICK_MS) == 0) {
+      state::Moment stand;
+      engine::posture_moment(KILO_POSTURE_STAND, &stand);
+      kilo_joints_t j = {};
+      j.tick = m.tick;
+      for (int i = 0; i < (int)KILO_JOINT_COUNT; i++) j.angle[i] = stand.joint[i];
+      put(false, t + kSampleUs / 2, KILO_MSG_JOINTS, bytes(j));
+    }
     kilo_imu_raw_t raw = {};
     raw.tick = m.tick, raw.taken = raw.n = 2;
     raw.samples[0] = sample(t - (int64_t)(gyro.sample_ms * 1000)), raw.samples[1] = sample(t);

@@ -89,6 +89,7 @@ std::vector<uint8_t> recording_of(Made& m, const std::string& mark, const state:
       body_said->feed(r.kind, clock.t, p, n);
     }
     clock.t = (uint64_t)t;
+    if (how.blind) continue;
     if (t <= m.run->to_us()) vision->step();
     map->step();
     vision->record(rec, clock.t, rec.flight().next_seq(), 0);
