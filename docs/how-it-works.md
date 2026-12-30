@@ -344,8 +344,9 @@ Everything the software knows about Kilo's body is in two files of
 `protocol/`. `model.toml` is kept by hand: the leg parameters, masses, servo
 strength, calibration zeros, tail, outline, head, the camera's motion.
 `learned.toml` is what his recordings teach, the only one a tool writes: the
-corrections, the servos' lag, how he travels and turns, and the battery's
-table. They are parts of one model, split by who changes them. With
+corrections, the servos' lag, how he travels and turns, the axis his head
+pans about and what its servos turn of what they are told, and the
+battery's table. They are parts of one model, split by who changes them. With
 `wire.toml` (the messages and records) and `streams.toml` they are the spec,
 loaded as one by `protocol/py/kilo_spec.py`, which refuses a key that is in
 two files. Every number says where it is from, in one of six words:
@@ -1068,12 +1069,34 @@ small and a wrong match shows as a miss no motion explains.
 stood when the map was begun, z up. (A boot that begins with the map of an
 earlier one is in that map's world from the moment he finds himself in it.) The body: his frame, placed in the world by where he
 is (x, y, heading) with roll, pitch and height from the board's attitude and
-the posture's geometry. The head: on the body by the pan and tilt joints.
-The camera and the distance sensor: fixed in the head by numbers of the
-model (`[model.camera]`, `[model.sensor]`), the lens by its focal length,
-centre and distortion: one set of numbers, which everything that turns a
-place in a picture into a direction goes by (`kernel/mind/state/view.h`). Every one of these numbers is learned from
-recordings or measured; none is typed as fact.
+the posture's geometry. The head: on the body by its two servos, and one
+function says where they have it (`state/view.h` `head_in_body`): the pan
+turns it about the neck's axis, which stands tipped in the body
+(`[model.head]` pan_tip_deg forward, pan_lean_deg to his left), the tilt
+rides on the pan, and each servo turns a share of what it is told
+(pan_scale, tilt_scale). So a pan also rolls what he sees. The camera and
+the distance sensor: fixed in the head by numbers of the model
+(`[model.camera]`, `[model.sensor]`), the lens by its focal length, centre
+and distortion: one set of numbers, which everything that turns a place in
+a picture into a direction goes by (`kernel/mind/state/view.h`). Whatever
+needs the camera or the sensor's beam asks there: the estimator and the
+grid, the prediction of where a followed point goes and the check of the
+picture against the gyro (`cross/turn.h` `picture_turn`), the distance
+guard's beam (`beam_of`), the made scenes. The neck's four numbers are
+learned from his recordings (`[learning]` neck_turns and neck_learn,
+`kernel/mind/learn/neck.h`): where he stands still and only his head
+turns, the picture's turn between two pictures is held against what the
+head was told, and the neck that leaves least is the boot's. The head's
+slow sweep (`kilo measure head --host`, `measure/head_sweep.h`) is the run
+made for it: pans at three tilts and nods at three pans, slow enough that
+the points he follows stay followed. A pan at two tilts tells the tilt's
+share and the axis without the lens; the lens and a share come apart only
+through the roll, so the shares are fitted with the lens held at the
+model's and what the pairs say of the lens is told beside them. Where the
+lens sits off the neck's axes, and which way the camera looks in the head
+at rest, no picture of a still room tells: they are chosen
+(`[model.camera]` place_mm, turned_deg). Every one of these numbers is
+learned from recordings or measured; none is typed as fact.
 
 **The front half: from a picture to tracks.** It runs on the sight core,
 once a picture.

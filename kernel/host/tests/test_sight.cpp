@@ -161,6 +161,33 @@ void test_the_named_runs() {
 
 // A hand over the lens for three seconds of a walk: he says he is lost, goes on by his steps and the gyro, and is in the
 // map again when he sees it: by the looks of its landmarks, which the tracks of the pictures after it bring.
+// The made pan drawn with a neck as Kilo's is (tipped forward, its servos turning less than they are told). A mind that has
+// that neck is as right about where he is as on the plain pan; one left with the upright neck is told so by the residuals:
+// its landmarks miss, and the lens reads short, as his first real run of sight did.
+void test_a_tipped_neck() {
+  ModelNumbers tipped;
+  tipped.model.head.pan_tip_deg = 48, tipped.model.head.pan_lean_deg = -1, tipped.model.head.pan_scale = 0.85, tipped.model.head.tilt_scale = 0.77;
+  const state::Body truth(power::spec_moves(), tipped);
+  std::printf("the made pan drawn with a neck tipped 48 degrees:\n");
+  double wide[2] = {0, 0}, seen[2] = {0, 0};
+  for (const bool knows : {true, false}) {
+    made::Made m;
+    const made::Which which{"pan", 3, false};
+    CHECK(which.make(truth, &m));
+    const std::vector<Rec> rs = records_of(made::recording_of(m, which.mark(), knows ? truth : body()));
+    const Came c = against_truth(rs, m);
+    print(knows ? "the neck known" : "taken upright", c);
+    double px2 = 0, sum = 0;
+    for (const auto& r : all<kilo_rec_seen_residual_t>(rs, KILO_WALK_RECORD_SEEN_RESIDUAL))
+      if (r.v.seen > r.v.out) sum += r.v.wide / 1e4 * r.v.wide_px2, px2 += r.v.wide_px2;
+    wide[knows] = px2 > 0 ? sum / px2 : 0, seen[knows] = c.seen_rms;
+    std::printf("  the lens reads %+.3f wide\n", wide[knows]);
+    if (knows) CHECKF(c.pictures >= 100 && c.place_worst <= 12 && c.heading_worst <= 1.5, "the neck known: %.1f mm and %.2f deg off at worst", c.place_worst, c.heading_worst);
+  }
+  CHECKF(std::fabs(wide[1]) < 0.1 && wide[0] < -0.2, "the lens reads %+.3f wide with the neck known, %+.3f with it taken upright", wide[1], wide[0]);
+  CHECKF(seen[0] > 1.5 * seen[1], "landmarks miss by %.2f px with the neck taken upright, %.2f with it known", seen[0], seen[1]);
+}
+
 void test_a_covered_lens() {
   made::Made m;
   const made::Which which{"walk", 3, false};
@@ -282,6 +309,7 @@ void test_the_map_across_a_restart() {
 int main() {
   if (getenv("SIGHT_ONLY") == nullptr) test_the_named_runs();
   if (getenv("SIGHT_ONLY") == nullptr) test_a_covered_lens();
+  if (getenv("SIGHT_ONLY") == nullptr) test_a_tipped_neck();
   test_the_map_across_a_restart();
   return report("test_sight");
 }

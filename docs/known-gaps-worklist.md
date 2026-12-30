@@ -630,17 +630,20 @@ Where the code is not yet one path, one model and one stream.
       degrees across); that it bends nothing, meets the picture in its
       middle and looks straight ahead from beside his right ear is chosen, and how
       long after the light a frame's time stamp comes is unknown
-      (`[sources.camera]` lag_ms 0). `kilo.logs.sources` measures the scale and
-      the delay from any recording that has `MOTION`. That scale is the whole
+      (`[sources.camera]` lag_ms 0). The neck's fit (`kilo.logs neck`) tells the
+      lens against the model's from head moves, but only through how much a pan
+      rolls the picture: boot 57's fast looks give 0.92 +-0.10 of the model's,
+      which does not tell it from 1. The picture's own motion is the whole
       picture's, not the middle's: a turn moves the edges further, on made
-      scenes 6 % more than the lens's length says. The rows are read one
-      after another over 15 ms, so a fast turn also skews a picture.
+      sweeps 8 % more than the lens's length says (`[loops.neck]` picture_pm).
+      The rows are read one after another over 15 ms, so a fast turn also
+      skews a picture. Where the lens sits off the neck's axes is item 597,
+      which way it looks in the head item 598, the delay item 599.
     - Why: a shift in pixels cannot be compared with a rate in degrees a
       second without them, and every landmark's place rests on them.
-    - To close: recordings with the head panned and the body turned; the
-      scale and the delay that make the picture's motion and the gyro's
-      agree; then the centre, the bend, the place and the turn in the head from
-      what the landmarks miss by, as numbers of the model with their spread.
+    - To close: the head's slow sweep (item 595): by points the lens comes
+      apart from the servos' shares; then the centre and the bend from what
+      the landmarks miss by, as numbers of the model with their spread.
 
 73. **The picture motion's settings are chosen, not measured.**
     - Gap: the search range, the texture a block needs and the marks of
@@ -1768,12 +1771,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: the first run with the random mode: the plays by what was expected of each, held and failed.
 
 455. **Where the distance sensor sits in his head, and how wide it hears, is not measured.**
-    - Gap: the model has its place three times, and they do not agree: `[model.sensor]` ultrasonic_place_mm (chosen: 38 mm ahead of the
-      neck, level with the axles, 88 mm up as he stands), ultrasonic_height_mm (80, "taken a little low", what the range's floor goes by) and the
-      outline's nose (what the walks at a wall are read with, `learn/wall.cpp`). Its cone, 15 degrees off its axis, is chosen.
+    - Gap: which way its beam goes is now one thing (`state/view.h` sensor_in_body and beam_of: the guard, the grid, the estimator
+      and the made rooms ask there, and the beam turns about the neck's tipped axis as the camera does). Its place is still given
+      three times: `[model.sensor]` ultrasonic_place_mm (chosen: 38 mm ahead of the neck, level with the axles), ultrasonic_height_mm
+      (80, "taken a little low", what the guard's `floor_from` goes by, while the grid takes the height from the place) and the
+      outline's nose (what the walks at a wall are read with, `learn/wall.cpp`). Its cone, 15 degrees off its axis, is chosen, and
+      the beam is taken to leave straight along the head: a sensor pitched in the head is not in the model.
     - Why: a range is a point of the map only when it is known from where, which way and how wide the sensor heard it.
     - To close: a ruler from the neck and from the floor to the sensor's front, and a box moved into its beam from the side at 500 mm until it reads;
-      then the height and the wall's reading worked out from the one place (`state/view.h` sensor_in_world).
+      then `floor_from` and the wall's reading worked out from the one place, and ultrasonic_height_mm gone.
 
 456. **How far the card falls behind in a sight session is not known.**
     - Gap: a session records 1.4 MB a second for `[loops.sight]` session_s. The slowest of 646 card calls of 16 KB in boot 52 took 13 ms, so the
@@ -1784,16 +1790,6 @@ Where the code is not yet one path, one model and one stream.
       use, which is how he is unless something asks, 2 at most, as before sight had a working picture.
     - Why: a session is asked for to look at what follows points; a gap in it is what it was to avoid.
     - To close: one session on Kilo: `SHED`, `CARD` and the loop's longest pass in it; then session_s and session_kb from what it shows.
-
-457. **In a fast turn his pictures move less than the gyro and the head say.**
-    - Gap: boots 51 and 52, pictures against the one before that can be used: where the two say 0.5 to 1 degree the picture's x moves 1.58 and 1.22 pixels a degree
-      (the lens's length says 1.40 at the middle, 1.5 for the whole picture), where they say 2 to 4 degrees 0.93 and 1.30, where 4 to 9 0.49 (51). A made
-      pan of 2.7 degrees a picture, blurred, noisy and a row at a time, gives 1.49, so it is not the stage alone.
-    - Why: `follow` looks for a point where the gyro and the head say it is: in a fast turn it looks in the wrong place first,
-      and finds the point only where `MOTION` has it (on a made pan with the lens told a third too long, 97 % of tracks stay
-      right to half a pixel; `TRACKS_RESIDUAL` turn_x, turn_y say how far the two places lie apart).
-    - To close: the same split by who turned (the head's keys, the body's gyro) over the next boots: the head lags its keys more than
-      `model.servo_lag_ms` and servo_tau_ms say, or a picture's stamp is later than its light by more than its rows and its exposure.
 
 458. **How long the estimator waits for the body is chosen.**
     - Gap: `[loops.sight]` body_wait_ms and body_keep_ms: a picture's tracks wait up to 100 ms for the samples of their moment, which
@@ -1969,11 +1965,13 @@ Where the code is not yet one path, one model and one stream.
 492. **The lens's focal length is told as too long or too short, not by how much.**
     - Gap: `SEEN_RESIDUAL` wide reads a quarter to a half of the lens's error (away from the picture's middle a longer lens moves
       things less than in proportion), and with a lens 5% long he gives landmarks distances while only his head turns, 90% off, and is
-      4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong.
+      4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong. On boot 57 it read -0.48, and that was the
+      neck, not the lens: with a neck tipped 48 degrees a pan moves the picture sideways by 0.57 of what an upright one would.
+      Until the neck's numbers are in the model (item 595) that residual says nothing of the lens.
     - Why: the focal length is the maker's number (item 72); 5% off is likely.
-    - To close: the estimator run over a recorded look-about with other focal lengths (`kilo.logs scores`' way), the one that leaves
-      least of `SEEN_RESIDUAL` before, into `model.camera.focal`, the one number of the lens there is (what a degree is in pixels is
-      worked out from it).
+    - To close: with the neck learned, the neck's fit by points over a slow sweep (`kilo.logs neck`, "the lens free"), held
+      against the estimator run over the same recording with other focal lengths (`kilo.logs scores`' way); the one both agree
+      on into `model.camera.focal`, the one number of the lens there is.
 
 493. **The slow side's time grows with the map.**
     - Gap: finding himself again holds every track's look against every placed landmark he does not follow: on the host 0.4 to
@@ -2114,6 +2112,9 @@ Where the code is not yet one path, one model and one stream.
       from where the cone's near rim meets it, which is nearer: looking 20 degrees down, 154 mm against 197. So in the made rooms
       the guard takes the floor for a thing when the head looks further down than about 27 degrees (the echo is then under its
       120 mm), and the exploring mode's looks stop at 20. The two functions stand side by side.
+    - Seen since: boot 57, ten looks told 20 degrees down on smooth wood: nothing nearer than 435 mm answered, where the two rules
+      have the floor from 154 and 197 mm. The head tilts about 0.77 of what it is told (item 595), so the beam was some 15 degrees
+      down, not 20: with the neck in the model both rules move out, and a look meant for the floor must be told further down.
     - Why: one of them is wrong about Kilo, and the looks down are how he hears floor.
     - To close: the readings against the head's tilt on a clear floor, standing: a recording with the head taken slowly from level
       to 60 degrees down. Then one rule, in `floor_from`.
@@ -2245,3 +2246,95 @@ Where the code is not yet one path, one model and one stream.
     - Why: where he is after a turn, and what his feet pass over in it.
     - To close: a recording with sight in use of turns on the spot: `STEP_RESIDUAL` and `WHERE` across each turn say how far the
       origin moved; then the turn's centre as a number of the model that the estimator, the chooser and the made rooms go by.
+
+595. **The neck's numbers rest on fast looks; the slow sweep has not been made.**
+    - Gap: the head pans about an axis tipped forward, and its servos turn less than they are told (`[model.head]` pan_tip_deg,
+      pan_lean_deg, pan_scale, tilt_scale; `state/view.h` head_in_body). The recordings there are say it only roughly: boot 51
+      (139 pairs of pictures) tip 44.4 +-2.9 degrees, pan 0.73 +-0.13, tilt 0.77 +-0.13; boot 57 (231 pairs) tip 48.4 +-1.5, pan
+      0.84 +-0.10, tilt 0.77 +-0.10, lean -1.0 +-1.6 in both: all by the picture's own motion over looks at 120 degrees a second,
+      where a servo's own way of following is in every pair and that motion reads a turn up to 8 % wrong. The points of the same
+      looks (only a move's two ends: its middle smears) say pan 0.93 to 1.02, so they are not used. Boot 57's still pictures
+      before and after each look, registered by hand in its analysis, say tip 49 +-4, pan 0.86, tilt 0.79. A number is written
+      from two boots on, as the middle of the boots.
+    - Why: every place in a picture, the distance sensor's beam and where a followed point is looked for go by the neck.
+    - To close: `kilo measure head --host` with him standing, lights on, nobody in view and nothing nearer than two metres
+      (the lens sits off the neck's axes: item 597); the fetch then reads the neck from the points of steady turns alone
+      (`python -m kilo.logs neck`: "points, steady"), and those boots replace the fast ones.
+
+596. **How the neck is learned and how the sweep goes are chosen.**
+    - Gap: `[loops.neck]` (how many points and pairs count, what is steady, the stretches drawn again) and `[loops.measure]`
+      sweep_* (60 degrees each way, 20 up and down, 15 degrees a second, a second still at each end) are set on made sweeps.
+    - To close: the spread of the neck over several sweeps on Kilo, one left out at a time.
+
+597. **Where the lens sits off the neck's axes is not learned, and the neck's fit leaves it out.**
+    - Gap: `[model.camera]` place_mm (15 mm ahead of the neck, 18 to his right, 45 up) is chosen, and the tilt is taken to turn
+      about the same point as the pan. A turn of the head moves the lens, so near things move in the picture by more than the
+      turn; the fit takes every turn of the picture for a turn of the camera alone. On a made sweep with things 1.2 m off it
+      reads the lean 0.6 degrees and the tilt's share 0.02 too large. It says so in each number's spread (the lens's distance
+      from the neck over what the distance sensor reads), but does not take it out.
+    - Why: the estimator gives a landmark its distance from how the lens moved; a head turn moves it by this arm.
+    - To close: the fit by each point with its own distance (a turn and a move of the lens together), the size of the
+      room from the distance sensor's readings in the sweep; then place_mm and where the tilt's axis lies, with their spread.
+
+598. **Which way the camera looks in the head, and where the two servos' zeros are, no head move tells.**
+    - Gap: `[model.camera]` turned_deg is 0, 0, 0. The neck's tip is measured against the way the camera looks when the tilt is
+      told 0: a camera pitched in the head, or a tilt servo whose zero is off, reads as that many degrees of tip. One turned
+      aside shows in nothing while his body is still.
+    - Why: where the floor is in a picture, and where a landmark is from him.
+    - To close: standing level on a flat floor facing a wall with a level edge: where the edge and the floor's far end lie in
+      the picture against the board's attitude give the pitch and the roll; a walk straight ahead gives the turn aside (the
+      points flow out of where he is going).
+
+599. **The head follows its keys sooner than the model's servos, and not as a plain wait.**
+    - Gap: `cross/checks.h` head_turned has the head where it was told `[model]` servo_lag_ms + servo_tau_ms (120 ms) ago: his
+      legs' numbers, under load. The neck's fit puts the pictures 25 ms (boot 57) and 44 ms (boot 51) earlier than that,
+      the lag finder 28 to 37 ms; with a wait and then a gap closed, the fit of boot 57 has 64 to 77 ms and 18 to 24 ms and leaves
+      0.56 degrees a pair where the plain wait leaves 0.69. The camera's own delay (`[sources.camera]` lag_ms, 0: its rows
+      and exposure would make it some 16 ms the other way) is in the same number: the lag finder holds the picture against the
+      gyro and the head's keys together, and in these boots only the head turned it.
+    - Why: `follow` looks for a point where the head is said to be; 40 ms at 120 degrees a second is 5 degrees.
+    - To close: the lag finder's pairs split by who turned the picture (the body, by the gyro: the camera's delay; the head,
+      by its keys: the head's); then head_turned by the head's own two numbers (`[model.correction]` servo_lag_d_ms and
+      servo_tau_d_ms of joints 0 and 1), from where the sweep's turns begin and end.
+
+600. **The lying dynamics, the get-up's prop and the legs' clearance turn the head about an upright axis.**
+    - Gap: three more accounts of where the head is: `sim/dynamics.cpp` (the head's points and mass while he lies),
+      `sim/rigid.cpp` head_gap (the head against the front legs) and `engine/pop.cpp` (the head as a prop), each the pan about
+      his body's up and all of what is told; `engine/rear.cpp` has the muzzle by the tilt as told. With the neck tipped 48
+      degrees a head told 60 degrees aside has its muzzle some 15 mm from where they put it. Standing, nothing changes: the
+      head's mass is part of the frame's lump and does not move with the head at all, and by the tipped neck its centre lies
+      almost on the pan's axis (6 mm off it), so a full pan moves his whole centre of mass by under half a millimetre.
+    - Why: the get-ups were fitted with the upright head (`[model.head]` neck_z_mm, ear_z_mm, g): bringing them to the one
+      function changes what they predict, and the fit must be made again with it.
+    - To close: the three through `state/view.h` head_in_body (in the planner's own numbers), the lying fit and
+      `kilo model score` again, and the get-ups on the floor.
+
+601. **Limp, he lies rolled ten to twelve degrees, and the model has no such state.**
+    - Gap: the model's REST is right while the servos hold it: boot 57, 140.7 to 143.8 s, pitch -1.2 and roll -0.4 where
+      `[[postures]]` rest says -2.1 and 0.5. Half a second after the board lets go (143.8 s, limp) he rocks (pitch up to +13,
+      roll to -8) and within 3.5 s lies at roll +10.5 to +11.6, pitch -0.7; before the first key of that boot, limp since the
+      start, he lay at roll -12.2, pitch -1.5, and came level 0.3 s after the servos took hold (6.0 to 6.3 s). So it is not the
+      posture that leans: unheld, his folded legs give and he settles onto one side or the other. Which joints give is not in
+      the recording (JOINTS says what the board puts out, and it puts out nothing).
+    - Why: whoever reads his attitude while he is limp (that he lies, the stand's and the get-up's start, the posture's error) holds
+      it against REST's, and a stand from limp begins with a snap of 12 degrees nobody planned.
+    - To close: limp lying as a state of its own with the attitude the recordings show of it (both sides, from every boot's limp
+      stretches), read by the estimate and by the plan of the stand; and the owner's look at which legs fold (the analysis's step D).
+
+602. **The check of the picture against the gyro holds the whole picture's shift to its middle's.**
+    - Gap: `sight_check` turns a degree into pixels by the lens at the picture's middle (`state/view.h` px_per_deg); `MOTION`'s
+      shift is the mean over the picture, whose edges move further: on made sweeps 8 % more. So `SIGHT_RESIDUAL` x and y carry
+      8 % of every turn, and a servo's share read from `MOTION` is known no better (`[loops.neck]` picture_pm).
+    - To close: the mean over the blocks that agreed, by the lens, in `sight_check` and in the neck's fit by the picture.
+
+603. **The head's slow sweep has not run on Kilo.**
+    - Gap: `kilo measure head --host` asks the looks of the request path and takes nobody's turn: a small idle move still
+      plays in it (its pictures are left out of the fit), it is refused while the exploring mode has his head, and its test in
+      the Mind has no camera, so there it is only seen refused; the looks themselves are tested on the runner alone.
+    - To close: one sweep on Kilo, and what `python -m kilo.logs neck` says of it; then whether the idle moves are to wait for it.
+
+604. **A learning stage that reads what is kept outside the repository runs only where the store is.**
+    - Gap: `neck_turns` reads `TRACKS`. Over a boot whose points are kept apart it is run where the store has them; elsewhere
+      the rows made there stay, and the refresh says so each time. Nothing checks that those rows are what the store's
+      bytes give.
+    - To close: the rows' own digest of what they were made from, said beside them.

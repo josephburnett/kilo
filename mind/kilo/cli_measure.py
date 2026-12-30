@@ -2,6 +2,7 @@
 routine is the remote's C5 pressed twice, kernel/mind/measure/).
 
     kilo measure fetch --host IP [--out DIR]  download the last self-measurement run and fit it
+    kilo measure head --host IP               the head's slow sweep, which his neck is learned from (kernel/mind/measure/head_sweep.h)
 
 ``kilo model fit`` fits any recorded run. Neither changes the model the walks use, unless told to.
 """
@@ -23,10 +24,12 @@ def add_parser(sub: Any) -> None:
     g = ms.add_parser("fetch", help="download the last self-measurement run over --host and fit it")
     g.add_argument("--out", default=None, metavar="DIR", help="where it is written (default the repository's data/)")
     g.add_argument("--no-fit", action="store_true", help="only download")
+    ms.add_parser("head", help="the head's slow sweep over --host: he stands or sits still and only his head moves, for a minute; "
+                               "the next fetch learns his neck from it (python -m kilo.logs neck)")
 
 
 def local(args: argparse.Namespace) -> int:
-    print("kilo measure fetch: needs --host IP[:PORT] (or Kilo found by name)", file=sys.stderr)
+    print(f"kilo measure {args.measure_cmd}: needs --host IP[:PORT] (or Kilo found by name)", file=sys.stderr)
     return EXIT_ERR
 
 
@@ -36,6 +39,18 @@ def cmd_host(args: argparse.Namespace, hl: Any) -> int:
 
     from kilo import cli_model, cli_record
     from kilo.protocol import kilo_protocol as P
+
+    if args.measure_cmd == "head":
+        from kilo.hostlink import HostError
+
+        try:
+            hl.trick("head_sweep")  # (asked as a trick is, so that no message is added for it; the mind knows it is none)
+        except HostError as e:
+            print(f"kilo measure head: not begun: {e}", file=sys.stderr)
+            return EXIT_ERR
+        print(f"the head's sweep has begun: pans of {2 * P.LOOP_MEASURE_SWEEP_PAN_DEG:g} degrees at three heights and nods at three sides, at {P.LOOP_MEASURE_SWEEP_DPS:g} degrees a "
+              "second. Leave him be until his head is straight again; a key that moves him ends it. The next fetch learns his neck from it.")
+        return EXIT_OK
 
     st = hl.status()
     runs = hl.walks()

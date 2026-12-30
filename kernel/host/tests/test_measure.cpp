@@ -499,7 +499,91 @@ void test_lean_is_not_a_tip() {
 
 }  // namespace
 
+// ---- the head's slow sweep (measure/head_sweep.h) ------------------------------------------------
+// Each look asked at its time, the last one straight ahead; stopped early it is taken straight ahead and sight let go.
+void test_head_sweep() {
+  struct Host final : SweepHost {
+    std::vector<SweepLook> looks;
+    std::vector<bool> sight;
+    bool refuse_sight = false;
+    int refuse_from = 1000;
+    bool sweep_look(const SweepLook& l) override {
+      if ((int)looks.size() >= refuse_from) return false;
+      looks.push_back(l);
+      return true;
+    }
+    bool sweep_sight(bool on) override {
+      sight.push_back(on);
+      return !refuse_sight;
+    }
+  };
+  const ModelNumbers n;
+  SweepLook script[kSweepLooks];
+  head_sweep(n, script);
+  {
+    Host h;
+    HeadSweep s(n, h);
+    CHECK(!s.on() && s.begin(1000000) == nullptr && s.on() && h.looks.size() == 1 && h.sight == std::vector<bool>{true});
+    CHECK(s.begin(1000001) != nullptr && h.looks.size() == 1);  // (one at a time)
+    uint64_t now = 1000000;
+    for (int i = 0; i < kSweepLooks; i++) {
+      CHECKF(h.looks.size() == (size_t)i + 1 && h.looks[(size_t)i].pan == script[i].pan && h.looks[(size_t)i].tilt == script[i].tilt &&
+                 h.looks[(size_t)i].dps == n.loops.measure.sweep_dps, "look %d", i);
+      s.poll(now + (uint64_t)(script[i].for_s * 1e6) - 1000);
+      CHECKF(h.looks.size() == (size_t)i + 1 && s.on(), "look %d is given its time", i);
+      now += (uint64_t)(script[i].for_s * 1e6);
+      s.poll(now);
+    }
+    CHECK(!s.on() && h.looks.size() == (size_t)kSweepLooks && h.looks.back().pan == 0 && h.looks.back().tilt == 0);
+    CHECK((h.sight == std::vector<bool>{true, false}));
+    s.poll(now + 100000000), s.stop();
+    CHECK(h.looks.size() == (size_t)kSweepLooks && h.sight.size() == 2);  // (over is over)
+  }
+  {  // stopped in the middle: straight ahead, slowly, and sight no longer in use for it
+    Host h;
+    HeadSweep s(n, h);
+    CHECK(s.begin(5) == nullptr);
+    s.stop();
+    CHECK(!s.on() && h.looks.size() == 2 && h.looks[1].pan == 0 && h.looks[1].tilt == 0 && h.looks[1].dps == n.loops.measure.sweep_dps);
+    CHECK((h.sight == std::vector<bool>{true, false}));
+  }
+  {  // a look refused ends it; sight refused: it does not begin, and nothing moves
+    Host h;
+    h.refuse_from = 3;
+    HeadSweep s(n, h);
+    CHECK(s.begin(5) == nullptr);
+    for (uint64_t now = 5; s.on() && now < 600000000; now += 1000000) s.poll(now);
+    CHECK(!s.on() && h.looks.size() == 3 && h.sight.back() == false);
+    Host none;
+    none.refuse_sight = true;
+    HeadSweep t(n, none);
+    CHECK(t.begin(5) != nullptr && !t.on() && none.looks.empty());
+  }
+}
+
+// In the Mind: asked as the laptop asks a trick. A look goes out as SET_HEAD at the speed asked; with nothing to look at
+// pictures (this rig has no camera) the sweep is refused and the head stays.
+void test_head_sweep_in_the_mind() {
+  Rig r(cfg());
+  r.start();
+  r.stand();
+  const size_t heads = r.body.count(KILO_MSG_SET_HEAD);
+  const char* why = r.mind.laptop_trick("head_sweep");
+  r.run_ms(300);
+  CHECKF(why != nullptr && !r.mind.sweeping() && r.body.count(KILO_MSG_SET_HEAD) == heads, "no camera: %s", why ? why : "begun");
+  CHECK(r.mind.sweep_look({20, -10, 15, 1}));
+  r.run_ms(200);
+  const auto sent = r.body.of(KILO_MSG_SET_HEAD);
+  CHECK(sent.size() > heads);  // (a goal: said again while it stands)
+  kilo_set_head_t h;
+  memcpy(&h, sent.back().payload.data(), sizeof h);
+  CHECKF(h.pan == 20 * 16 && h.tilt == -10 * 16 && h.max_speed_dps == 15 && h.mode == KILO_HEAD_MODE_HOLD, "%d %d at %u", h.pan, h.tilt, h.max_speed_dps);
+  CHECK(r.body.count(KILO_MSG_POSE) == 0);  // (his legs are nobody's for it)
+}
+
 int main() {
+  test_head_sweep();
+  test_head_sweep_in_the_mind();
   return run_cases("measure", {
       CASE(test_script),
       CASE(test_a_tip_ends_its_sweep),

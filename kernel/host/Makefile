@@ -112,6 +112,9 @@ TESTS += test_sight
 # against truth.
 MADE_TESTS += test_explore
 TESTS += test_explore
+# The neck learned from his pictures (learn/neck.h): the head's slow sweep in a made room, drawn with another neck than the model's.
+MADE_TESTS += test_neck
+TESTS += test_neck
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.

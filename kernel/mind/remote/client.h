@@ -17,7 +17,7 @@ int posture_code(const char* name);
 // SET_BALANCE on or off, with the model's gains (m.balance).
 bool client_set_balance(SerialLink& link, const planner::BodyModel& m, bool enable);
 // Look: SET_HEAD HOLD, the tail not held, 120 deg/s.
-bool client_look(SerialLink& link, double pan_deg, double tilt_deg);
+bool client_look(SerialLink& link, double pan_deg, double tilt_deg, double dps = 0);  // dps 0: [head] speed_dps
 
 }  // namespace kilo
 

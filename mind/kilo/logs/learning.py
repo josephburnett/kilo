@@ -164,6 +164,7 @@ class Kept:
     bodies: dict[int, int] = field(default_factory=dict)
     rows: dict[str, Rows] = field(default_factory=dict)
     bad: list[str] = field(default_factory=list)         # the files that could not be read (not kept)
+    not_run: list[str] = field(default_factory=list)     # the stages that could not be run over a boot, and why: its rows stay as they were
 
     def of(self, stream: str) -> Rows:
         return self.rows.get(stream, {})
@@ -189,7 +190,7 @@ class Kept:
 
 
 # The tables of numbers the learning goes by and nothing of the mind does: another choice of them can be tried.
-TRIED = ("evidence", "pack", "plays", "held", "rock", "travel", "wall", "fit", "score")
+TRIED = ("evidence", "pack", "plays", "held", "rock", "travel", "wall", "fit", "score", "neck")
 
 
 def go_by(numbers: dict[str, float]) -> None:
@@ -260,14 +261,16 @@ def over_boots(paths: Iterable[str | Path], learned: str | None = None, stages: 
     """The stages over a boot, run over every boot in the recordings named; ``stages``: only those. ``learned``: the
     learned.toml whose travel numbers the model has (default the repository's). ``learner``: only what it says is due is run;
     the other rows are ``was``'s."""
+    from kilo import private
     from kilo.logs import flight, walks
+    from kilo.protocol.kilo_streams import STREAMS
 
     model, out = walks.live_model(learned), Kept()
     run = [s for s in LEARNING.values() if s.over == "boot" and (stages is None or s.name in stages)]
     for boot, raw, meta in flight.joined(paths, out.bad):
         if not boot:
             continue  # (the card was not read yet: of no boot anybody can name)
-        s = None
+        s = gone = None
         if learner is not None and was is not None:
             learner.now(Learner.RECORDING, str(boot), hashlib.sha1(raw + repr(sorted(meta.items())).encode()).hexdigest())
             out.bodies[boot] = was.bodies.get(boot, 0)
@@ -284,7 +287,21 @@ def over_boots(paths: Iterable[str | Path], learned: str | None = None, stages: 
             if s is None:
                 s = flight.parse_blocks(raw, meta)
                 out.bodies[boot] = s.rec.says["body"]
-            made = _call(st.fn)(s, model)
+            of = s
+            if gone is None:
+                gone = private.apart(s.rec)
+            if lacks := sorted(i for i in st.of if i in STREAMS and STREAMS[i].record in gone):
+                # (what it reads of this boot is kept outside the repository: run where the store has it, and nowhere else)
+                data, missing = private.whole(raw)
+                if missing:
+                    out.not_run.append(f"{st.name}, boot {boot}: not run: its {', '.join(lacks)} are kept outside the repository, and not here; "
+                                       "what it made of them where they are stays")
+                    for name in st.makes:
+                        if (rows := (was.of(name).get(boot) if was is not None else None)):
+                            out.rows.setdefault(name, {})[boot] = rows
+                    continue
+                of = flight.parse_blocks(data, meta)
+            made = _call(st.fn)(of, model)
             for name, rows in zip(st.makes, made if len(st.makes) > 1 else (made,)):
                 rows = _plain(rows)
                 if rows:

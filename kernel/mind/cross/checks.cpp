@@ -186,7 +186,7 @@ bool picture_turned(const state::Body& body, const Samples& raw, const state::Se
     return false;
   for (int k = 0; k < 3; k++) turned[k] += raw.last().rate[k] * held / 1e6;
   if (!head_turned(body, sent, raw.tick_at(from), raw.tick_at(to), pan, tilt)) return false;
-  picture_turn(turned, pan[0], tilt[0], pan[1], tilt[1], way);
+  picture_turn(body, turned, {pan[0], tilt[0]}, {pan[1], tilt[1]}, way);
   return true;
 }
 

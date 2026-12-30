@@ -79,11 +79,11 @@ Request Request::seeing(Asker who, bool on) {
   return r;
 }
 
-Request Request::head(Asker who, double pan_deg, double tilt_deg) {
+Request Request::head(Asker who, double pan_deg, double tilt_deg, double dps) {
   Request r;
   r.who = who;
   r.what = What::Head;
-  r.pan = pan_deg, r.tilt = tilt_deg;
+  r.pan = pan_deg, r.tilt = tilt_deg, r.dps = dps;
   return r;
 }
 
@@ -472,7 +472,7 @@ Answer Requests::head(const Request& r) {
   if (owner_.maintenance()) return refuse(KILO_KEY_REASON_MAINTENANCE, state::Owner::words(KILO_ACTIVITY_MAINTENANCE));
   if (owner_.linkless()) return refuse(KILO_KEY_REASON_HELD, state::Owner::words(owner_.holder()));
   if (owner_.laptop() && r.who != Asker::Laptop) return refuse(KILO_KEY_REASON_LAPTOP, state::Owner::words(KILO_ACTIVITY_LAPTOP));
-  if (!client_look(link_, r.pan, r.tilt)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_HEAD");
+  if (!client_look(link_, r.pan, r.tilt, r.dps)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_HEAD");
   Answer a;
   a.accepted = true;
   return a;

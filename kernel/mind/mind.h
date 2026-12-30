@@ -75,6 +75,7 @@
 #include "cross/landing.h"
 #include "cross/settle.h"
 #include "link/serial_link.h"
+#include "measure/head_sweep.h"
 #include "measure/measure.h"
 #include "net/host_server.h"
 #include "perception/percepts.h"
@@ -137,6 +138,7 @@ class Mind final : public LinkListener,
                    public guard::GuardHost,
                    public sound::SoundHost,
                    public measure::MeasureObserver,
+                   public measure::SweepHost,
                    public intent::IntentHost,
                    public ChangeGate,
                    public TrickHook,
@@ -248,6 +250,9 @@ class Mind final : public LinkListener,
   }
   void measure_end(const kilo_rec_measure_end_t& e, const char* why) override;
   measure::Measure& measure() { return measure_; }
+  bool sweeping() const { return sweep_.on(); }
+  bool sweep_look(const measure::SweepLook& look) override;
+  bool sweep_sight(bool on) override;
   // intent::IntentHost
   void intent_moves() override;
   void say_settled();
@@ -493,6 +498,7 @@ class Mind final : public LinkListener,
   RunnerHook runner_hook_;
   remote::RemoteControl remote_;
   measure::Measure measure_;
+  measure::HeadSweep sweep_;  // the head's slow sweep (kilo measure head): looks asked of the request path
   MeasureHookImpl measure_hook_;
   intent::Intent intent_;
   PostureHookImpl posture_hook_;
