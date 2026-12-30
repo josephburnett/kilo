@@ -173,6 +173,10 @@ int64_t apart2(const Kept& a, int32_t x, int32_t y) {
 
 }  // namespace
 
+double follow_dps(const state::Body& body, double gathered_us) {
+  return gathered_us > 0 ? body.numbers.model.follow.blur_px / (gathered_us / 1e6 * state::px_per_deg(body, kWorkingW)) : 1e9;
+}
+
 void follow(const state::Body& body, const Working& picture, const Points& points, const SelfMotionResult& motion,
             const cross::Samples& raw, const state::Reading& telemetry, const state::Sent& sent, FollowWork& work, Followed* io) {
   Followed& f = *io;

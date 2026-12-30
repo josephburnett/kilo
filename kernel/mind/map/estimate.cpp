@@ -318,7 +318,9 @@ void take_in(const Adjusted& a, Estimate* e) {
       const Adjusted::LandmarkTo& to = a.landmark[i];
       Landmark& l = e->landmark[to.slot];
       if (!l.used() || l.id != to.id) continue;
-      if (!(to.rho > 0)) {  // (the adjustment put it behind its keyframe: it is no place, and no map file holds such a one)
+      // (the adjustment put a placed one behind its keyframe: it is no place, and no map file holds such a one. One with no
+      // distance yet may lie anywhere along its ray, very far too: it is kept, and tells his heading)
+      if (!(to.rho > 0) && (l.placed() || to.placed)) {
         forget_landmark(e, to.slot);
         continue;
       }
@@ -436,7 +438,7 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
   st.ox += d * fcos(om), st.oy += d * fsin(om), st.oth += turn;
   st.var_place += place, st.var_th = st.var_th - st.drifted * st.drifted + heading + drift_sd * drift_sd, st.drifted = drift_sd;
   e->pushed += d_fabs(push);
-  e->stepped.ahead += d * e->scale, e->stepped.turned += turn;
+  e->stepped.ahead += model_share(n) * push, e->stepped.turned += turn;
   if (!s.body) e->stepped.breaks++;
   e->stretch.pictures++, e->stretch.push += s.push_mm, e->stretch.gyro += s.body ? s.turned_rad : 0, e->stretch.s += s.dt_s;
 }

@@ -104,7 +104,8 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
   }
   heard.range_fresh = heard.range_fresh && s.level, heard.range_echo = s.range, heard.range_mm = s.range_mm;
   heard.level = s.level;
-  s.thrown = off_feet.by != KILO_OFF_FEET_NONE || off_feet.count != heard.off_feet;
+  s.thrown = off_feet.moves() || off_feet.count != heard.off_feet;
+  heard.posed = off_feet.by == KILO_OFF_FEET_POSED;
   heard.off_feet = off_feet.count;
   step(body, s, map_adjusted, out);
 }
@@ -113,6 +114,8 @@ void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work
 
 void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out) {
   out->grid = grid.own;
+  const kilo_rec_range_grid_residual_t& r = grid.told.r;
+  out->range_known = grid.told.range && r.frame == e.frame && (r.flags & KILO_RANGE_GRID_FLAGS_EXPECTED) != 0 && d_fabs((double)r.off) <= grid.own.cell_mm * e.scale;
   out->footing = grid.footed.now;
   out->choice = chosen.now;
   state::Here& h = out->here;

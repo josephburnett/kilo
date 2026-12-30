@@ -1,4 +1,5 @@
 #include "mind.h"
+#include "vision/follow.h"
 #include "proto/kilo_names.h"
 #include "behaviour/library.h"
 #include "link/names.h"
@@ -61,6 +62,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
   req_.set_battery(&kilo_.now.battery, &cfg_.battery_moves);
   req_.set_events(&recorder_);
+  req_.set_head_rate([](void* mind) { return static_cast<Mind*>(mind)->look_dps(); }, this);
   limits::Evidence shown = cfg_.limits;
   shown.rule = limits::rule_of(kilo_.body.numbers);
   player_.set_evidence(shown);
@@ -242,8 +244,15 @@ void Mind::attach_camera(camera::Camera& c) {
 // Behaviour's mode of who has the body (Kilo::now.owner).
 void Mind::behaviour_mode(uint8_t asker) { req_.mode(KILO_ACTIVITY_BEHAVIOUR, behaviour_active(), asker); }
 
+double Mind::look_dps() const {
+  const double own = KILO_HEAD_SPEED_DPS;
+  const uint32_t gathered = exposed_ != nullptr ? exposed_->gathered_us() : 0;
+  return gathered == 0 ? own : d_min(own, kilo_.body.numbers.loops.explore.look_blur_share * vision::follow_dps(kilo_.body, gathered));
+}
+
 void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
+  exposed_ = &v;
   vision_own_core_ = own_core;
   v.hands_to(map_);
   req_.set_look([](void* mind, bool on, bool session, const char** why) -> uint8_t {
@@ -415,12 +424,17 @@ uint32_t Mind::sight_state() const {
 // when it changes (OFF_FEET) and told to the estimator's core, for which where he is then no longer goes on from where he was.
 void Mind::off_feet_now() {
   const state::Owner& o = kilo_.now.owner;
-  const uint8_t by = kilo_.now.sensed.down() ? KILO_OFF_FEET_FALL : percepts_.picked_up() ? KILO_OFF_FEET_HAND : o.trick() || o.getting_up() ? KILO_OFF_FEET_PLAY
-                     : o.limp() ? KILO_OFF_FEET_LIMP : KILO_OFF_FEET_NONE;
+  // (a sit and the way back up keep his feet where they stand: a posture of his own, which does not move him)
+  const intent::State is = still();
+  if (o.posing_to(KILO_POSTURE_SIT) || is == intent::State::Sitting) sat_ = true;
+  else if (!(o.posing_to(KILO_POSTURE_STAND) || o.small_move())) sat_ = false;
+  const bool posed = sat_ && !o.getting_up() && (o.posing() || !o.trick());
+  const uint8_t by = kilo_.now.sensed.down() ? KILO_OFF_FEET_FALL : percepts_.picked_up() ? KILO_OFF_FEET_HAND
+                     : (o.trick() && !posed) || o.getting_up() ? KILO_OFF_FEET_PLAY : o.limp() ? KILO_OFF_FEET_LIMP : posed ? KILO_OFF_FEET_POSED : KILO_OFF_FEET_NONE;
   state::OffFeet& f = kilo_.now.off_feet;
   if (by == f.by) return;
   f.by = by;
-  if (by != KILO_OFF_FEET_NONE) f.count++;
+  if (state::OffFeet::moves(by)) f.count++;
   const kilo_rec_off_feet_t r = {by};
   recorder_.typed(KILO_WALK_RECORD_OFF_FEET, &r, sizeof r);
   if (map_ != nullptr) map_->told(f);
@@ -435,6 +449,10 @@ bool Mind::may_back(double mm) {
   if (!exploring()) return true;
   const state::Footing* floor = footing();
   return floor != nullptr && map::footing_ahead(kilo_.body.numbers, *floor, mm, true) >= mm;
+}
+
+bool Mind::known_thing() {
+  return exploring() && map::place_fresh(*kilo_.around, clock_.now_us(), kilo_.body.numbers) && !kilo_.around->here.lost && kilo_.around->range_known;
 }
 
 void Mind::sight_step() {
@@ -1072,9 +1090,9 @@ void Mind::blind_step() {
 }
 
 // The mind is about to move him: what he feels meanwhile is his own doing (perception/touch.h).
-void Mind::own_move(double seconds_long) {
-  own_move_.comes((double)clock_.now_us() / 1e6, seconds_long);
-  const kilo_rec_own_move_t m = {(uint32_t)d_iround(seconds_long * 1000)};
+void Mind::own_move(double seconds_long, uint8_t what) {
+  own_move_.comes((double)clock_.now_us() / 1e6, seconds_long, what);
+  const kilo_rec_own_move_t m = {(uint32_t)d_iround(seconds_long * 1000), what};
   recorder_.typed(KILO_WALK_RECORD_OWN_MOVE, &m, sizeof m);
 }
 
@@ -1675,8 +1693,8 @@ intent::State Mind::still() {
 
 // BLUE while still: the head straight at it (the behaviour tree may look elsewhere again later).
 void Mind::notice() {
-  client_look(link_, 0, 0);
-  own_move(touches().look_move_s);
+  own_move(touches().look_move_s, KILO_OWN_MOVE_HEAD);
+  req_.ask(request::Request::head(request::Asker::Guard, 0, 0));
 }
 
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
@@ -1709,7 +1727,7 @@ void Mind::head_for_walk() {
   head_centred_ = true;
   double pan = head_held(2), tilt = head_held(4);
   if (pan == 0 && tilt == 0) return;
-  bool ok = client_look(link_, 0, 0);
+  const bool ok = req_.ask(request::Request::head(request::Asker::Mind, 0, 0)).accepted;
   logf(log_, LogLevel::Info, "head: straight ahead for the walk (it was held at pan %d tilt %d)%s", (int)pan,
        (int)tilt, ok ? "" : ": refused");
 }
@@ -1870,8 +1888,21 @@ bool Mind::Body::posture(const char* name, int8_t balance) {
 }
 
 bool Mind::Body::look(double pan, double tilt) {
-  m_.own_move(m_.touches().look_move_s);
+  m_.own_move(m_.touches().look_move_s, KILO_OWN_MOVE_HEAD);
   return m_.req_.ask(request::Request::head(request::Asker::Behaviour, pan, tilt)).accepted;
+}
+
+// Where the board's rules and the servos have the head now, by what was sent (the belief every stage of sight goes by).
+bool Mind::Body::head(double* pan, double* tilt, double* dps) {
+  const state::Reading& r = m_.kilo_.now.reading;
+  *dps = m_.look_dps();
+  if (!r.any()) return false;
+  const uint64_t now = m_.clock_.now_us();
+  const double tick = r.t.tick + (now > r.at_us ? (double)(now - r.at_us) / (KILO_TICK_MS * 1000.0) : 0);
+  double p[2] = {}, t[2] = {};
+  cross::head_turned(m_.kilo_.body, m_.kilo_.now.sent, tick, tick, p, t);
+  *pan = p[1], *tilt = t[1];
+  return true;
 }
 
 // The exploring mode's walk: a turn on the spot, or ahead. Ahead it is refused, as a key's is, while the distance guard
@@ -1898,9 +1929,10 @@ bool Mind::Body::standing() {
   return m_.still() == intent::State::Standing && !o.posing() && !o.trick();
 }
 
+// (a small move of his own has his head while it plays: an act waits for its end)
 bool Mind::Body::free() {
   const state::Owner& o = m_.kilo_.now.owner;
-  return !o.alive_waits() && !o.trick() && !o.measuring();
+  return !o.alive_waits() && !o.playing() && !o.measuring();
 }
 
 uint32_t Mind::Body::play(const char* trick) {

@@ -7,7 +7,8 @@
 //                 a move of his own and after he is put down; and where he was the moment before, the median of a window
 //                 that ended before_gap_s ago. A move of his own is not predicted as an attitude here (the watch does
 //                 that, watch/stages.h): while the board moves him, or the mind said it would (OWN_MOVE), and for settle_s
-//                 after, nothing that differs is anybody's: `judged` is off.
+//                 after, nothing that differs is anybody's: `judged` is off. A look moves his head alone and tips him
+//                 little: that he is picked up is judged through it (`judged_body`).
 //                 A fall takes him from his feet to a side, his back or an end, rocks him there and has the reflex lay
 //                 his legs down; it never brings him out of those attitudes. So while the reflex holds him in one (and
 //                 before it, past the fall's angles, for as long as the board takes to say so) the way he goes is the fall's:
@@ -37,16 +38,19 @@ class Percepts;
 struct OwnMove {
   double last = 0;                // the last one is over then ...
   double latest = -1e300;         // ... and the one that takes longest
+  double latest_body = -1e300;    // ... of those that move more than his head (enum own_move BODY)
   uint32_t count = 0;
-  void comes(double t, double seconds) {
+  void comes(double t, double seconds, uint8_t what = KILO_OWN_MOVE_BODY) {
     last = t + seconds;
     latest = d_max(latest, last);
+    if (what != KILO_OWN_MOVE_HEAD) latest_body = d_max(latest_body, last);
     count++;
   }
 };
 
 struct TouchExpected {
   bool judged = false;           // nothing of his own moves him, nor did a moment ago
+  bool judged_body = false;      // ... nothing but his head: a look does not tip him as a hand does, so a pick-up is judged through it
   bool own = false;              // the board moves him now
   bool fall = false;             // a fall moves him: no pick-up
   double pitch = 0, roll = 0;    // where he rests, by the calm since he last moved
@@ -73,7 +77,7 @@ struct TouchExpected {
   At kept_[kKept];
   int head_ = 0, n_ = 0;
   int mode_ = -1;
-  double quiet_from_ = -1e300;
+  double quiet_from_ = -1e300, quiet_body_from_ = -1e300;
   int past_ = 0;                 // ticks he has been past the fall's angles, and the board does not say he fell
   uint16_t tick_ = 0;            // the last reading's
   bool falls(const state::Body& body, const state::Reading& r, const state::Sensed& s);

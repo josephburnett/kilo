@@ -467,12 +467,14 @@ Answer Requests::look(const Request& r) {
 }
 
 // A look moves his head and nothing else: no grant, and nobody's move is stopped for it. Who holds him by a mode keeps
-// his head too.
+// his head too. While a move of his own plays, its keys have the head: the board holds the look until the move is over
+// (wire.toml SET_HEAD), so whoever needs the head now waits for that end (behaviour/explore.h does). Every SET_HEAD the
+// mind sends is asked here, at the one rate (head_rate()).
 Answer Requests::head(const Request& r) {
   if (owner_.maintenance()) return refuse(KILO_KEY_REASON_MAINTENANCE, state::Owner::words(KILO_ACTIVITY_MAINTENANCE));
   if (owner_.linkless()) return refuse(KILO_KEY_REASON_HELD, state::Owner::words(owner_.holder()));
   if (owner_.laptop() && r.who != Asker::Laptop) return refuse(KILO_KEY_REASON_LAPTOP, state::Owner::words(KILO_ACTIVITY_LAPTOP));
-  if (!client_look(link_, r.pan, r.tilt)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_HEAD");
+  if (!client_look(link_, r.pan, r.tilt, head_rate())) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_HEAD");
   Answer a;
   a.accepted = true;
   return a;

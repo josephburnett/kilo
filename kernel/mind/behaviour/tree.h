@@ -85,7 +85,7 @@ struct Scratch {
   bool winding_down = false;
   bool shutdown_requested = false;
   bool poweroff = false;
-  bool acting = false;        // an act of the exploring mode is under way (behaviour/explore.h): the alive layer waits
+  bool acting = false;        // the exploring mode has an act under way or is about to choose one, and does not pause (behaviour/explore.h): the alive layer waits
   bool look_about = false;    // C7 again: a look around is owed
   void forget_goals() { has_posture = false; }
 };

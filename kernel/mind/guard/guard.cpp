@@ -226,6 +226,10 @@ bool DistanceGuard::react_still(uint64_t now, intent::State s) {
   }
   if (blue_new_) {
     blue_new_ = false;
+    if (host_ != nullptr && host_->known_thing()) {
+      decide(still_name(s), "eyes only (it stands there in his grid: nothing came close)");
+      return false;
+    }
     reactions_++;
     if (host_ != nullptr) host_->notice();
     if (s == intent::State::Standing) {

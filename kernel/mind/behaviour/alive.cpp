@@ -96,7 +96,7 @@ void Alive::enter(intent::State v, double now) {
 }
 
 void Alive::stop() {
-  if (looked_) client_look(link_, 0, 0);  // the sitting looks: the head back to straight ahead
+  if (looked_) req_.ask(request::Request::head(request::Asker::Idle, 0, 0));  // the sitting looks: the head back to straight ahead
   looked_ = false;
   drawn_ = false;  // a move drawn, not yet played: not played
   drawn_scale_ = 1.0;
@@ -818,7 +818,7 @@ void Alive::sit_look(double now) {
   double tilt = rng_.uniform(n_.sit_look_tilt_lo_deg, n_.sit_look_tilt_hi_deg);
   if (rng_.random() < n_.sit_look_ahead_chance) pan = 0;  // back to straight ahead now and then
   look_at_ = now + rng_.uniform(n_.sit_look_min_s, n_.sit_look_max_s);
-  if (client_look(link_, pan, tilt)) {
+  if (req_.ask(request::Request::head(request::Asker::Idle, pan, tilt)).accepted) {
     looked_ = true;
     looks_++;
   }

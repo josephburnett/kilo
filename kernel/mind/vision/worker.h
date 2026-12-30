@@ -36,8 +36,10 @@ namespace kilo {
 namespace vision {
 
 // Large (one packed frame, the working pictures, what self_motion works in): the platform allocates it once, before the start.
-class Worker final : public stream::Worker {
+class Worker final : public stream::Worker, public camera::Exposed {
  public:
+  // (while sight is not in use nobody follows points: 0)
+  uint32_t gathered_us() const override { return __atomic_load_n(&in_use_, __ATOMIC_ACQUIRE) != 0 ? __atomic_load_n(&gathered_us_, __ATOMIC_RELAXED) : 0; }
   Worker(Clock& clock, camera::Camera& camera, const state::Body& body);
 
   // ---- the worker's side: a frame a step ----
@@ -87,6 +89,7 @@ class Worker final : public stream::Worker {
   stream::Every raw_every_{numbers_.loops.sight.raw_every_s * 1000000ull};
   uint32_t last_seq_ = 0;
   camera::Exposure exposed_;  // as recorded last
+  uint32_t gathered_us_ = 0;  // ... as the loop reads it (gathered_us())
   bool asked_ = false;
 
   uint32_t reduced_at_ = 0, half_at_ = 0, raw_at_ = 0;  // the loop's from here on

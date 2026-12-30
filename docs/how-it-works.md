@@ -1319,34 +1319,58 @@ own body*. The rule:
 
 - A place is floor when something said so from where he stands: his four
   feet stand there, level (and a little about them); the distance sensor,
-  looking down with the head at rest, heard the floor there, off by no more
-  than its cone is wide at that distance; or a mark on the floor is in the
+  looking down, heard the floor there; or a mark on the floor is in the
   picture now, at the place its ray meets the floor, when the map agrees
   that it is a mark on the floor and where it lies from him.
+- How far off a place may be has a direction. An echo is as far from the
+  sensor as it is long, and lies somewhere across the beam, as far as the
+  cone is wide there and the head moved since the picture before.
 - The ground between such places is floor: a table's top and a room's floor
   have no hole or notch that he could tell. So the floor he knows is the
-  ground those places enclose, and each line about it is as unsure as the
-  two places it runs between.
-- His steps and the gyro alone carry those places with him, and each is as
-  much further off as they may have carried him wrong since it was taken: a
-  share of the way pushed, and for a turn on the spot the way between his
-  shoulders and the middle of his feet for each radian, since what a turn
-  turns him about is not measured. A place that may be too far off is let
-  go. Everything is let go when something his steps do not explain moves
-  him, and when nothing says how he went.
+  ground those places enclose, and each line about it is drawn in by what
+  its two ends may be off across it.
+- His steps, at the model's share of his feet's push, and the gyro alone
+  carry those places with him; nothing of sight is in it. Each place is as
+  much further off as they may have carried him wrong since it was taken:
+  along the way he went, by the furthest any recorded walk's share lay from
+  the model's (`[loops.map] share_off_most`: five walks toward a wall, a
+  quarter of the way); aside, in a turn on the spot, by the way between
+  his shoulders and the middle of his feet for each radian, since what a
+  turn turns him about is not measured; and by how unsure the gyro's rest
+  reading is, for as long as it lasts. A place that may be too far off is
+  let go. Everything is let go when something his steps do not explain moves
+  him, when nothing says how he went, and when he is tipped while no posture
+  of his own has him so. A sit of his own keeps his feet where they stand
+  (`OFF_FEET` POSED): what he knew is kept for when he is up again.
 - A move is allowed when that floor holds all four feet, as the model has
-  his legs, along the whole of their way and a step's length further, inside
-  every line by what that line may be off and by what the way itself may
-  carry him wrong: a walk ahead, the guard's walk back, a turn on the spot
-  through its whole swing (about his shoulders and about the middle of his
-  feet, both), and a trick of his own by room about each foot.
+  his legs: a walk ahead as far as his steps may really carry them (the way
+  asked and that share more) and a step's length further; the guard's walk
+  back the same; a turn on the spot through its whole swing (about his
+  shoulders and about the middle of his feet, both); and a trick of his own
+  by room about each foot.
 
-What follows from it is plain and meant: with the floor heard only straight
-ahead he does not walk, since nothing has said that both front feet have
-floor; he looks down to both sides first. He turns on the spot only where
-he has floor all about him, which on a bare table he never has behind him:
-there he walks ahead in short legs to the edge, stops, and looks. A floor
-that gives no echo and shows no mark moves him nowhere.
+So the floor he knows is not trusted for long; it is renewed by looking.
+At each stand the chooser's look down is one look from side to side
+(`ACT_CHOICE` flag SWEEP), slow enough for the echo to be taken on the way,
+and a leg then goes as far as that look heard. With the floor heard only
+straight ahead he does not walk, since nothing has said that both front
+feet have floor. He turns on the spot where the floor he knows holds the
+swing of his hind feet: that is ground he heard beside him a leg ago, or
+marks; as much of a turn as it holds is offered. A floor that gives no echo
+and shows no mark moves him nowhere. While he walks his head is level and
+ahead, for the guard: with the head down the guard takes the floor's echo
+for a thing (the worklist has the two rules for the floor's echo), so the
+floor is not heard again within a leg, and no leg is longer than what the
+last look covers.
+
+A look's rate: while sight follows points the head turns no faster than a
+share (`[loops.explore] look_blur_share`) of the rate at which a picture is
+smeared as far as `[model.follow] blur_px` in the time the sensor gathers
+light (`vision::follow_dps`); in a dim room about 40 degrees a second. Every
+`SET_HEAD` of the mind is asked of the request path. The board holds a look
+while a move of his own that plays has the head; the mode begins no act
+then, and its idle moves come in its pauses. A look is over when the head
+is believed where it was asked, or has stopped at its limit, not by the clock.
 
 The check against a source: before a reading is put in, what the grid had
 along the beam is held against it (`RANGE_GRID_RESIDUAL`): the distance to

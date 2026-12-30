@@ -169,7 +169,7 @@ def footing(s: flight.Stream) -> dict[str, Any] | None:
             "turn_most_deg": max((max(f["left"], f["right"]) for f in held), default=0), "room_most_mm": max((f["room"] for f in held), default=0),
             "could_walk": sum(f["ahead"] > 0 for f in held), "could_turn": sum(max(f["left"], f["right"]) > 0 for f in held),
             "last": ({k: fs[-1][k] for k in ("frame", "stood", "heard", "seen", "ahead", "back", "left", "right", "room", "carried")} if fs else None),
-            "off_feet": dict(Counter(P.OffFeet(o["by"]).name for o in off if o["by"] != P.OffFeet.NONE))}
+            "off_feet": dict(Counter(P.OffFeet(o["by"]).name for o in off if o["by"] not in (P.OffFeet.NONE, P.OffFeet.POSED)))}
 
 
 def act_text(c: dict[str, Any]) -> str:

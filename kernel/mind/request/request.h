@@ -194,6 +194,10 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // cannot (enum key_reason, and the words), or NONE.
   using Look = uint8_t (*)(void* mind, bool on, bool session, const char** why);
   void set_look(Look look, void* mind) { look_ = look, look_ctx_ = mind; }
+  // How fast a look turns the head now, deg/s (the mind's: no faster than the points sight follows live through).
+  using HeadRate = double (*)(void* mind);
+  void set_head_rate(HeadRate rate, void* mind) { head_rate_ = rate, head_rate_ctx_ = mind; }
+  double head_rate() const { return head_rate_ != nullptr ? head_rate_(head_rate_ctx_) : (double)KILO_HEAD_SPEED_DPS; }
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
   // The walk of a wish on its way (state/want.h), not started yet, changed: r is what it will ask once he can walk.
@@ -329,6 +333,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   measure::Measure* measure_ = nullptr;
   Look look_ = nullptr;
   void* look_ctx_ = nullptr;
+  HeadRate head_rate_ = nullptr;
+  void* head_rate_ctx_ = nullptr;
   const state::Reading& reading_;
   state::Want& want_;
   state::Owner& owner_;  // the stage's output

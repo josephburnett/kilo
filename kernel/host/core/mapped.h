@@ -6,8 +6,10 @@
 // was left out. A stage's run goes as its TIMING says it went on Kilo (stream/stage.h Recorded), so what he left out for
 // want of time is left out again and what is kept from one picture to the next is what he kept. Tracks the recording
 // has and the estimator never got to (no room on its core: SHED MAP) have neither, and are passed over when a later
-// picture's turn comes. A recording with TRACKS and nothing of the estimator (made before it ran, or its records left
-// out) is run picture by picture as the TRACKS come.
+// picture's turn comes. He takes no picture before he knows what map he has, and says so first of all (MAP_FILE, map/worker.h
+// hand()): the pictures a recording has from before that word he never took, and they are not run here either. A
+// recording with TRACKS and no word of the estimator at all (made before it ran) is run picture by picture when it is
+// over (finish()); one with the word and nothing after it (its records left out), as the TRACKS come.
 //
 // A boot that began with a map from the card (MAP_FILE LOADED) gives the same again only when it is begun with the
 // same map (begin_with(): the file as it was backed up before that boot).
@@ -43,8 +45,12 @@ class Mapped final : stream::Recorded {
   void feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     made_.clear();
     clock_.t = t_us;
-    if (!begun_) begin_with(nullptr, 0);
-    if (worker_->began() == 0xFF) step();
+    if (kind == KILO_WALK_RECORD_MAP_FILE && !word_) {  // his first word: he begins here, with no picture from before it
+      word_ = true;
+      waiting_.clear();
+      if (!begun_) begin_with(nullptr, 0);
+    }
+    if (begun_ && worker_->began() == 0xFF) step();
     if (kind == KILO_WALK_RECORD_FRAME && n >= sizeof(kilo_rec_frame_t)) {
       kilo_rec_frame_t f;
       memcpy(&f, data, sizeof f);
@@ -54,7 +60,7 @@ class Mapped final : stream::Recorded {
       memcpy(r.get(), data, sizeof *r);
       waiting_.emplace_back();
       vision::tracks_of(*r, &waiting_.back());
-      if (!recorded_ && waiting_.size() > kUnrecorded) unrecorded_ = true;
+      if (word_ && !recorded_ && waiting_.size() > kUnrecorded) unrecorded_ = true;
     } else if (kind == KILO_WALK_RECORD_TIMING && n >= sizeof(kilo_rec_timing_t)) {
       kilo_rec_timing_t t;
       memcpy(&t, data, sizeof t);
@@ -74,10 +80,15 @@ class Mapped final : stream::Recorded {
       if (f.event == KILO_MAP_FILE_EVENT_CLEARED) worker_->clear();
     }
     while (unrecorded_ && !waiting_.empty()) picture(waiting_.front().frame);
-    if (waiting_.empty()) step();  // (nothing waits for its turn: what the body said is taken in as it comes)
+    if (begun_ && waiting_.empty()) step();  // (nothing waits for its turn: what the body said is taken in as it comes)
   }
   void finish() {
     made_.clear();
+    if (!word_) {  // (no word of the estimator in all of it: every picture, now)
+      if (!begun_) begin_with(nullptr, 0);
+      step();
+      unrecorded_ = true;
+    }
     while (unrecorded_ && !waiting_.empty()) picture(waiting_.front().frame);
   }
   const std::vector<stream::Note>& made() const { return made_; }
@@ -110,6 +121,7 @@ class Mapped final : stream::Recorded {
   }
   // The estimator's turn at the picture `seq`.
   void picture(uint32_t seq) {
+    if (!begun_) return;  // (before his first word he takes none)
     while (!waiting_.empty() && waiting_.front().frame < seq) waiting_.pop_front();
     if (waiting_.empty() || waiting_.front().frame != seq) return;
     const Frame& f = frames_[seq % kFrames];
@@ -131,6 +143,7 @@ class Mapped final : stream::Recorded {
   std::deque<vision::Tracks> waiting_;
   std::map<std::pair<uint32_t, uint8_t>, uint8_t> said_;  // (picture, stage): what came of its run
   bool recorded_ = false, unrecorded_ = false, begun_ = false;
+  bool word_ = false;  // the recording has said how he began (its first MAP_FILE)
   std::vector<stream::Note> made_;
 };
 

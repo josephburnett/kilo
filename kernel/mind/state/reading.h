@@ -51,7 +51,10 @@ struct Reading {
 // estimator's core, where it means: where he is no longer goes on from where he was (map/estimate.h).
 struct OffFeet {
   uint8_t by = 0;      // enum off_feet; 0 (NONE): he is on his own feet
-  uint32_t count = 0;  // times it has become other than NONE: one that came and went between two pictures is still seen
+  uint32_t count = 0;  // times it has become one that moves him: one that came and went between two pictures is still seen
+  // The one meaning of "it moves him": every kind but a posture of his own that keeps his feet where they stand.
+  static bool moves(uint8_t by) { return by != KILO_OFF_FEET_NONE && by != KILO_OFF_FEET_POSED; }
+  bool moves() const { return moves(by); }
 };
 
 }  // namespace state

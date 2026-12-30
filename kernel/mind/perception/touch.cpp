@@ -56,12 +56,14 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
   if (own.count != e->own_moves_) {
     e->own_moves_ = own.count;
     e->quiet_from_ = d_max(e->quiet_from_, own.latest + n.settle_s);
+    e->quiet_body_from_ = d_max(e->quiet_body_from_, own.latest_body + n.settle_s);
     learn_from(own.last);
   }
   if (first) learn_from(t);
   const bool moves = state::board_moves_unfallen(r.t.mode) || state::streams(r.t);
   if ((!first && r.t.mode != e->mode_ && r.t.mode != KILO_MODE_FALLEN) || (e->own && !moves)) {
     e->quiet_from_ = d_max(e->quiet_from_, t + n.settle_s);
+    e->quiet_body_from_ = d_max(e->quiet_body_from_, t + n.settle_s);
     learn_from(t);
   }
   e->mode_ = r.t.mode;
@@ -69,7 +71,7 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
   e->fall = e->falls(body, r, sensed);
   if (!r.settled) {  // the board started: where he is is not known yet, so nothing is off it, and it is learned anew
     e->n_ = 0;
-    e->judged = e->before = false;
+    e->judged = e->judged_body = e->before = false;
     return;
   }
 
@@ -80,6 +82,7 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
   e->kept_[(e->head_ + e->n_++) % TouchExpected::kKept] = {t, from_a16((double)at.pitch), from_a16((double)at.roll)};
   while (t - (*e)[0].t > keep) drop();
   e->judged = !moves && t >= e->quiet_from_;
+  e->judged_body = !moves && t >= e->quiet_body_from_;
 
   if (e->learns_ && !before.picked_up() && !moves && t >= d_max(e->quiet_from_, e->learns_from_ + n.settle_s) &&
       sensed.still.calm(r.at_us, us(n.settle_s))) {

@@ -23,7 +23,18 @@ void feet_of(const ModelNumbers& n, double feet[4][2]) {
   for (int k = 0; k < 4; k++) feet[k][0] = at[k][0], feet[k][1] = at[k][1];
 }
 
-double age(const Footing& f, const Footing::Spot& s) { return f.carried - s.carried; }
+// How far a place may lie from where the frame has it, across a line whose normal is (nx, ny): what its source may have
+// it off, and what his steps and the gyro may have carried him wrong since it was taken.
+double off_across(const Footing& f, const Footing::Spot& s, double nx, double ny) {
+  const double far = root((s.x - f.x) * (s.x - f.x) + (s.y - f.y) * (s.y - f.y));
+  return s.off + d_fabs(s.tx * nx + s.ty * ny) + (f.cx - s.cx) * d_fabs(nx) + (f.cy - s.cy) * d_fabs(ny) + far * (f.swung - s.swung);
+}
+// ... and at most, whichever way.
+double age(const Footing& f, const Footing::Spot& s) {
+  const double far = root((s.x - f.x) * (s.x - f.x) + (s.y - f.y) * (s.y - f.y));
+  return root((f.cx - s.cx) * (f.cx - s.cx) + (f.cy - s.cy) * (f.cy - s.cy)) + far * (f.swung - s.swung);
+}
+double unsure(const Footing& f, const Footing::Spot& s) { return s.off + root((double)s.tx * s.tx + (double)s.ty * s.ty) + age(f, s); }
 
 // The lines about the places: their hull, the ground to the left of each line (Andrew's chain); of the places of this
 // stand, of the last two, of the last three, and of all.
@@ -64,7 +75,11 @@ void enclose(Footed* out) {
     for (int i = 0; i < k && f.edges[level] < kSpots; i++) {
       const Footing::Spot &a = f.spot[hull[i]], &b = f.spot[hull[(i + 1) % k]];
       out->vertex[hull[i]] = true;
-      f.edge[level][f.edges[level]++] = {a.x, a.y, b.x, b.y, (float)(a.off + age(f, a)), (float)(b.off + age(f, b))};
+      // (the ground is to the left of the line: across it, outward, is to its right)
+      const double dx = (double)b.x - a.x, dy = (double)b.y - a.y, len = root(dx * dx + dy * dy);
+      if (!(len > 0)) continue;
+      const double nx = dy / len, ny = -dx / len;
+      f.edge[level][f.edges[level]++] = {a.x, a.y, b.x, b.y, (float)off_across(f, a, nx, ny), (float)off_across(f, b, nx, ny)};
     }
   }
 }
@@ -74,16 +89,22 @@ void in_frame(const Footing& f, double ahead, double left, double* x, double* y)
   *x = f.x + c * ahead - s * left, *y = f.y + s * ahead + c * left;
 }
 
-// A place said to be floor, as it lies from him. One of its kind that near is that one, told again.
-bool put(Footed* out, double same, uint8_t kind, double ahead, double left, double off) {
+// A place said to be floor, as it lies from him: off by `off` any way, and by (across_ahead, across_left) more along
+// that line alone. One of its kind that near is that one, told again.
+bool put(Footed* out, double same, uint8_t kind, double ahead, double left, double off, double across_ahead = 0, double across_left = 0) {
   Footing& f = out->now;
   double x, y;
   in_frame(f, ahead, left, &x, &y);
+  const double c = cosine(f.th), sn = sine(f.th);
+  const Footing::Spot is = {(float)x,    (float)y,    (float)off,     (float)(c * across_ahead - sn * across_left), (float)(sn * across_ahead + c * across_left),
+                            (float)f.cx, (float)f.cy, (float)f.swung, kind,                                         f.stand};
   for (int i = 0; i < f.n; i++) {
     Footing::Spot& s = f.spot[i];
-    if (s.kind != kind || (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) > same * same) continue;
-    if (s.off + age(f, s) <= off) return false;  // (it is known as well as this says)
-    s = {(float)x, (float)y, (float)off, (float)f.carried, kind, f.stand};
+    const double apart2 = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
+    if (s.kind != kind || apart2 > same * same) continue;
+    // (it stands for this one too, unless this says it better by more than the two lie apart)
+    if (unsure(f, s) <= unsure(f, is) + root(apart2)) return false;
+    s = is;
     return true;
   }
   if (kind != Footing::STOOD && footing_room(f, ahead, left) >= 0) return false;  // (it lies in floor he knows)
@@ -95,7 +116,7 @@ bool put(Footed* out, double same, uint8_t kind, double ahead, double left, doub
   } else {
     f.n++;
   }
-  f.spot[at] = {(float)x, (float)y, (float)off, (float)f.carried, kind, f.stand};
+  f.spot[at] = is;
   out->vertex[at] = true;  // (until the lines are drawn again)
   return true;
 }
@@ -150,7 +171,10 @@ bool stands(const state::Body& body, const Estimate& e) {
 
 }  // namespace
 
-double carry_mm_mm(const ModelNumbers& n) { return n.loops.map.share_sd / model_share(n); }
+// His steps are taken at the model's share of his feet's push (model_share: nothing here says which gait pushes, and
+// nothing of sight is asked). The share he really goes has lain as far from that as [loops.map] share_off_most in the
+// recorded walks: so far a step may carry him further, or less far, along the way he goes.
+double carry_mm_mm(const ModelNumbers& n) { return n.loops.map.share_off_most / model_share(n); }
 // (what a turn turns him about is not measured: his shoulders or the middle of his feet, half his legs' length apart)
 double carry_mm_rad(const ModelNumbers& n) { return n.params.leg_lb_mm / 2.0; }
 
@@ -183,20 +207,26 @@ double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool 
   double feet[4][2];
   feet_of(n, feet);
   const double step = step_mm(n), way = back ? -1 : 1, by = n.loops.footing.way_step_mm > 0 ? n.loops.footing.way_step_mm : 10;
-  const double c = cosine(turned_deg * kRad), s = sine(turned_deg * kRad), turned = d_fabs(turned_deg) * kRad * carry_mm_rad(n);
+  // (a turn first: about his shoulders or the middle of his feet, so he may then stand as far from where this has him
+  // as the chord between the two)
+  const double c = cosine(turned_deg * kRad), s = sine(turned_deg * kRad), turned = 2 * carry_mm_rad(n) * d_fabs(sine(turned_deg * kRad / 2));
+  // His steps may carry him further than he asks, by carry_mm_mm of the way, and a foot lands a step's length ahead of
+  // that: the ground is asked as far as that takes each foot.
+  const double far = (most + step) * (1 + carry_mm_mm(n));
   double reach = -1;
   for (double t = 0;; t += by) {
-    if (t > most + step) t = most + step;  // (and its very end)
+    if (t > far) t = far;  // (and its very end)
     bool ok = true;
     for (int k = 0; k < 4 && ok; k++) {
       const double x = feet[k][0] + way * t, y = feet[k][1];
-      ok = footing_room(f, c * x - s * y, s * x + c * y) >= turned + t * carry_mm_mm(n);
+      ok = footing_room(f, c * x - s * y, s * x + c * y) >= turned;
     }
     if (!ok) break;
     reach = t;
-    if (t >= most + step) break;
+    if (t >= far) break;
   }
-  return d_clamp(reach - step, 0, most);
+  // (whole: said as that, not as what the sums round it to)
+  return reach >= far ? most : d_clamp(reach / (1 + carry_mm_mm(n)) - step, 0, most);
 }
 
 double footing_turn(const ModelNumbers& n, const Footing& f, double deg) {
@@ -222,7 +252,7 @@ double footing_turn(const ModelNumbers& n, const Footing& f, double deg) {
     reach = a;
     if (a >= far + step) break;
   }
-  return d_clamp(reach - step, 0, far);
+  return reach >= far + step ? far : d_clamp(reach - step, 0, far);
 }
 
 double footing_about(const ModelNumbers& n, const Footing& f) {
@@ -241,18 +271,30 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
   // ---- his steps since the last picture carry him on in it ----
   // (tipped further than he ever is on his feet: a hand has him, or he sits or lies; what he knew is of before it)
   const double level = n.level_deg;
-  const bool tipped = d_fabs(e.heard.how.pitch) > level || d_fabs(e.heard.how.roll) > level;
+  // (not while a posture of his own has him sit: his feet stay where they stand, and what he knew is kept for when he is up)
+  const bool tipped = !e.heard.posed && (d_fabs(e.heard.how.pitch) > level || d_fabs(e.heard.how.roll) > level);
   const double ahead = e.stepped.ahead - out->ahead, turned = e.stepped.turned - out->turned;
   if (!out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || tipped) {
     cleared = f.n > 0;
     forget(out);
-  } else if (ahead != 0 || turned != 0) {
-    const double mid = f.th + turned / 2;
-    f.x += ahead * cosine(mid), f.y += ahead * sine(mid), f.th = wrapped(f.th + turned);
-    f.carried += d_fabs(ahead) * carry_mm_mm(num) + d_fabs(turned) * carry_mm_rad(num);
-    changed = true;
+  } else {
+    if (ahead != 0 || turned != 0) {
+      // a step is off along the way he goes; a turn has him go aside of the way he heads, by where it turned him about
+      const double mid = f.th + turned / 2, c = cosine(mid), s = sine(mid);
+      const double step = d_fabs(ahead) * carry_mm_mm(num), swing = d_fabs(turned) * carry_mm_rad(num);
+      f.x += ahead * c, f.y += ahead * s, f.th = wrapped(f.th + turned);
+      f.cx += step * d_fabs(c) + swing * d_fabs(s), f.cy += step * d_fabs(s) + swing * d_fabs(c);
+      f.carried += step + swing;
+      changed = true;
+    }
+    // (how well the gyro's rest reading is known: unsure of it, he is turned the longer the more)
+    const double dt = e.time_s - out->time_s, swung = dt > 0 ? d_sqrt(d_max(e.P[3][3], 0)) * dt : 0;
+    f.swung += swung;
+    out->swung_said += swung;
+    if (out->swung_said > kRad / 2) out->swung_said = 0, changed = true;
   }
   out->began = true, out->ahead = e.stepped.ahead, out->turned = e.stepped.turned, out->thrown = e.thrown, out->breaks = e.stepped.breaks;
+  out->time_s = e.time_s;
   for (int i = 0; i < f.n;) {
     if (age(f, f.spot[i]) <= n.carry_most_mm) {
       i++;
@@ -264,7 +306,7 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
   if (changed) enclose(out);
   // ---- what says floor at this picture ----
   bool more = false;
-  const bool still = ahead == 0 && d_fabs(turned) < 0.5 * kRad;
+  const bool still = ahead == 0 && d_fabs(turned) < n.still_deg * kRad;
   if (e.thrown_now) {
     // (nothing is taken while something his steps do not explain has him)
   } else {
@@ -276,12 +318,24 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
       out->stood_at = f.carried;
     }
     if (more) enclose(out), more = false, changed = true;
-    if (echo.any) more = put(out, n.same_mm, Footing::HEARD, echo.ahead, echo.left, echo.reading * sine(num.model.sensor.ultrasonic_cone_deg * kRad));
+    if (echo.any && !e.heard.posed) {
+      // An echo of the floor: as far from the sensor as it is long (to same_mm: a place that near is the same one), and
+      // somewhere across the beam: off its axis by no more than the cone is wide there and the head has moved since
+      // the picture before.
+      const double dx = echo.ahead - echo.from_ahead, dy = echo.left - echo.from_left, far = root(dx * dx + dy * dy);
+      const double across = echo.reading * (sine(num.model.sensor.ultrasonic_cone_deg * kRad) + echo.swept_deg * kRad);
+      if (far > 0) more = put(out, n.heard_apart_mm, Footing::HEARD, echo.ahead, echo.left, n.same_mm, -dy / far * across, dx / far * across);
+    }
     if (more) enclose(out), more = false, changed = true;
-    if (!e.astray() && e.last_level && marks(body, e, out)) enclose(out), changed = true;
+    if (!e.astray() && e.last_level && !e.heard.posed && marks(body, e, out)) enclose(out), changed = true;
   }
   out->changed = changed || cleared;
-  if (!out->changed && out->said) return;  // (what it holds is what it held)
+  out->unsaid = out->unsaid || out->changed;
+  if (!out->unsaid && out->said) return;  // (what it holds is what it held)
+  // (what it lets him do is asked of every line about it: worked out for the record when it is let go, and else every
+  // floor_every pictures, not at each one a look from side to side adds a place in)
+  if (!cleared && out->said && n.floor_every > 1 && e.pictures % (uint32_t)n.floor_every != 0) return;
+  out->unsaid = false;
   // ---- said when what it lets him do is another thing ----
   kilo_rec_footing_t& r = out->r;
   r = {};

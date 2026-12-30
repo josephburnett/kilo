@@ -415,18 +415,18 @@ class Replay {
     }
     if (kind == KILO_WALK_RECORD_OFF_FEET && n >= sizeof(kilo_rec_off_feet_t)) {  // (the mind's word, told on as it told it)
       off_feet_.by = data[0];
-      if (off_feet_.by != KILO_OFF_FEET_NONE) off_feet_.count++;
+      if (off_feet_.moves()) off_feet_.count++;
       for (stream::Worker* w : workers_) w->told(off_feet_);
       return false;
     }
     watched_ = false;
     if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
-    if (kind == KILO_WALK_RECORD_OWN_MOVE && n >= sizeof(kilo_rec_own_move_t)) {
+    if (kind == KILO_WALK_RECORD_OWN_MOVE && n >= sizeof(uint32_t)) {
       const bool ran = finish();  // (said after the reading before it)
-      kilo_rec_own_move_t m;
-      memcpy(&m, data, sizeof m);
+      kilo_rec_own_move_t m = {};  // (a recording from before it said what moves: his body)
+      memcpy(&m, data, n < sizeof m ? n : sizeof m);
       own_moves_ = true;
-      own_move_.comes((double)t_us / 1e6, m.for_ms / 1000.0);
+      own_move_.comes((double)t_us / 1e6, m.for_ms / 1000.0, m.what);
       return ran;
     }
     if (kind == KILO_WALK_RECORD_TOUCH_EXPECTED || kind == KILO_WALK_RECORD_TOUCH_RESIDUAL || kind == KILO_WALK_RECORD_PERCEPT) return finish();
@@ -508,7 +508,7 @@ class Replay {
       memcpy(&h, data, sizeof h);
       if (looked_[0] == h.pan && looked_[1] == h.tilt) return;
       looked_[0] = h.pan, looked_[1] = h.tilt;
-      own_move_.comes((double)t_us / 1e6, touches.look_move_s);
+      own_move_.comes((double)t_us / 1e6, touches.look_move_s, KILO_OWN_MOVE_HEAD);
     }
   }
   void picture(const uint8_t* data, uint32_t n) {

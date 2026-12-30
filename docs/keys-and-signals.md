@@ -80,13 +80,19 @@ recovered, and after a fall he gets up, does not know where he is, and looks abo
 He puts a foot only where something has told him there is floor, as it lies from his own body and not from where his
 map has him: where his four feet stand, where his distance sensor, looking down, heard the floor, where a mark on the
 floor is in his picture now, and the ground between such places. He cannot see a drop, and a hole or a notch in a
-table's top between two places he heard he would not notice. So before each walk he looks down ahead and to both
-sides, and walks a short leg (about 10 cm) no further than he heard; he turns on the spot only with floor known all
-about him, which on a bare table he never has behind him: there he goes ahead to the edge, stops and looks. A top
-that gives no echo and has no marks moves him nowhere. A walk or a turn stops at once when his pictures stop, when he
-no longer knows where he is, or when his place is corrected under him. After a fall, a lift by hand and a trick he
-does not know where he is and only looks until he does. In this mode the guard backs him off, and he plays a trick,
-only onto floor he knows; else he stays. None of this has run on him yet: stay with him on a table.
+table's top between two places he heard he would not notice. What he knows of the floor he does not keep for long: at
+each place he stops he looks down and turns his head slowly from one side to the other, hears the floor again, and then
+walks a leg no further than he heard (7 to 11 cm with the floor heard that way alone, further where he sees marks on
+the floor). He turns on the spot only where the floor he knows holds all four feet through the turn, which is after a
+leg or two, or among marks; a turn may be less than he wanted. His head turns slowly while sight is in use (about 40
+degrees a second in a dim room), so that the points he follows are not smeared; a look is over when the head is there.
+A floor that gives no echo and has no marks he can see moves him nowhere: he stands and looks. A walk or a turn stops
+at once when his pictures stop, when he no longer knows where he is, or when his place is corrected under him. After a
+fall, a lift by hand and a trick he does not know where he is and only looks until he does; a sit and a stand of his
+own do not cost him that. Something close that he already has in his map (a wall, a box he has looked at) does not sit
+him down; something new that comes close does. His small idle moves come only in his pauses. In this mode the guard
+backs him off, and he plays a trick, only onto floor he knows; else he stays. None of this has run on him yet: stay
+with him on a table.
 
 | In the exploring mode | does |
 |---|---|

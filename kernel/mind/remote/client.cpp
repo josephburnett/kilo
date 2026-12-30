@@ -22,11 +22,11 @@ bool client_set_balance(SerialLink& link, const planner::BodyModel& m, bool enab
   return link.set_goal(KILO_MSG_SET_BALANCE, (const uint8_t*)&b, sizeof b);
 }
 
-bool client_look(SerialLink& link, double pan_deg, double tilt_deg) {
+bool client_look(SerialLink& link, double pan_deg, double tilt_deg, double dps) {
   const double lim = to_a16((double)KILO_HEAD_MAX_DEG);
   double pan = d_round(to_a16(pan_deg)), tilt = d_round(to_a16(tilt_deg));
   if (!(pan >= -lim && pan <= lim && tilt >= -lim && tilt <= lim) || link.state().proto_ok == 0) return false;
-  kilo_set_head_t h = {0, KILO_HEAD_MODE_HOLD, (int16_t)pan, (int16_t)tilt, KILO_HEAD_NOT_HELD, KILO_HEAD_SPEED_DPS};
+  kilo_set_head_t h = {0, KILO_HEAD_MODE_HOLD, (int16_t)pan, (int16_t)tilt, KILO_HEAD_NOT_HELD, (uint16_t)d_clamp(d_round(dps), 1, KILO_HEAD_SPEED_DPS)};
   return link.set_goal(KILO_MSG_SET_HEAD, (const uint8_t*)&h, sizeof h);
 }
 

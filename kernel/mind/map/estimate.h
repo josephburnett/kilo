@@ -205,8 +205,9 @@ struct Estimate {
   // not find himself in ([loops.map] adrift_most_s): the piece he made meanwhile is then his map.
   double adrift_s = 0;
   uint8_t let_go = 0;
-  // How far his steps have carried and turned him so far, by themselves (real mm ahead as he then headed, rad + left), and
-  // how often nothing said how he went: for what is kept as it lies from his own body (map/footing.h).
+  // How far his steps have carried and turned him so far, by themselves (real mm ahead as he then headed, at the model's
+  // share of his feet's push: nothing of sight is in it; rad + left), and how often nothing said how he went: for what is
+  // kept as it lies from his own body (map/footing.h).
   struct Stepped {
     double ahead = 0, turned = 0;
     uint32_t breaks = 0;
@@ -237,6 +238,7 @@ struct Estimate {
     double t_us = 0;       // the last picture's moment
     double ahead_mm = 0;   // how far his feet had pushed him by then
     uint32_t off_feet = 0; // OffFeet::count as the last picture had it
+    bool posed = false;    // he sits or is on his way between standing and sitting by a posture of his own (enum off_feet POSED): tipped, and where he was
     // The distance sensor at the last picture, for the grid (map/grid.h): a reading new at it (fresh), whether it is an
     // echo, and how far; and how he held his head, for the looks that can be chosen (map/choose.h).
     bool range_fresh = false, range_echo = false;

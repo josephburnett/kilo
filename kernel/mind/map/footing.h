@@ -12,14 +12,19 @@
 // room's floor have no hole and no notch that he could tell: he cannot see a drop). So the floor he knows is the ground
 // those places enclose, and each line about it is as unsure as the places it runs between.
 //
-// None of it goes through where the map has him. The places lie in a frame of their own that his feet's push and the
-// gyro's turn alone carry him through, and each is as much further off as those may have carried him wrong since it was
-// taken: a share of the way pushed ([loops.map] share_sd of the model's share), and for a turn on the spot the way between
-// his shoulders and the middle of his feet for each radian, since what a turn turns him about is not measured. A place
-// that may be further off than [loops.footing] carry_most_mm is let go. Everything is let go when something his steps do
+// How far off a place may be has a direction. An echo is as far from the sensor as it is long, and somewhere across the
+// beam, as far as the cone is wide there. And none of it goes through where the map has him: the places lie in a frame of
+// their own that his feet's push, at the model's share, and the gyro's turn alone carry him through, and each is as much
+// further off as those may have carried him wrong since it was taken: along the way he went by a share of that way (the
+// furthest a recorded walk's share lay from the model's: [loops.map] share_off_most), aside of the way he headed in a turn
+// on the spot by the way between his shoulders and the middle of his feet for each radian (what a turn turns him about
+// is not measured), and by how unsure the gyro's rest reading is for as long as it lasts. A line about what he knows is
+// drawn in by what its two ends may be off across it. A place that may be further off than [loops.footing] carry_most_mm
+// is let go. So the floor he knows is not kept for long: it is renewed by looking (map/choose.h: the look down from side
+// to side at each stand). Everything is let go when something his steps do
 // not explain moves him (a fall, a hand, a trick, a get-up: Estimate::thrown), when nothing says how he went, and whenever
-// he is tipped further off level than level_deg: a hand that rocks him is seen by that even while the mind's own moves hide
-// it from what he feels (so a sit costs him what he knew, too).
+// he is tipped further off level than level_deg while no posture of his own has him so (a sit keeps his feet where they
+// stand: what he knew is kept, and nothing is taken until he is up again).
 //
 // What it holds, for whoever would move him (map/choose.h, behaviour/explore.h, the mind for the guard's back-off and
 // a trick): each of his four feet (the model's legs) is asked along its whole way, and a step's length further
@@ -39,7 +44,9 @@ using state::Footing;
 struct FloorEcho {
   bool any = false;
   double ahead = 0, left = 0;  // mm from his body's origin
+  double from_ahead = 0, from_left = 0;  // ... and the sensor, over the floor
   double reading = 0;          // mm along the beam
+  double swept_deg = 0;        // how far the head has moved since the picture before: the beam was somewhere between
 };
 
 // What the stage keeps from picture to picture.
@@ -47,10 +54,13 @@ struct Footed {
   Footing now;
   bool began = false;
   double ahead = 0, turned = 0;  // Estimate::stepped as the last picture had it
+  double time_s = 0;             // ... and Estimate::time_s
+  double swung_said = 0;         // how far the gyro's turn may be off more since the lines about what he knows were last drawn
   uint32_t breaks = 0, thrown = 0;
   double stood_at = -1;          // Footing::carried when his feet's places were last taken; < 0: never
   bool vertex[Footing::kSpots] = {};
   bool changed = false;          // its places or what they enclose are not as the picture before had them
+  bool unsaid = false;           // ... nor as the record was last worked out from
   // ---- what the last picture made, as its record ----
   bool told = false;
   kilo_rec_footing_t r = {};
@@ -64,8 +74,9 @@ void footing_now(const state::Body& body, const Estimate& e, const FloorEcho& ec
 // How far inside the ground it encloses a place lies, beyond what each line about it may be off (mm; under 0: not known
 // to be floor). The place as it lies from him: ahead and to the left of his body's origin.
 double footing_room(const Footing& f, double ahead, double left);
-// How far his four feet may go straight ahead (back: straight back), mm, no further than `most`: what his own way there
-// may carry him wrong is kept clear as well. turned_deg: after a turn on the spot by that much (+ left), about his shoulders.
+// How far he may ask his steps to take him straight ahead (back: straight back), mm, no further than `most`: the ground holds
+// his four feet as far as his steps may then really carry them, and a step's length on. turned_deg: after a turn on the
+// spot by that much (+ left), about his shoulders or the middle of his feet.
 double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool back = false, double turned_deg = 0);
 // How far off his steps may carry him for each mm they push him, and for each radian of a turn on the spot.
 double carry_mm_mm(const ModelNumbers& n);

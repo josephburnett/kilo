@@ -131,6 +131,9 @@ class GuardHost {
   // Whether he may back off by this far: in the exploring mode only where the floor he knows from where he stands holds his
   // feet for it (map/footing.h); in every other mode, yes.
   virtual bool may_back(double /*mm*/) { return true; }
+  // What is in BLUE while he is still is something he already knows stands there (the exploring mode: his grid has it
+  // where the reading is): nothing came close, so there is nothing to look at or sit down for.
+  virtual bool known_thing() { return false; }
   // For the flight recorder (GUARD): why and the forward walk's gait ("": none) with it.
   virtual void guard_did(const kilo_rec_guard_t& /*g*/, const char* /*why*/, const char* /*gait*/) {}
 

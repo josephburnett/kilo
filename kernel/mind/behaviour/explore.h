@@ -5,15 +5,21 @@
 // arbiter, the battery, the watch and the distance guard apply as to a key.
 //
 // One act at a time, each begun only when nothing but a small move of his own has him:
-//   LOOK, FIND  the head to the pan and tilt, held for as long as the choice said it takes.
-//   TURN        standing (he is stood up first): a turn on the spot, stopped when his own turn (the gyro's) has him
-//               that far.
+//   LOOK, FIND  the head to the pan and tilt, at the rate the body gives a look (while sight is in use: one at which the
+//               points he follows live through it), over when the head is believed there and has been for look_dwell_s:
+//               not by the clock. A look from side to side (the choice's sweep, down at the floor) goes to the one side,
+//               then across to the other: the floor's echo is taken on the way.
+//   TURN        standing (he is stood up first), the head level and ahead: a turn on the spot, stopped when his own turn
+//               (the gyro's) has him that far.
 //   WALK, PASS  the turn to face the place first when it lies further off his heading than aim_deg, then ahead at
-//               walk_mm_s for the leg the choice gave, stopped stop_short_mm before its end by his own steps. A walk
-//               into something is the guard's to stop, as any walk.
+//               walk_mm_s, the head level and ahead, for the leg the choice gave: as far as the floor he knew as it began
+//               holds his feet, stopped stop_short_mm before its end by his own steps. A walk into something is the
+//               guard's to stop, as any walk. (The floor is heard again at the next stand, not on the way: with the head
+//               down the guard takes the floor's echo for a thing, worklist 516.)
 // What moves his feet goes by the floor he knows from where he stands, never by where the map has him (map/footing.h):
 // a turn begins only when that floor holds all four feet through its whole swing, a leg goes no further than it holds
-// them, and a leg under way is stopped when it no longer holds them for the stop's own way (UNSAFE). And an act that
+// them, and a leg under way is stopped when it no longer holds them for the stop's own way: there the leg ends
+// (UNSAFE when that is before it was leg_least_mm long). And an act that
 // moves him begins and goes on only while where he is was told no longer ago than fresh_s (STALE: pictures stopped, the
 // estimator's core is behind), he knows where he is (LOST) and his place has not been moved under him since the
 // act's legs began (JUMPED): otherwise it is stopped at once, by the same request path, and the record says which.
@@ -53,6 +59,10 @@ class Explore : public Node {
   void end(Context& ctx, uint8_t event, uint8_t reason = KILO_KEY_REASON_NONE);
   void said(Context& ctx, uint8_t event, uint8_t reason, const state::Around* a);
   bool start_walk(Context& ctx, const state::Around& a, bool turn);
+  bool look(Context& ctx, double pan, double tilt, double dwell_s);
+  bool head_there(Context& ctx);
+  bool dwelt(Context& ctx);
+  void head_for(Context& ctx);
   void stop(Context& ctx, uint8_t event);
   uint8_t unfit(Context& ctx, const state::Around& a) const;
   void step(Context& ctx, const state::Around& a);
@@ -64,7 +74,13 @@ class Explore : public Node {
   state::Choice act_;            // the one under way
   bool ours_ = false;            // the walk under way is the one this act began
   bool turned_ = false;          // a walk's turn is done
-  double began_ = 0, until_ = 0, phase_at_ = 0, ahead_at_ = 0;
+  double began_ = 0, until_ = 0, phase_at_ = 0;
+  double head_pan_ = 0, head_tilt_ = 0;  // where the last look asked the head
+  double head_until_ = 0;        // ... and when it is there at the latest
+  double was_pan_ = 0, was_tilt_ = 0, was_at_ = 0;  // where it was believed to be when it last moved, and when
+  double ahead_at_ = -1;         // the head has dwelt there from then on; < 0: it is not believed there yet
+  bool sweeping_ = false;        // Look: the head is on its way to the side the look from side to side begins at
+
   double turn_ = 0;              // Turn: how far to go
   double go_ = 0;                // Walk: how far the leg goes
   double from_x_ = 0, from_y_ = 0, from_th_ = 0;  // where the turn or the leg began, in the frame his steps carry him through (state::Footing)
@@ -75,6 +91,7 @@ class Explore : public Node {
   uint16_t failed_ = 0;          // the choice whose act did not end as meant (0: none): not taken again
   double free_at_ = 0;           // nothing is begun before
   double pause_at_ = 0;          // the next pause
+  bool pausing_ = false;         // he pauses now, until free_at_: the alive layer's small moves and tricks come
   double waiting_since_ = -1;    // no choice since
   uint32_t acts_ = 0;
   int sweep_ = -1;               // the look about asked for (C7 again): the next pan of it; -1: none

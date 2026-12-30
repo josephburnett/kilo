@@ -53,6 +53,12 @@ struct RigWorker : map::Worker {
 
 struct ExploreRig : MindRig {
   static constexpr double kHz = 15;
+  // The sensor gathers light as long as it did in a dim room on Kilo (boot 57's EXPOSURE: 15.94 ms in every picture): a
+  // look then turns the head no faster than the points he follows live through.
+  struct Dim final : camera::Exposed {
+    uint32_t us = 15940;
+    uint32_t gathered_us() const override { return us; }
+  } dim;
   made::Room room;
   made::Room quiet;             // the same without the floor he stands on: what the sensor hears when that floor gives no echo
   bool mute_floor = false;      // the floor he stands on throws the sound away
@@ -81,6 +87,7 @@ struct ExploreRig : MindRig {
   explicit ExploreRig(const MindConfig& cfg, const std::vector<uint8_t>* map = nullptr) : MindRig(cfg) {
     worker = std::make_unique<RigWorker>(body.clock, mind.kilo().body);
     mind.attach_map(*worker, false);
+    mind.attach_exposed(dim);
     if (map != nullptr) worker->begin(map->data(), (uint32_t)map->size()), worker->step();  // (as the card's side hands it over, before the first picture)
     body.support = 0xF;
   }

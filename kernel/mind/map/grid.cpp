@@ -375,7 +375,8 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
   decay(n, e.time_s, pen, &out->decayed);
   // A new reading of the distance sensor with his head at rest: what it is, for the grid and for the floor about his feet.
   const double rest = num.loops.footing.head_rest_deg;
-  const bool rests = d_fabs(e.heard.head.pan - out->head_pan) < rest && d_fabs(e.heard.head.tilt - out->head_tilt) < rest;
+  const double swept = d_max(d_fabs(e.heard.head.pan - out->head_pan), d_fabs(e.heard.head.tilt - out->head_tilt));
+  const bool rests = swept < rest && d_fabs(e.heard.head.tilt - out->head_tilt) < rest / 4;  // (its tilt says what an echo of the floor is)
   out->head_pan = e.heard.head.pan, out->head_tilt = e.heard.head.tilt;
   Heard h;
   FloorEcho echo;
@@ -385,7 +386,9 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
       double px, py;
       h.b.floor_at(h.reading, &px, &py);
       const double c = cosine(e.th), s = sine(e.th), dx = (px - e.x) * e.scale, dy = (py - e.y) * e.scale;
+      const double ox = (h.b.ox - e.x) * e.scale, oy = (h.b.oy - e.y) * e.scale;
       echo.any = true, echo.ahead = c * dx + s * dy, echo.left = c * dy - s * dx, echo.reading = h.reading;
+      echo.from_ahead = c * ox + s * oy, echo.from_left = c * oy - s * ox, echo.swept_deg = swept;
     }
   }
   // (while he does not know where he is in the map, nothing he hears is put anywhere in it)

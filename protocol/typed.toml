@@ -276,6 +276,9 @@ owed = [10000]
 ["kernel/mind/map/estimate.h"]
 "counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 32, 64, 64, 2048]
 
+["kernel/mind/map/footing.cpp"]
+"a ray that looks level or up meets no floor (as the grid's beam); a chord is twice the sine of half its angle" = [0.05, 2]
+
 ["kernel/mind/map/grid.cpp"]
 "a beam that looks straight down or up has no way over the floor; a cell's side a file may say" = [0.05, 1000]
 
@@ -428,7 +431,7 @@ owed = [1.5]
 "the recorder's format, sizes and times, and an older recording's words" = [16, 16, 64, 64, 256]
 
 ["kernel/mind/record/saver.h"]
-"the recorder's format, sizes and times, and an older recording's words" = [3, 256, 1024, 1000000, 2000000, 5000000, 10000000, 30000000, 60000000, 60000000, 60000000]
+"the recorder's format, sizes and times, and an older recording's words" = [3, 256, 1024, 1000000, 2000000, 10000000, 30000000, 60000000, 60000000, 60000000]
 
 ["kernel/mind/remote/keys.h"]
 "counts of levels and keys, a line's length" = [21]
@@ -465,7 +468,7 @@ owed = [0.6, 0.8]
 "the sound output's format and sizes" = [15, 256]
 
 ["kernel/mind/state/around.h"]
-"the sizes of its tables, and an enum's values" = [128, 512]
+"the sizes of its tables, and an enum's values" = [4, 64, 128, 512]
 
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]

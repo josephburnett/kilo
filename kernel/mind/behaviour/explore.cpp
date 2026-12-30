@@ -1,5 +1,6 @@
 #include "behaviour/explore.h"
 #include "map/footing.h"
+#include "map/num.h"
 #include "planner/fmath.h"
 #include "util/angle.h"
 #include "util/dmath.h"
@@ -12,7 +13,6 @@ namespace {
 
 using planner::real;
 double off(double deg) { return wrap_deg<double>(deg); }  // an angle's shorter way
-constexpr double kRadian = 3.14159265358979323846 / 180;
 uint16_t u16(double v) { return (uint16_t)d_round(d_clamp(v, 0, 65535)); }
 
 bool walks(uint8_t act) { return act == KILO_ACT_WALK || act == KILO_ACT_PASS; }
@@ -28,7 +28,7 @@ void Explore::halt() {
     body_->acted(r);
   }
   phase_ = Phase::Idle;
-  ours_ = false;
+  ours_ = false, pausing_ = false;
   sweep_ = -1;
   waiting_since_ = -1;
   Node::halt();
@@ -61,6 +61,29 @@ uint8_t Explore::unfit(Context& ctx, const state::Around& a) const {
   if (a.here.jumps != jumps_) return KILO_ACT_EVENT_JUMPED;
   if (!a.footing.any()) return KILO_ACT_EVENT_UNSAFE;
   return 0;
+}
+
+// The head is asked to a pan and a tilt; when it should be there by the clock at the latest (until_).
+bool Explore::look(Context& ctx, double pan, double tilt, double dwell_s) {
+  double at_pan = 0, at_tilt = 0, dps = 0;
+  if (!ctx.body->head(&at_pan, &at_tilt, &dps)) at_pan = ctx.data.has_head ? ctx.data.head_pan : 0, at_tilt = ctx.data.has_head ? ctx.data.head_tilt : 0, dps = head_dps_;
+  if (!ctx.body->look(pan, tilt)) return false;
+  ctx.data.has_head = true, ctx.data.head_pan = pan, ctx.data.head_tilt = tilt;
+  head_pan_ = pan, head_tilt_ = tilt;
+  was_pan_ = at_pan, was_tilt_ = at_tilt, was_at_ = ctx.now;
+  const double takes = d_max(d_fabs(pan - at_pan), d_fabs(tilt - at_tilt)) / (dps > 0 ? dps : 1) + dwell_s;
+  head_until_ = ctx.now + takes * n_.timeout_x + n_.said_wait_s;
+  return true;
+}
+
+// The head is believed to be where the last look asked it, or to have stopped short of it for look_dwell_s (the joints'
+// limits in the posture he is in hold it: it is as far as it goes). With nothing that says where it is: by the clock.
+bool Explore::head_there(Context& ctx) {
+  double pan = 0, tilt = 0, dps = 0;
+  if (!ctx.body->head(&pan, &tilt, &dps)) return ctx.now >= head_until_;
+  if (d_fabs(pan - head_pan_) <= n_.there_deg && d_fabs(tilt - head_tilt_) <= n_.there_deg) return true;
+  if (d_fabs(pan - was_pan_) > n_.there_deg / 4 || d_fabs(tilt - was_tilt_) > n_.there_deg / 4) was_pan_ = pan, was_tilt_ = tilt, was_at_ = ctx.now;
+  return ctx.now - was_at_ >= n_.look_dwell_s;
 }
 
 // The turn or the leg is asked of the request path, from where his steps have him now.
@@ -98,34 +121,51 @@ void Explore::stop(Context& ctx, uint8_t event) {
   phase_ = Phase::Stop, phase_at_ = ctx.now;
 }
 
+// The head for what his legs do next: level and straight ahead (the distance sensor is on it: the guard sees what he
+// walks into).
+void Explore::head_for(Context& ctx) {
+  if (!look(ctx, 0, n_.look_tilt_deg[0], n_.look_dwell_s)) head_until_ = ctx.now;
+  ahead_at_ = -1;
+}
+
 void Explore::begin(Context& ctx, const state::Around& a) {
   acts_++;
   began_ = ctx.now;
   known_before_ = a.grid.known, placed_before_ = a.choice.placed;
   turned_ = false, ours_ = false;
   said(ctx, KILO_ACT_EVENT_BEGAN, KILO_KEY_REASON_NONE, &a);
-  if (act_.turn == 0 && !walks(act_.act)) {
-    if (!ctx.body->look(act_.pan, act_.tilt)) {
+  // He explores on his feet: whatever sat him down (the guard, for something close), he is stood up for the next act.
+  if (!ctx.body->standing()) {
+    if (!ctx.body->posture("stand", -1)) {
       end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
       return;
     }
-    ctx.data.has_head = true, ctx.data.head_pan = act_.pan, ctx.data.head_tilt = act_.tilt;
-    phase_ = Phase::Look, phase_at_ = ctx.now;
-    until_ = ctx.now + (act_.cost_s > 0 ? act_.cost_s : n_.look_dwell_s);
+    ctx.data.has_posture = true, ctx.data.posture = "stand", ctx.data.posture_balance = -1;
+  }
+  if (act_.turn == 0 && !walks(act_.act)) {
+    // a look; from side to side, it begins at the side it does not end at
+    const int pans = (int)(sizeof n_.look_pan_deg / sizeof n_.look_pan_deg[0]);
+    const double lo = n_.look_pan_deg[0], hi = n_.look_pan_deg[pans - 1];
+    sweeping_ = act_.sweep;
+    if (!look(ctx, sweeping_ ? (act_.pan == hi ? lo : hi) : act_.pan, act_.tilt, sweeping_ ? 0 : n_.look_dwell_s)) {
+      end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
+      return;
+    }
+    phase_ = Phase::Look, phase_at_ = ctx.now, ahead_at_ = -1;
     return;
   }
-  // his legs are asked for: the head ahead (the distance sensor is on it: the guard sees what he walks into), and standing
-  const double away = d_max(d_fabs(ctx.data.has_head ? ctx.data.head_pan : 0), d_fabs(ctx.data.has_head ? ctx.data.head_tilt : 0));
-  if (ctx.body->look(0, 0)) ctx.data.has_head = true, ctx.data.head_pan = ctx.data.head_tilt = 0;
+  // his legs are asked for: standing, and the head where the turn or the leg wants it
+  head_for(ctx);
   phase_ = Phase::Stand, phase_at_ = ctx.now, until_ = ctx.now + n_.stand_wait_s;
-  ahead_at_ = ctx.now + away / (head_dps_ > 0 ? head_dps_ : 1) + n_.look_dwell_s;  // (the head is there, and the range is of what is ahead)
-  if (ctx.body->standing()) return;
-  Scratch& d = ctx.data;
-  if (!ctx.body->posture("stand", -1)) {
-    end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
-    return;
+}
+
+// The head has been where it was asked for look_dwell_s: pictures and readings at rest there.
+bool Explore::dwelt(Context& ctx) {
+  if (ahead_at_ < 0) {
+    if (!head_there(ctx)) return false;
+    ahead_at_ = ctx.now + n_.look_dwell_s;
   }
-  d.has_posture = true, d.posture = "stand", d.posture_balance = -1;
+  return ctx.now >= ahead_at_;
 }
 
 void Explore::step(Context& ctx, const state::Around& a) {
@@ -134,14 +174,22 @@ void Explore::step(Context& ctx, const state::Around& a) {
   const double now = ctx.now;
   switch (phase_) {
     case Phase::Look:
-      if (now >= until_) end(ctx, KILO_ACT_EVENT_DONE);
+      // done when the head is believed there and has been for the dwell, not by the clock
+      if (sweeping_ && head_there(ctx)) {
+        sweeping_ = false;
+        if (!look(ctx, act_.pan, act_.tilt, n_.look_dwell_s)) end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
+        return;
+      }
+      if (!sweeping_ && dwelt(ctx)) end(ctx, KILO_ACT_EVENT_DONE);
+      else if (now >= head_until_) end(ctx, KILO_ACT_EVENT_TIMEOUT);
       return;
     case Phase::Stand: {
-      if (!ctx.body->standing() || now < ahead_at_) {
+      // (a leg waits for the head to be ahead and the range to be of what is there; a turn begins as he stands)
+      const bool turn = !walks(act_.act) || d_fabs(act_.turn) > n_.aim_deg;
+      if (!ctx.body->standing() || (!turn && !dwelt(ctx) && now < head_until_)) {
         if (now >= until_) end(ctx, KILO_ACT_EVENT_TIMEOUT);
         return;
       }
-      const bool turn = !walks(act_.act) || d_fabs(act_.turn) > n_.aim_deg;
       turn_ = act_.turn, jumps_ = h.jumps;
       turned_ = !turn;
       if (const uint8_t no = unfit(ctx, a)) end(ctx, no);  // (not begun)
@@ -159,7 +207,7 @@ void Explore::step(Context& ctx, const state::Around& a) {
         return;
       }
       // how far his own turn has him (the gyro's, as the floor he knows is carried by it)
-      const double turned = off((f.th - from_th_) / kRadian);
+      const double turned = off((f.th - from_th_) / map::kRad);
       if (d_fabs(turned) >= d_fabs(turn_) - n_.turn_lead_deg || turned * turn_ < -n_.turn_lead_deg * d_fabs(turn_)) stop(ctx, KILO_ACT_EVENT_DONE);
       else if (now >= until_) stop(ctx, KILO_ACT_EVENT_TIMEOUT);
       return;
@@ -174,17 +222,20 @@ void Explore::step(Context& ctx, const state::Around& a) {
         stop(ctx, no);
         return;
       }
-      // how far his own steps have him along the leg, and how far ahead the floor he knows still holds his feet
+      // how far his own steps have him along the leg, and how far ahead the floor he knows still holds his feet: for the
+      // stop's own way, and what he goes before a stale place is seen to be one
       const double gone = (f.x - from_x_) * (double)planner::m_cos((real)from_th_) + (f.y - from_y_) * (double)planner::m_sin((real)from_th_);
       if (gone >= go_ - n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_DONE);
-      else if (map::footing_ahead(num_, f, n_.leg_most_mm) < n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_UNSAFE);
+      else if (map::footing_ahead(num_, f, n_.leg_most_mm) < n_.stop_short_mm + n_.fresh_s * n_.walk_mm_s)
+        stop(ctx, gone >= n_.leg_least_mm - n_.stop_short_mm ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE);  // (the leg is as long as the floor he heard)
       else if (now >= until_) stop(ctx, KILO_ACT_EVENT_TIMEOUT);
       return;
     }
     case Phase::Stop:
       if ((ctx.body->walking() || !ctx.body->standing()) && now < phase_at_ + n_.stop_wait_s) return;
       ours_ = false;
-      if (ended_ == KILO_ACT_EVENT_DONE && walks(act_.act) && !turned_) {  // the turn is done: now the leg
+      if (ended_ == KILO_ACT_EVENT_DONE && walks(act_.act) && !turned_) {  // the turn is done: now the leg, once the range is of what is ahead
+        if (!dwelt(ctx) && now < head_until_) return;
         turned_ = true;
         if (const uint8_t no = unfit(ctx, a)) end(ctx, no);
         else start_walk(ctx, a, false);
@@ -221,12 +272,16 @@ Status Explore::do_tick(Context& ctx) {
     ctx.data.acting = phase_ != Phase::Idle;
     return Status::Running;
   }
-  ctx.data.acting = false;
+  // Between two acts the alive layer waits as it does through one, so that its small moves do not take his head from the
+  // next: they come in his pauses (and when there is no choice).
+  if (pausing_ && ctx.now >= free_at_) pausing_ = false;
+  ctx.data.acting = !pausing_;
   if (pause_at_ == 0) pause_at_ = ctx.now + n_.pause_every_s * ctx.rng->uniform(n_.pause_spread[0], n_.pause_spread[1]);
   if (ctx.now < free_at_ || !ctx.body->free()) return Status::Running;  // (he settles, pauses, or something else of his plays)
   if (ctx.now >= pause_at_) {
     free_at_ = ctx.now + n_.pause_s;
     pause_at_ = free_at_ + n_.pause_every_s * ctx.rng->uniform(n_.pause_spread[0], n_.pause_spread[1]);
+    pausing_ = true, ctx.data.acting = false;
     return Status::Running;
   }
   if (ctx.data.look_about) {  // C7 again: every pan in turn, level, whatever it is expected to give
@@ -247,7 +302,9 @@ Status Explore::do_tick(Context& ctx) {
                      a->choice.serial != failed_;
   if (!fresh) {
     if (waiting_since_ < 0) waiting_since_ = ctx.now;
-    return ctx.now - waiting_since_ >= n_.choice_wait_s ? Status::Failure : Status::Running;
+    if (ctx.now - waiting_since_ < n_.choice_wait_s) return Status::Running;
+    ctx.data.acting = false;
+    return Status::Failure;
   }
   waiting_since_ = -1;
   act_ = a->choice;

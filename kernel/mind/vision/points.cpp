@@ -101,7 +101,7 @@ void points(const state::Body& body, const Working& picture, const Followed& bef
   out->level = uint8_t(sum / uint32_t((w / 4) * (h / 4)));
   // Smeared: how far the picture turned while the sensor gathered light for it (the gyro and the head, as follow has the
   // turn from one picture to the next), by the lens; a roll, as far as it takes the picture's corner.
-  const double gathered_us = double(exposure.lines_q4) / 16 * exposure.line_ns / 1000, hold_us = body.numbers.model.follow.hold_ms * 1000.0;
+  const double gathered_us = camera::gathered_us(exposure), hold_us = body.numbers.model.follow.hold_ms * 1000.0;
   double way[3];
   if (exposure.lines_q4 != 0 &&
       cross::picture_turned(body, raw, sent, double(picture.t_us) - gathered_us / 2, double(picture.t_us) + gathered_us / 2, hold_us, way)) {

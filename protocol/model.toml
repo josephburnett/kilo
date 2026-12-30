@@ -1296,6 +1296,7 @@ drift_turn_dps = 3.0           # deg/s: turning faster than this about up, sight
 tossed_dps = 250.0              # deg/s: turned faster than this about any axis he is being thrown about: his place is no longer carried by his steps ...
 tossed_mm = 150.0               # ... but is unsure by this much more for each picture of it
 share_sd = 0.2                 # how far the share of his feet's push he really goes may be off the model's
+share_off_most = 0.23          # ... and the furthest it has been off it in a recorded walk: what the floor about his feet takes a step to be off by at most (kernel/mind/map/footing.h). MEASURED: five walks toward a wall (kilo.logs.walks): the walk 0.81, 0.78 and 0.69, a trot 0.71, a crawl 1.06, where the share he steps by is 0.92: the walk at 0.69 (boot 20). Three boots, none on a table: item 575
 share_walk_m = 0.0004          # its variance grows by this for each metre pushed: the floor and the gait change it
 scale_walk_m = 0.0001          # how long a map mm is: its variance, as a share, grows by this for each metre gone: a map made by one camera drifts in size
 scale_push_mm = 300.0          # the floor and the distance sensor say how large the map is once his feet have pushed him this far: before, its size is the camera's swing on the neck
@@ -1343,7 +1344,7 @@ told_most = 33                 # cells said a picture at most (three records); t
 # The floor about his feet as he knows it from where he stands (kernel/mind/map/footing.h): what lets a foot go anywhere in the
 # exploring mode. It lies from his own body and is carried on by his steps and the gyro alone, never through where the map has him.
 # Its other numbers are the model's: the sensor's cone ([model.sensor]), how well a mark's place must be known and how far about his
-# feet a mark's place must be known ([loops.grid] landmark_sd_mm), how far off his steps may carry him ([loops.map] share_sd), a step's length
+# feet a mark's place must be known ([loops.grid] landmark_sd_mm), how far off his steps may carry him ([loops.map] share_off_most), a step's length
 # ([loops.gaits] stride_mm) and his legs ([model.params]).
 [loops.footing]
 stood_mm = 15.0                # mm: where his feet stand is floor, and this much about them
@@ -1352,8 +1353,10 @@ seen_most_mm = 600.0           # mm: a mark on the floor further off than this s
 seen_off_mm = 30.0             # mm: a mark on the floor counts when where the picture alone puts it (its ray down to the floor) and where the map has it from him lie no further apart. CHOSEN (item 565)
 turn_step_deg = 5.0            # deg: a turn's swing is judged at every this much of it ...
 way_step_mm = 10.0             # mm: ... and a walk's way at every this much
-head_rest_deg = 1.0            # deg: the floor's echo is taken only while his head has moved less than this since the picture before: the beam is where the picture has it
+head_rest_deg = 5.0            # deg: the floor's echo is taken only while his head has moved less than this since the picture before (and a quarter of it up or down), and its place is as much less sure across the beam as it moved. CHOSEN: more than a look at the rate sight follows points at moves it between two pictures
 same_mm = 15.0                 # mm: a place this near one of its kind already known is that one, told again
+still_deg = 0.5                # deg: he stands still, and where his feet stand is taken, while his steps push him nowhere and the gyro turns him less than this a picture. CHOSEN (item 579)
+heard_apart_mm = 40.0          # mm: ... for the floor's echoes, taken one a picture as the head goes from side to side: so few places hold what a look heard, and the stage's time stays small. CHOSEN
 level_deg = 10.0               # deg: where his feet stand is taken as floor only while he is this close to level, and tipped further all he knew is let go ...
 height_pct = 10.0              # ... and within this share of as high as he stands: not sitting, lying or in a trick. Both CHOSEN (item 565)
 trick_room_mm = 60.0           # mm: a trick of his own may play in the exploring mode when there is floor this far about each of his feet. CHOSEN: no trick's own reach is in the model yet (item 566)
@@ -1371,6 +1374,8 @@ reach_mm = 600.0               # mm: cells further off than this are not counted
 look_pan_deg = [-60.0, -30.0, 0.0, 30.0, 60.0]  # deg: the looks he chooses among: the head's pan ...
 look_tilt_deg = [0.0, -20.0]  # deg: ... and tilt: level for what stands, down for the floor before him. No further down: from about 27 the floor's echo is nearer than the guard's blue while he stands ([loops.range] stand_blue_mm), and the guard takes it for a thing (item 516)
 look_dwell_s = 0.7             # s: a look is held this long once the head is there: pictures and readings at rest
+there_deg = 2.0                # deg: the head is there when it is believed this near where the look asked it. CHOSEN
+look_blur_share = 0.75         # while sight is in use a look turns the head at this share of the rate at which a picture is smeared as far as [model.follow] blur_px for the time the sensor gathers light (vision/follow.h follow_dps): the rest is for his body's own sway. CHOSEN: to measure it: the share of pictures said BLURRED during looks in a run with sight (item 576)
 floor_gain = 3.0               # a cell not known to be floor on the ground the look would hear counts this many cells: floor is what lets him go on
 bearing_gain = 2.0             # a way the camera has not looked from near here counts this many cells: new points to follow
 looked_mm = 150.0              # mm: he has looked a way "from here" until he has gone this far ...

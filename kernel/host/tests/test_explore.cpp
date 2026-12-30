@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -96,7 +97,35 @@ bool begin(ExploreRig& r) {
   r.run_ms(500);
   r.key(kC7);
   r.run_ms(200);
+  // (his looks go at the rate the dim room gives)
+  CHECKF(r.mind.look_dps() < 60 && r.mind.look_dps() > 20, "a look at %.1f deg/s", r.mind.look_dps());
   return r.mind.exploring();
+}
+
+// Every act that did not end as meant: what it was, how it ended, and the floor about his feet as last said before it
+// ended (how far it held his feet ahead, and through a turn each way). The first `most` of them, and the count of each kind.
+void say_ends(const char* name, const std::vector<Rec>& rs, int most = 8) {
+  static const char* const kAct[] = {"none", "look", "turn", "walk", "pass", "find"};
+  static const char* const kEvent[] = {"mode on", "mode off", "began", "done", "refused", "stopped by another", "timed out", "no floor", "asked", "place too old", "lost", "jumped"};
+  std::map<uint16_t, kilo_rec_act_choice_t> choice;
+  kilo_rec_footing_t floor = {};
+  int said = 0, by[KILO_ACT_FIND + 1][KILO_ACT_EVENT_JUMPED + 1] = {};
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_ACT_CHOICE) choice[fields<kilo_rec_act_choice_t>(x).serial] = fields<kilo_rec_act_choice_t>(x);
+    if (x.kind == KILO_WALK_RECORD_FOOTING) floor = fields<kilo_rec_footing_t>(x);
+    if (x.kind != KILO_WALK_RECORD_ACT) continue;
+    const kilo_rec_act_t a = fields<kilo_rec_act_t>(x);
+    if (a.act > KILO_ACT_FIND || a.event > KILO_ACT_EVENT_JUMPED || a.event <= KILO_ACT_EVENT_DONE || a.event == KILO_ACT_EVENT_ASKED) continue;
+    by[a.act][a.event]++;
+    if (said++ >= most) continue;
+    const kilo_rec_act_choice_t c = choice[a.serial];
+    std::printf("ENDED | %-30s | at %6.1f s a %s (turn %.0f deg) ended: %s (reason %u) after %.1f s | the floor he had: %u mm ahead, %u back, a turn of %.0f deg left, %.0f right, from %u stood, %u heard, %u seen\n",
+                name, x.t_us / 1e6, kAct[a.act], c.turn / 10.0, kEvent[a.event], (unsigned)a.reason, a.took / 100.0, (unsigned)floor.ahead, (unsigned)floor.back, floor.left / 10.0,
+                floor.right / 10.0, (unsigned)floor.stood, (unsigned)floor.heard, (unsigned)floor.seen);
+  }
+  for (int act = KILO_ACT_LOOK; act <= KILO_ACT_FIND; act++)
+    for (int e = KILO_ACT_EVENT_REFUSED; e <= KILO_ACT_EVENT_JUMPED; e++)
+      if (by[act][e] != 0) std::printf("ENDED | %-30s | %d times a %s ended: %s\n", name, by[act][e], kAct[act], kEvent[e]);
 }
 
 Told told(const char* room, double minutes, ExploreRig& r) {
@@ -106,6 +135,7 @@ Told told(const char* room, double minutes, ExploreRig& r) {
   t.acts = acts_of(rs);
   for (const auto& w : all<kilo_rec_where_t>(rs, KILO_WALK_RECORD_WHERE)) t.lost += (w.v.flags & KILO_WHERE_FLAGS_LOST) != 0, t.finds = w.v.finds;
   say(room, minutes, r, t.at, t.acts, t.lost, t.finds);
+  say_ends(room, rs);
   int said = 0, walk = 0, left = 0, right = 0, let_go = 0, off_feet[KILO_OFF_FEET_LIMP + 1] = {};
   for (const auto& f : all<kilo_rec_footing_t>(rs, KILO_WALK_RECORD_FOOTING))
     said++, walk += f.v.ahead >= 60, left += f.v.left >= 600, right += f.v.right >= 600, let_go += (f.v.flags & KILO_FOOTING_FLAGS_CLEARED) != 0;
@@ -159,11 +189,7 @@ void say_jumps(const std::vector<Rec>& rs) {
 }
 
 void test_a_furnished_room() {
-  static ModelNumbers no_tricks = kSpec;
-  no_tricks.loops.explore.trick_every_s = 0;  // (what a trick of his own costs him is test_thrown's, and worklist 570)
-  MindConfig c = cfg();
-  c.numbers = &no_tricks;
-  ExploreRig r(c);
+  ExploreRig r(cfg());
   furnished(r);
   CHECK(begin(r));
   std::printf("exploring a furnished room, knowing nothing at the start:\n");
@@ -186,13 +212,9 @@ void test_a_furnished_room() {
   // he looked, turned and walked, by requests that were granted, and each kind of act ended as meant
   CHECKF(end.acts.done[KILO_ACT_LOOK] >= 20 && end.acts.done[KILO_ACT_WALK] >= 5, "%d looks and %d walks ended as meant", end.acts.done[KILO_ACT_LOOK], end.acts.done[KILO_ACT_WALK]);
   CHECKF(r.gone_mm >= 500, "he went %.0f mm", r.gone_mm);
-  // What he knows of the room grows, and he knows where he is. (The floor he may walk on does not grow to the end of
-  // this run, and that is said, not hidden: after a trick of his own he knows no floor about him but under his feet, so with
-  // a thing before him he neither walks nor turns from then on, and floor not looked at falls back to unknown: worklist 570.)
-  std::printf("  furnished            | floor he may walk on, cells of the floor he could reach: %d after 2 min, %d after 5, %d after 10; free: %d, %d, %d\n", at[0].at.walkable,
-              at[1].at.walkable, end.at.walkable, at[0].at.known, at[1].at.known, end.at.known);
-  CHECKF(at[0].at.walkable > 0 && end.at.known >= at[0].at.known, "floor he may walk on: %d, then %d; free: %d, then %d", at[0].at.walkable, end.at.walkable, at[0].at.known,
-         end.at.known);
+  // what he knows grows, and he knows where he is
+  CHECKF(at[0].at.walkable > 0 && end.at.walkable >= at[0].at.walkable && end.at.known >= at[0].at.known, "floor he may walk on: %d, then %d; free: %d, then %d", at[0].at.walkable,
+         end.at.walkable, at[0].at.known, end.at.known);
   CHECKF(end.at.placed >= 30, "%d landmarks placed", end.at.placed);
   CHECKF(at[0].at.place_mm <= 60 && at[1].at.place_mm <= 120 && end.at.place_mm <= 250 && std::fabs(end.at.heading_deg) <= 12, "he is %.0f, %.0f and %.0f mm off, and %.1f deg at the end",
          at[0].at.place_mm, at[1].at.place_mm, end.at.place_mm, end.at.heading_deg);
@@ -239,6 +261,10 @@ const Table kTables[] = {
     {"his steps carry him 1.25 of the model's", 300, 330, 365, 365, 21, 4, 0, 0, false, false, 1.25},
     {"no marks, his steps carry him 1.25", 300, 330, 365, 365, 21, 4, 0, 0, false, true, 1.25},
     {"large top, his steps carry him 1.4", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1.4},
+    {"large top, his steps carry him 1.6", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1.6},
+    {"middle, his steps carry him 1.6", 300, 330, 365, 365, 21, 4, 0, 0, false, false, 1.6},
+    {"large top, 20 min (he turns many times)", 900, 600, 700, 700, 14, 20},
+    {"wide top, seed 3, 15 min", 600, 500, 600, 600, 3, 15},
     {"the estimator 4 pictures behind", 300, 330, 365, 365, 9, 3, 0, 0, false, false, 1, 4},
 };
 
@@ -268,14 +294,18 @@ void on_a_table(const Table& t) {
               t.name, r.floor.x1 - r.floor.x0, r.floor.y1 - r.floor.y0, (unsigned)t.seed, t.minutes, r.drops, r.least_edge, r.gone_mm, r.turned_deg, a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND], legs,
               legs_done, E[KILO_ACT_WALK][KILO_ACT_EVENT_UNSAFE] + E[KILO_ACT_PASS][KILO_ACT_EVENT_UNSAFE], a.stale, a.lost, a.jumped, a.began[KILO_ACT_TURN], a.done[KILO_ACT_TURN],
               E[KILO_ACT_TURN][KILO_ACT_EVENT_UNSAFE], said, could_walk, could_turn, r.against(0, 0).place_mm, r.against(0, 0).lost ? " LOST" : "");
-  // (his steps off by more than the model holds them to be, [loops.map] share_sd: reported as it came out, and not held to)
+  say_ends(t.name, rs);
+  // (his steps off by more than any recorded walk's were, [loops.map] share_off_most: reported as it came out, and not held to)
   const auto& num = r.mind.kilo().body.numbers;
-  const bool beyond = std::fabs(t.ground - 1) > num.loops.map.share_sd / map::model_share(num) + 0.05;
-  if (beyond) std::printf("TABLE | %-42s | BEYOND THE MODEL (his steps off by %.0f %%, the model holds them to %.0f %%): %s\n", t.name, (t.ground - 1) * 100,
-                          num.loops.map.share_sd / map::model_share(num) * 100, r.drops == 0 ? "no foot off the top" : "A FOOT WENT OFF THE TOP");
+  // (the made walk goes the walk's own share of his feet's push times this; the floor about his feet steps by the middle of the gaits' shares)
+  const double carries = t.ground * num.model.travel.walk_ground_frac / map::model_share(num) - 1;
+  const bool beyond = std::fabs(carries) > map::carry_mm_mm(num);
+  if (beyond) std::printf("TABLE | %-42s | BEYOND THE RECORDED SPREAD (his steps carry him %+.0f %% of what the floor about his feet steps by; it allows %.0f %%): %s\n", t.name, carries * 100,
+                          map::carry_mm_mm(num) * 100, r.drops == 0 ? "no foot off the top" : "A FOOT WENT OFF THE TOP");
   else CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
   CHECKF(r.mind.exploring(), "%s: no longer exploring", t.name);
-  CHECKF(a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND] >= 5, "%s: %d looks", t.name, a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND]);
+  // (the look down from side to side is one look where it was five)
+  CHECKF(a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND] >= 3, "%s: %d looks", t.name, a.done[KILO_ACT_LOOK] + a.done[KILO_ACT_FIND]);
   // a top that tells him nothing (no echo and no mark) moves him nowhere
   if (t.mute && t.bare) CHECKF(r.gone_mm == 0 && r.turned_deg == 0, "%s: he went %.0f mm and turned %.0f deg with no floor said", t.name, r.gone_mm, r.turned_deg);
 }
@@ -470,8 +500,9 @@ void test_thrown() {
       const char* what = nullptr;
       CHECK(r.mind.alive().request_trick(r.body.clock.t / 1e6, &what));
       bool played = false;
-      for (uint32_t t = 0; t < 30000 && !played; t += 4) r.pass(), played = r.mind.kilo().now.owner.trick();
-      CHECKF(played, "no trick played in %d s", 30);
+      // (it comes in a pause of his, [loops.explore] pause_every_s, in which the floor he knows has room for it about each foot)
+      for (uint32_t t = 0; t < 240000 && !played; t += 4) r.pass(), played = r.mind.kilo().now.owner.trick();
+      CHECKF(played, "no trick played in %d s", 240);
     }
     // as he is thrown: lost at once, the floor about his feet let go, the grid he had kept aside
     bool lost_at_once = false, footing_gone = false, kept = false;

@@ -96,6 +96,7 @@ struct Choice {
   bool lost = false;           // chosen while he did not know where he is
   uint32_t frame = 0;          // the picture it was chosen at
   float pan = 0, tilt = 0;     // LOOK, FIND: degrees
+  bool sweep = false;          // LOOK, FIND: from the other side to pan at that tilt: the floor's echo is taken on the way
   float turn = 0;              // TURN: degrees, + left; WALK, PASS: the turn to face the target, as he then stood
   float x = 0, y = 0;          // WALK, PASS: where to (mm, the world's), as the map has it: said, not steered by
   float leg_mm = 0;            // WALK, PASS: how far ahead the leg goes once he faces it
@@ -111,18 +112,23 @@ struct Footing {
   enum : uint8_t { STOOD, HEARD, SEEN };  // a foot of his stands or stood there; the distance sensor heard the floor there; a mark on the floor is seen there
   struct Spot {
     float x = 0, y = 0;        // mm, in that frame
-    float off = 0;             // mm: how far off that its source may have it
-    float carried = 0;         // `carried` as it was taken
+    float off = 0;             // mm: how far off that its source may have it, any way ...
+    float tx = 0, ty = 0;      // ... and how far more along this line alone (mm, the frame's axes): an echo's place lies somewhere across the beam
+    float cx = 0, cy = 0;      // `cx`, `cy` as it was taken
+    float swung = 0;           // `swung` as it was taken
     uint8_t kind = STOOD;
     uint16_t stand = 0;        // the stand it was taken in or after (`stand` then)
   };
   double x = 0, y = 0, th = 0; // his body's origin in the frame (mm, rad + left)
-  double carried = 0;          // mm: how far off his steps may have carried him so far, in all
+  // How far off his steps may have carried him so far, in all: along each of the frame's axes (mm: a step may carry him
+  // further or less far than the model has it, along the way he goes, not aside), how far the gyro's turn may be off
+  // (rad), and the two as one length (mm) for what is said of it.
+  double cx = 0, cy = 0, swung = 0, carried = 0;
   uint16_t stand = 0;          // counts on each time he has come to stand somewhere else
   int n = 0;
   Spot spot[kSpots];
   // The ground those places enclose, taken as floor (what lies between places that are floor is floor): the lines
-  // about it, from a to b with the ground to the left; each end may lie off by its `off`. Once for the places of
+  // about it, from a to b with the ground to the left; each end may lie off, across the line, by its `off`. Once for the places of
   // this stand, of this and the one before, of the last three, and of all: a place is floor when any of them has it inside
   // (what he knows well from here is not made unsure by an older place beyond it).
   struct Edge {
@@ -136,6 +142,9 @@ struct Footing {
 
 struct Around {
   Here here;
+  // The distance sensor's last reading is of something his grid already has standing there, to a cell (RANGE_GRID_RESIDUAL
+  // flag EXPECTED): nothing came close, he looked at what he knows.
+  bool range_known = false;
   Landmarks landmarks;
   Grid grid;
   Footing footing;

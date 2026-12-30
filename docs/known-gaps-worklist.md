@@ -2258,12 +2258,13 @@ Where the code is not yet one path, one model and one stream.
     - To close: a start with a map file on the card: `MAP_FILE` LOADED in the boot's recording, keys and the network alive; and
       one with the old build's file put back, the same.
 
-558. **A map the card gives too late is set aside, not kept for the next start.**
-    - Gap: the map's file is read after the first save, by the card's core. A card that takes no save, or one an update, a flash or
-      a laptop's download has, for 5 s after the recordings are listed has him begin without it (`MAP_FILE` NO_CARD), and the
-      file is then set aside as one from a card that came late is; the next map he makes takes its name.
-    - Why: a good map lost to a slow moment.
-    - To close: one nobody read left under its name, with the new map kept apart until he is found in one of them.
+558. **A map the card gives late has not been read on Kilo.**
+    - Gap: the map's file is read after the first save, by the card's core. When a card takes no save, or an update, a flash or a
+      laptop's download has it, for `[loops.map] no_card_s` after the recordings are listed, he begins without it (`MAP_FILE`
+      NO_CARD); when the file then comes it is read after all and he begins anew with it (`Worker::begin_late`). Tested on the
+      laptop with a made card; no start of Kilo has gone that way.
+    - Why: a good map lost to a slow moment, or taken in the middle of a run.
+    - To close: a start with a slow card in the recordings: `MAP_FILE` NO_CARD, then LOADED.
 
 565. **The numbers of the floor about his feet are chosen on made tables.**
     - Gap: `[loops.footing]` (how far about his feet is floor, how far off his steps may carry a place before it is let go, how level
@@ -2277,22 +2278,21 @@ Where the code is not yet one path, one model and one stream.
       number for every trick, and none for a trick he falls in.
     - To close: each trick's feet over its frames, from the maker, as the room it needs.
 
-567. **On a floor without marks he never turns on the spot.**
-    - Gap: the distance sensor hears the floor only ahead and to the sides of his head, so nothing says floor beside and behind his
-      hind feet; a turn's swing is then never on floor he knows, and he walks ahead in short legs and stops. With marks on the floor
-      he turns once he has walked a leg or two; less to the right than to the left, since his own face hides the floor at the lower
-      left of his picture.
-    - To close: what a turn turns him about measured (item 556: the swing is asked for both places today); a look further round than
-      60 degrees with the head down, once it is known that the beam then misses his own shoulder; the owner's word on how much of a
-      table he should cover.
+567. **He turns on the spot only after a leg or two, or among marks.**
+    - Gap: the distance sensor hears the floor only ahead and to the sides of his head, so the floor beside and behind his hind
+      feet is known only where he heard it a leg ago (it then lies beside him) or sees marks on it. At a wall, having come
+      straight to it, he has floor for part of a turn or none. As much of a turn as the floor holds is offered (from
+      `looked_deg` up). In the made furnished room he turned 493 degrees in 10 minutes; on the made tables without marks, none.
+    - To close: what a turn turns him about measured (item 556: the swing is asked for both places today); a look further round
+      than 60 degrees with the head down, once it is known that the beam then misses his own shoulder.
 
-568. **A lift by hand is not said while the mode's own moves hide it.**
-    - Gap: `OFF_FEET` HAND is the percept "picked up", which is judged only while nothing of his own moves him; the exploring
-      mode's looks move him nearly always. In the made room a lift of six seconds, rocked by 20 degrees, was not said. The floor
-      about his feet is let go all the same (tipped past `level_deg`), so no foot goes by it; the estimator goes on from where
-      it had him until sight puts it right. A lift kept level is seen by nothing.
-    - To close: the pick-up judged through his own head moves (the head's keys explain what they do to the attitude), and the
-      motion sensor's push upward as a second witness.
+568. **A lift kept level is seen by nothing.**
+    - Gap: that he is picked up is now judged through his own looks (`OWN_MOVE` what HEAD; `TouchExpected::judged_body`), so a
+      hand that rocks him while the exploring mode looks about is said (`OFF_FEET` HAND; made room: said, found again, 101 mm
+      off). How far a look of his own tips him is taken to be well under `pickup_deg`; no recording has measured it. A lift
+      that keeps him level, and one during a walk or a posture move of his own, is still not seen.
+    - To close: the attitude's way over `pickup_window_s` during looks in a recording with the mode on (a floor run); the motion
+      sensor's push upward as a second witness.
 
 569. **How long he stays adrift in a map he cannot find himself in is chosen.**
     - Gap: `[loops.map]` `adrift_most_s` (120 s of pictures) before the card's map is let go and the piece he made is his map; the
@@ -2302,16 +2302,20 @@ Where the code is not yet one path, one model and one stream.
 
 570. **After a trick he knows no floor but under his feet.**
     - Gap: a trick is something his steps do not explain, so all floor about his feet is let go and he is adrift until he finds
-      himself. With a thing before him he then neither walks nor turns, for the rest of the made room's ten minutes; floor not
-      looked at falls back to unknown meanwhile.
-    - To close: the floor he knew kept aside and taken back when three marks on it are seen again where they lay from him
-      (the same marks by their number): then he has not moved.
+      himself. A sit and a stand of his own no longer cost him that (`OFF_FEET` POSED: his feet stay where they stand). After
+      a trick he hears the floor again with his next look down, and walks; he turns again only after a leg (item 567).
+    - To close: each trick's feet over its frames, from the maker: a trick whose feet stay where they stand is a posture of
+      his own in this sense.
 
-571. **The exploring mode stops short of an edge by the grid, not only by the floor about his feet.**
-    - Gap: a leg straight ahead is not offered while the grid has a blocked cell or an end of the floor within the leg and the swing
-      of his feet beyond it. On the made tables he so stops 160 to 190 mm before an edge 300 mm ahead, where the floor about his
-      feet would still hold a leg.
-    - To close: decide with the owner how near an edge he should go; the grid's word then no further ahead than the leg.
+571. **A leg is no longer than what one look down hears: 7 to 11 cm without marks.**
+    - Gap: the floor is heard again at each stand, not on the way: with the head down the distance guard takes the floor's echo
+      for a thing (item 516: the guard and the grid have two rules for the floor's echo) and refuses the walk. So a leg ends
+      where the last look's echo, less the cone's width, a step's length and a quarter of the way, ends; and each leg costs a
+      look of some five seconds at the rate sight follows points at. In the made furnished room he walks 1.04 m in 10 minutes
+      and holds 24 % of the floor free at the end, where before the rule of the floor about his feet he walked 1.71 m and held
+      42 %. A leg straight ahead is also not offered past a blocked cell or an end of the floor in the grid, less his swing.
+    - To close: item 516 (one rule for the floor's echo, which the guard reads too), then the head down and from side to side
+      while he walks, so that the floor is heard again within a leg; and the owner's word on how near an edge he should go.
 
 572. **The estimator's worker had nothing of the body for 1.5 s after the start on Kilo, and why is not found.**
     - Gap: boot 57: 24 pictures flagged NO_BODY while sight's other core had the gyro's samples. Nothing is added to his
@@ -2328,6 +2332,66 @@ Where the code is not yet one path, one model and one stream.
 574. **A walk's `asked` way to end at once has no caller.**
     - Gap: `engine::Walker::abort(why, asked)`: nobody passes `asked` since the freeze went.
     - To close: the parameter removed with the walk engine's next change.
+
+575. **How far a step may carry him off rests on five walks toward a wall.**
+    - Gap: `[loops.map] share_off_most` 0.23 (the walk at 0.69 of the push in boot 20, where the floor about his feet steps by
+      0.92) is the furthest of five walks in three boots, none slower than 58 mm/s, none on a table's top; it is typed from
+      `kilo.logs.walks`' report, not written by a learning stage. On made tables steps that carry him 1.4 and 1.6 times the
+      made walk's (+16 % and +32 % of what he steps by) put no foot off.
+    - To close: `ground_learn` tells the spread beside the middle; walks toward a wall at the exploring mode's 40 mm/s, on the
+      floor and on a table's top.
+
+576. **The share of the blur bound a look turns at is chosen.**
+    - Gap: `[loops.explore] look_blur_share` 0.75 of `vision::follow_dps`: 42 deg/s at the 15.94 ms the sensor gathered light for
+      in boot 57. Whether points then live through a look on Kilo is not seen; the neck's tipped axis rolls the picture as well.
+      The chooser still costs a look at the head's own 120 deg/s.
+    - To close: a run with sight: the share of pictures said BLURRED and of tracks that live through each look; the look's rate
+      handed to the chooser.
+
+577. **On a floor that gives no echo he does not walk.**
+    - Gap: in boot 57 the distance sensor, looking 20 degrees down at the owner's wood floor, heard no floor in any of ten looks.
+      By the rule a foot then goes only where marks on the floor are seen at a known distance; that boot had none. So on that
+      floor the exploring mode looks about and takes no step, as the owner saw, and the fixes of this work do not change it.
+    - Why: it is the same silence a table's edge gives; the rule cannot tell the two apart.
+    - To close: the owner's decision (a way to tell him he is on a floor, where only the guard holds him; or the rule kept as it
+      is), and the measurement of the floor's echo against the head's tilt on wood and on a rug (item 516).
+
+578. **Something close that his grid already has does not sit him down, and that has not run on Kilo.**
+    - Gap: in the exploring mode the guard's reaction to something new in BLUE while he is still is left out when the reading is
+      of a blocked cell of his grid, to a cell (`GuardHost::known_thing`): without it he sat down at every wall he looked at
+      and stayed there. The first look at a thing still sits him once; a person who stands where a box stood is taken for it.
+    - To close: the first runs: `GUARD` records with "it stands there in his grid" against what was there (data/observations).
+
+579. **Numbers of the floor's renewal by looking are chosen.**
+    - Gap: `[loops.footing]` `head_rest_deg` 5 (an echo is taken while the head moves less than this a picture) and
+      `heard_apart_mm` 40; `[loops.explore] there_deg` 2. Chosen on made rooms.
+    - To close: the first runs' `FOOTING` and `RANGE_GRID_RESIDUAL` beside the head's place.
+
+580. **The gyro's rest reading still has two estimates, and the floor about his feet goes by the estimator's.**
+    - Gap: items 489 and 500 stand: the loop's `GYRO_OFFSET` is not handed to the estimator's core. The floor about his feet
+      takes the gyro's turn less the estimator's drift, and grows unsure by the estimator's own deviation of it: with no
+      landmark placed that is 0.5 deg/s, which lets what he heard go within a minute. Boot 57's still stretch has not been run
+      against a fix, since there is none.
+    - To close: item 500's hand-over, then a made run of a still camera with a gyro whose rest reading shifts, and boot 57's
+      116.7 to 121.7 s.
+
+581. **The laptop's replay of the estimator still begins before Kilo's did.**
+    - Gap: `core/mapped.h` runs pictures as they come when 16 have come without a word of the estimator; on Kilo none is taken
+      before `MAP_FILE` (boot 57: 52 pictures). So records made again differ from the first picture on, and why the
+      estimator's worker had nothing of the body for 1.5 s there (item 572) cannot be read from a replay.
+    - To close: no picture run before the recording's `MAP_FILE` when it has one; then boot 57's records made again, alike.
+
+582. **Nothing of this has been shown on boot 57's own tracks.**
+    - Gap: not lost with no landmark placed, nothing added to his uncertainty before the first keyframe, a step when nothing is
+      placed, no map saved or loaded without landmarks: shown in made rooms only. The estimator has not been run again over
+      boot 57's `TRACKS`.
+    - To close: item 581, then `kilo.logs stages` over boot 57: lost in how many pictures, keyframes, landmarks, where he
+      holds himself to be.
+
+583. **The estimator works on while sight is not in use.**
+    - Gap: after A7 in boot 57 it took 30 keyframes while he lay limp. Also "alive: standing" was logged once a pass for 41
+      passes as the guard took over, and the sight report's "camera's place unknown" counts blurred pictures.
+    - To close: the estimator's worker rests when sight is not in use; the log line said on change; the report's count named.
 
 585. **The exported files have not been opened by COLMAP, evo or ROS.**
     - Gap: none of the three is on the server. The formats were taken from COLMAP's documentation and lens code, evo's page and
