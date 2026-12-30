@@ -112,8 +112,8 @@ bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
     const map::Leg held = map::footing_leg(num_, f, n_.leg_most_mm, back_);
     const double leg = d_fabs((double)act_.leg_mm);
     go_ = !back_ && map::answers(num_, f, 0) ? leg : d_min(leg, held.mm);
-    mm_s_ = held.mm_s;
-    if (!map::leg_worth(num_, held, go_)) {
+    mm_s_ = map::leg_mm_s(num_, f, held, go_);
+    if (!map::leg_worth(num_, {mm_s_, held.mm}, go_)) {
       end(ctx, KILO_ACT_EVENT_UNSAFE);
       return false;
     }

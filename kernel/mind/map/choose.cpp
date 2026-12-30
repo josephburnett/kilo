@@ -87,8 +87,8 @@ struct Scorer {
   }
 
   // A look down from side to side: how far to each side, and the tilt told on the way: by the neck, what holds the beam as
-  // far below level as the look has it (map/footing.h tilt_for). It goes as far aside as the beam is still of this look,
-  // to sweep_pan_deg at most: the floor heard beside him is what holds a turn's swing once his steps have brought him
+  // far below level as the look has it (map/footing.h tilt_for). It goes as far aside as the beam is still of this look
+  // (found to a degree), to sweep_pan_deg at most: the floor heard beside him is what holds a turn's swing once his steps have brought him
   // level with it. False: the neck does not bring the beam there.
   struct Sweep {
     double wide = 0, tilt = 0, tilt_mid = 0, tilt_side = 0;
@@ -105,14 +105,20 @@ struct Scorer {
       return look_down(body.numbers, beam_down_deg(body, e.heard.how, {pan, *tilt})) == look;
     };
     if (!of_look(0, &s->tilt)) return false;
-    for (double pan = n.sweep_pan_deg; by > 0 && pan >= by; pan -= by) {
-      double other;
-      if (!of_look(pan, &s->tilt_side) || !of_look(-pan, &other)) continue;
-      s->wide = pan;
-      s->tilt_mid = tilt_for(body, e.heard.how, pan / 2, down);
-      return true;
-    }
-    return false;
+    // (the further aside, the less far below level the neck brings the beam: halved until the widest is found to a degree)
+    double other;
+    const auto both = [&](double pan) { return of_look(pan, &s->tilt_side) && of_look(-pan, &other); };
+    double wide = 0, past = n.sweep_pan_deg;
+    if (both(past)) wide = past;
+    else
+      for (int k = 0; k < 7; k++) {
+        const double mid = (wide + past) / 2;
+        (both(mid) ? wide : past) = mid;
+      }
+    if (!(by > 0) || wide < by || !both(wide)) return false;
+    s->wide = wide;
+    s->tilt_mid = tilt_for(body, e.heard.how, wide / 2, down);
+    return true;
   }
 
   void looks() {

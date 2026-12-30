@@ -274,6 +274,7 @@ owed = [10]
 
 ["kernel/mind/map/choose.cpp"]
 "counts and sizes, a coin's half, rounding: the ways about him in tens of degrees, every other cell" = [0.5, 2, 2, 2, 36]
+"the widest a look goes aside is found by halving the sweep this many times: to a degree" = [7]
 
 ["kernel/mind/map/choose.h"]
 "counts and sizes: the cells to each side the ways are searched in at most ([loops.explore] window_cells is held to it)" = [2, 40]
@@ -483,7 +484,7 @@ owed = [0.6, 0.8]
 "the sound output's format and sizes" = [15, 256]
 
 ["kernel/mind/state/around.h"]
-"the sizes of its tables, and an enum's values" = [2, 4, 64, 128, 512]
+"the sizes of its tables, and an enum's values" = [3, 4, 64, 128, 512]
 
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]

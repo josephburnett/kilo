@@ -1581,7 +1581,7 @@ POSED = 5                      # he sits, or is on his way between standing and 
 ANY = 0                        # there is floor he knows from where he stands
 CLEARED = 1                    # what he knew was let go at this picture: something his steps do not explain moved him, or nothing said how he went
 ANSWERS = 2                    # the floor he is on has answered the steepest look down since a hand last had him: a foot goes only where it was heard, and where it stops answering it ends
-ASSUMED = 3                    # it rests on ground nothing has heard. Without ANSWERS: the floor here gives the distance sensor no echo, and he walks on assumption (the ground about his feet after a silent steep look, and where a mark on the floor is seen). With ANSWERS: the floor answers the steepest look alone, whose beam meets it between his front feet's ways: the ground beside what was heard, as wide as his feet stand, is assumed
+ASSUMED = 3                    # it rests on ground nothing has heard. Without ANSWERS: the floor here gives the distance sensor no echo, and he walks on assumption (the ground about his feet after a silent steep look, and where a mark on the floor is seen). Never with ANSWERS: on a floor that has answered nothing is assumed
 
 [enums.act]                    # rec_act_choice.act, rec_act.act (kernel/mind/map/choose.h)
 NONE = 0                       # nothing is worth its cost now
@@ -2863,7 +2863,7 @@ fields = [
   { name = "stood", type = "u8", note = "places it rests on: where his feet stand or stood ..." },
   { name = "heard", type = "u8", note = "... where the distance sensor heard the floor ..." },
   { name = "seen", type = "u8", note = "... and where a mark on the floor is seen (only on a floor that gives no echo: with the flag ASSUMED)" },
-  { name = "assumed", type = "u8", note = "... and places nothing has said are floor: ground taken on assumption, on a floor that gives the distance sensor no echo, and beside what the steepest look heard on a floor that answers that look alone" },
+  { name = "assumed", type = "u8", note = "... and places nothing has said are floor: ground taken on assumption, on a floor that gives the distance sensor no echo" },
   { name = "flags", type = "u8", flags = "footing_flags" },
   { name = "ahead", type = "u16", unit = "mm", note = "how far straight ahead it holds all four feet, walking as fast as it lets him (where it is short he walks slower, and a step is shorter)" },
   { name = "back", type = "u16", unit = "mm", note = "... and straight back" },

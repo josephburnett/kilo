@@ -2563,10 +2563,11 @@ Where the code is not yet one path, one model and one stream.
     - To close: `GRID_CELLS` of the first runs against where things stood (data/observations).
 
 618. **The two looks down are beams nobody has seen him hold.**
-    - Gap: `[loops.explore]` look_down_deg: the looks are stated by how far below level the sensor's beam looks (21 and 60
-      degrees), and the tilt told for each pan is worked out from the neck as the model has it (told 30 and 80 down straight
-      ahead; for the shallow one about 75 down with the head 90 to a side, since the neck tips the head as it pans). The tilt
-      servo goes no further than 80 down, so the steep look is steep only within some 30 degrees of straight ahead. Whether
+    - Gap: `[loops.explore]` look_down_deg: the looks are stated by how far below level the sensor's beam looks (21, 40 and
+      60 degrees), and the tilt told for each pan is worked out from the neck as the model has it (told 27, 52 and 78 down
+      straight ahead; for the shallow one about 75 down with the head 90 to a side, since the neck tips the head as it pans).
+      The tilt servo goes no further than 80 down, so the steep look is steep only within some 40 degrees of straight
+      ahead, and the middle one within some 78. Whether
       his head goes there, what the sensor reads there (the floor is expected at 5 to 12 cm, near the least it measures),
       and whether his own chest or feet come into the beam, no recording says. By the model they do not.
     - To close: the first run: `RANGE_GRID_RESIDUAL` at the steep look on a floor that is known to answer (a rug), and a look at
@@ -2658,22 +2659,20 @@ Where the code is not yet one path, one model and one stream.
     - To close: over that made run, why his place slides when landmarks of old keyframes are followed again (their
       distances, what the adjustment moves, each as a residual); then the rule by the camera's direction.
 
-630. **On a floor that answers only a steep beam the floor's width is assumed.**
-    - Gap: the steep look (60 degrees down) meets the floor 60 to 95 mm ahead of his shoulders and, however the head is
-      turned, nearly always within 30 mm of his middle (the sensor sits 38 mm before the neck and hangs nearly under it
-      with the head down; its cone is 15 degrees; in the made runs one heard place in some thirty lay 49 mm aside); his
-      feet go 35 mm to either side. So what he hears there lies between his feet's ways, and by the ground between
-      heard places alone his front feet have 30 mm: no leg.
-      That the floor is as wide as his feet stand, where the steep look heard it ahead, is taken on assumption
-      (`map/footing.cpp`, `steep_alone`; `FOOTING` ASSUMED beside ANSWERS), and with it he goes legs of about 2 cm: 0.27 to
-      0.48 m in 5 to 8 minutes on the made tables on the frozen model, 0.07 to 0.40 m on the live one (where he is lost
-      more often and stands longer). An edge across his way is heard 4 to 5 cm before his front feet; an edge
-      that runs within some 30 degrees of his own heading, close beside him, is not. The made tables of this kind all
-      have their edges square to him. Whether the owner's wood floor answers the steep look nobody has measured.
-    - To close: the owner's word on this assumption (he decided the like for a floor that gives no echo: item 615). The
-      steep look's readings on his floor (`RANGE_GRID_RESIDUAL` at that tilt, `FOOTING` ANSWERS). A look between the two
-      (some 40 degrees down: its near rim meets the floor 14 cm ahead and 7 cm to the side): whether a floor answers it is
-      learned as for the other two, and where it does the width is heard, not assumed.
+630. **On a floor that answers only the steepest look he hardly walks.**
+    - Gap: nothing is assumed of a floor's width any more: ground beside a heard place is floor only where a beam
+      turned that way heard it. The steepest look (60 degrees down) hears 7 to 9 cm ahead of his shoulders and within
+      some 3 cm of his middle, his feet go 3.5 cm to either side, and with what a heard place may be off the strip holds
+      a leg of about 1 cm at his slowest (`kernel/host/tests/test_explore.cpp`, `test_where_the_looks_hear`: 11 mm at
+      11 mm/s on both models). A third look between the two (`[loops.explore]` look_down_deg, 40 degrees down), with the
+      head to each side, hears up to 7 cm (frozen model) or 10 cm (live) from his middle and 8 to 14 cm ahead: with it
+      the floor holds both front feet 65 to 73 mm on, a leg of 33 to 36 mm. On made tops that answer a beam from 45
+      degrees he went 0.40 to 0.83 m in 5 to 8 minutes (both models) with no foot off; on made tops that answer only
+      from 60 degrees 0.01 to 0.46 m, in legs of about 1 cm, and on most of them he stood and looked for most of the
+      run. Which beams his floors answer nobody has measured (616), so which of these his wood floor is is not known.
+    - To close: the three looks' readings on his floors (`RANGE_GRID_RESIDUAL` at each, `FOOTING` ANSWERS). If a floor
+      of his answers only the steepest look: a sensor that looks down beside his feet, or the owner's decision what he
+      should do there (stand, as now, or walk on assumption as on a silent floor).
 
 631. **Where the floor he knows is short he walks slower than any recorded walk.**
     - Gap: a leg's speed is the fastest at which the floor he knows holds the least leg, down to 8 mm/s (strides of 8 mm:

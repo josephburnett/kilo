@@ -120,7 +120,7 @@ struct Footing {
   // has said it: taken as floor on assumption, on a floor that gives the sensor no echo (map/footing.h)
   enum : uint8_t { STOOD, HEARD, SEEN, ASSUMED };
   // The looks down at the floor he chooses among ([loops.explore] look_down_deg: by how far below level the beam looks), the steepest last.
-  static constexpr int kLooks = 2;
+  static constexpr int kLooks = 3;
   struct Spot {
     float x = 0, y = 0;        // mm, in that frame
     float off = 0;             // mm: how far off that its source may have it, any way ...
@@ -148,11 +148,11 @@ struct Footing {
   bool looked[kLooks] = {};
   double looked_at[kLooks] = {};
   bool answers = false;
-  // A look shallower than the steepest has answered for sure since a hand last had him (as many echoes at one stand as a
-  // silent floor is assumed after): the floor is heard as wide as he goes. And `smooth`: it has not, and such a look,
-  // held from side to side at one stand, got not one echo of the floor: with `answers` the floor answers the steepest
-  // look alone. That beam meets the floor between his front feet's ways, and the ground beside what it hears, as wide
-  // as his feet stand, is taken on assumption (map/footing.h).
+  // The shallowest look has answered for sure since a hand last had him (as many echoes at one stand as a silent floor
+  // is assumed after): the floor is heard a leg ahead of him and as wide as he goes, and he walks with his head held
+  // so. And `smooth`: it has not, and that look, held from side to side at one stand, got not one echo of the floor:
+  // with `answers` the floor answers only steeper looks, which hear it no further than a step or two ahead of his
+  // front feet (map/footing.h).
   bool wide = false, smooth = false;
   bool silent = false;         // the steepest look, held from side to side, got no echo of it, and it has not answered since
   bool assumed = false;        // ... and what he knows rests on ground nothing has heard: taken on assumption about his feet, or where a mark on the floor is seen

@@ -1414,7 +1414,7 @@ own body*. The rule:
 So the floor he knows is not trusted for long; it is renewed by looking.
 At each stand the chooser's look down is one look from side to side
 (`ACT_CHOICE` flag SWEEP), slow enough for the echo to be taken on the way.
-There are two such looks, each stated by how far below level the sensor's
+There are three such looks, each stated by how far below level the sensor's
 beam looks (`[loops.explore] look_down_deg`), not by what the head is told:
 the neck tips the head as it pans, so the tilt told is worked out from the
 neck for each pan (`map/footing.h` `tilt_for`), and which look a reading is
@@ -1424,6 +1424,9 @@ side: the floor heard beside his shoulders is what holds a turn's swing
 once his steps have brought him level with it. The steep one, as far down
 as his head goes, hears the floor just ahead of his feet, and is the one a
 smooth floor may still answer: a smooth floor throws a shallow sound away.
+The one between them, with the head turned to each side, hears the ground
+beside and ahead of each front foot, a step or two on: it is the look that
+says both front feet have floor where the shallow one is not answered.
 With the floor heard only straight ahead he does not walk, since nothing
 has said that both front feet have floor. He turns on the spot where the
 floor he knows holds the swing of his hind feet, and nothing his grid has
@@ -1453,20 +1456,24 @@ his feet: where it stops answering, what he knows stops going on ahead of
 him and the leg ends. The guard, by the same rule, still sees what stands
 nearer than the floor's echo.
 
-Where it answers the steep look alone (each shallower look tried, and none
-answered for sure since a hand last had him: `Footing::wide`,
-`steep_alone`), the floor is a smooth one: it throws a shallow sound away,
-and that is no evidence that it ends. The steep beam meets the floor between
-his front feet's ways: however his head is turned its patch lies nearly
-always within 3 cm of his middle, and his feet go at 3.5. So it says there
-is floor ahead of him, 6 to 9 cm before his shoulders, and cannot say how
-wide. The width is taken on assumption: the
-ground beside each place heard, as wide as his feet stand, recorded as
-assumed (`FOOTING` ASSUMED beside ANSWERS). With that he goes a short leg
-after each steep look from side to side, some 2 cm at half his speed, his
-head level as he walks so that the guard sees ahead. An edge that crosses
-his way is heard before his feet come to it; one that runs along beside him
-is not (worklist 630).
+Where it does not answer the shallow look (tried from side to side at one
+stand with no echo, and not answered for sure since a hand last had him:
+`Footing::smooth`, `heard_near`), the floor is a smooth one: it throws a
+shallow sound away, and that is no evidence that it ends. What he hears of
+it lies near. The steep beam meets the floor between his front feet's ways,
+7 to 9 cm before his shoulders and within some 3 cm of his middle, and his
+feet go at 3.5: it says there is floor ahead of him and cannot say how
+wide. Nothing is assumed of the width: ground beside a heard place is floor
+only where a beam turned that way heard it. The middle look does that: with
+the head to each side its places lie up to 10 cm from his middle and 8 to
+14 cm ahead, and with them the floor he knows holds both front feet some 7
+cm on: a leg of 3 to 4 cm, his head level as he walks so that the guard
+sees ahead. Where the floor answers the steep look alone the strip holds a
+leg of about 1 cm at his slowest, a few times, and then none: he stands
+and looks (worklist 630). On every floor that answers, the floor he knows
+is the ground between places that were heard or stood on, each line drawn
+in by what its ends may be off: on a top with no notch that ground lies
+inside the top, however an edge lies to his heading.
 
 A floor that has never answered the steep look gives him nothing to go by,
 and by the owner's decision he walks on it all the same: after

@@ -322,11 +322,17 @@ Leg footing_leg(const ModelNumbers& n, const Footing& f, double most, bool back,
   const double reach = reach_of(n, f, (most + step_mm(n)) * carry, back, turned_deg);
   // the way asked, a step's length and the stale way, each by the speed v: reach / carry - step(v) - fresh_s v >= least(v)
   const double v = d_min(full, reach / carry / ((step_mm(n) + x.leg_least_mm) / full + x.fresh_s));
-  // (slower than he walks elsewhere only on a floor that answers the steepest look alone: footing.h)
-  if (!(v >= (steep_alone(f) ? walk_least_mm_s(n) : full))) return {};
+  // (slower than he walks elsewhere only on a floor that does not answer the shallow look: footing.h)
+  if (!(v >= (heard_near(f) ? walk_least_mm_s(n) : full))) return {};
   Leg leg;
   leg.mm_s = v, leg.mm = d_min(most, reach / carry - step_mm(n, v)) - x.fresh_s * v;
   return leg;
+}
+
+double leg_mm_s(const ModelNumbers& n, const Footing& f, const Leg& leg, double go) {
+  const auto& x = n.loops.explore;
+  if (!heard_near(f) || !(x.leg_least_mm > 0)) return leg.mm_s;
+  return d_min(leg.mm_s, d_max(walk_least_mm_s(n), go * x.walk_mm_s / x.leg_least_mm));
 }
 
 bool leg_worth(const ModelNumbers& n, const Leg& leg, double go) {
@@ -435,13 +441,10 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       changed = drop(out, Footing::ASSUMED) || changed;
       changed = drop(out, Footing::SEEN) || changed;
     }
-    // ... and it is heard as wide as he goes once a shallower look has answered so: no width is assumed any more.
-    if (!f.wide && echo.any && echo.look != kSteep && sure) {
-      f.wide = true, f.smooth = false;
-      changed = drop(out, Footing::ASSUMED) || changed;
-    }
-    // ... and smooth where such a look, held from side to side at this stand, has had not one echo of the floor.
-    if (!f.wide && echo.look != kSteep && out->sounded[echo.look] >= n.assume_readings && out->echoed[echo.look] == 0) f.smooth = true;
+    // ... and it is heard a leg ahead, as wide as he goes, once the shallowest look has answered so.
+    if (!f.wide && echo.any && echo.look == 0 && sure) f.wide = true, f.smooth = false;
+    // ... and smooth where that look, held from side to side at this stand, has had not one echo of the floor.
+    if (!f.wide && echo.look == 0 && out->sounded[0] >= n.assume_readings && out->echoed[0] == 0) f.smooth = true;
   }
   for (int i = 0; i < f.n;) {
     if (age(f, f.spot[i]) <= n.carry_most_mm) {
@@ -476,13 +479,6 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       const double dx = echo.ahead - echo.from_ahead, dy = echo.left - echo.from_left, far = root(dx * dx + dy * dy);
       const double across = echo.reading * (sine(num.model.sensor.ultrasonic_cone_deg * kRad) + echo.swept_deg * kRad);
       if (far > 0) more = put(out, n.heard_apart_mm, Footing::HEARD, echo.ahead, echo.left, n.same_mm, -dy / far * across, dx / far * across);
-      // On a floor that answers the steepest look alone (footing.h): that far ahead of him there is floor, and that it
-      // is as wide there as his feet stand is taken on assumption.
-      if (far > 0 && echo.look == kSteep && steep_alone(f)) {
-        const double half = num.params.leg_w_mm / 2.0 + n.stood_mm;
-        more = put(out, n.same_mm, Footing::ASSUMED, echo.ahead, half, n.same_mm) || more;
-        more = put(out, n.same_mm, Footing::ASSUMED, echo.ahead, -half, n.same_mm) || more;
-      }
     }
     if (more) enclose(out), more = false, changed = true;
     // A mark is known to lie on the floor only through the map and where it has him: never where the sensor can say

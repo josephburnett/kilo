@@ -13,15 +13,8 @@
 //   ASSUMED  on a floor that gives the sensor no echo, and only there: the ground [loops.footing] assumed_mm about his
 //          feet, once he has looked steeply down from side to side at this stand and heard nothing. Nothing says it is
 //          floor: he walks on it in short legs with the distance guard as for a key's walk, and nothing holds him at an
-//          edge of such a floor. It is recorded as its own kind (FOOTING assumed, the grid's cells ASSUMED), never as heard;
-//          and on a floor that answers the steepest look alone: the ground beside what that look hears, as wide as his
-//          feet stand. The steep beam meets the floor between his front feet's ways and never on them (with the head
-//          turned to a side its patch lies no further from his middle than the sensor is long before the neck and the
-//          cone is wide: less than half his feet's width), so it says there is floor ahead of him and cannot say how
-//          wide. A floor that answers steeply and is silent to a shallow beam is a smooth one, which throws the shallow
-//          sound away: that is no evidence that it ends. So the width is assumed, and said so (FOOTING ASSUMED beside
-//          ANSWERS); an edge that crosses his way is still heard before his feet come to it, one that runs along beside
-//          him is not;
+//          edge of such a floor. It is recorded as its own kind (FOOTING assumed, the grid's cells ASSUMED), never as heard.
+//          On a floor that has answered nothing is assumed: not its width either;
 // and on the ground between such places: what lies between places that are floor is taken as floor (a table's top and a
 // room's floor have no hole and no notch that he could tell: he cannot see a drop). So the floor he knows is the ground
 // those places enclose, and each line about it is as unsure as the places it runs between.
@@ -116,10 +109,12 @@ double tilt_for(const state::Body& body, const state::Where& how, double pan, do
 inline bool answers(const ModelNumbers& n, const Footing& f, int look) {
   return look >= 0 && look < Footing::kLooks && f.heard_share[look] >= n.loops.footing.answer_share;
 }
-// The floor answers the steepest look alone: it has answered that one, and a shallower look, held from side to side at
-// one stand, got not one echo of the floor, nor has one answered for sure since a hand last had him (Footing::smooth).
-// Not so where a shallower look hears the floor to one side and not to another: there the floor ends.
-inline bool steep_alone(const Footing& f) { return f.answers && f.smooth && !f.wide; }
+// The floor answers, and not the shallowest look: that one, held from side to side at one stand, got not one echo of
+// the floor, nor has it answered for sure since a hand last had him (Footing::smooth). What he hears of such a floor
+// lies near: the steepest look's places between his front feet's ways, some 9 cm ahead of his shoulders, and the middle
+// look's, where the floor answers that, beside and ahead of each front foot. Not so where the shallow look hears the
+// floor to one side and not to another: there the floor ends.
+inline bool heard_near(const Footing& f) { return f.answers && f.smooth && !f.wide; }
 
 // How far inside the ground it encloses a place lies, beyond what each line about it may be off (mm; under 0: not known
 // to be floor). The place as it lies from him: ahead and to the left of his body's origin.
@@ -135,12 +130,11 @@ double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool 
 // A leg straight ahead (back: straight back) over the floor he knows: how fast, and how far he may ask his steps to take
 // him. What must lie within that floor beyond the way asked is a step's length, the share his steps may carry him
 // further, and what he goes before a stale place is seen to be one ([loops.explore] fresh_s): each is shorter the slower
-// he walks, since the walk's stride goes by its speed (engine/gait.h). So on a floor that answers the steepest look
-// alone, where what he hears ahead is short, he walks slower: the fastest, up to [loops.explore] walk_mm_s, at which it
+// he walks, since the walk's stride goes by its speed (engine/gait.h). So on a floor that does not answer the shallow
+// look (heard_near), where what he hears ahead is short, he walks slower: the fastest, up to [loops.explore] walk_mm_s, at which it
 // holds the least leg (leg_least_mm at walk_mm_s, shorter in proportion), and no slower than the walk's shortest stride
-// makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where a shallow look is
-// answered, ground heard by the steep look alone is too narrow to go by (it lies between his feet's ways), and a
-// missing shallow echo says the floor may end. mm 0: no leg.
+// makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where the shallow look
+// is answered, a missing shallow echo says the floor may end. mm 0: no leg.
 struct Leg {
   double mm_s = 0, mm = 0;
 };
@@ -148,6 +142,10 @@ Leg footing_leg(const ModelNumbers& n, const Footing& f, double most, bool back 
 // Whether going `go` mm of such a leg is worth beginning: no shorter than the least leg at its speed (to the millimetre:
 // a leg at the speed the floor just holds is the least one exactly).
 bool leg_worth(const ModelNumbers& n, const Leg& leg, double go);
+// How fast `go` mm of such a leg is walked: as fast as the leg may be, and on a floor that does not answer the shallow
+// look no faster than makes `go` a least leg (a leg chosen when the floor he knew was shorter is walked as slowly as
+// it was chosen for, however far that floor holds his feet by the time it begins).
+double leg_mm_s(const ModelNumbers& n, const Footing& f, const Leg& leg, double go);
 // The slowest he walks: the walk's shortest stride ([loops.walk] stride_min_mm) a cycle of the gait.
 double walk_least_mm_s(const ModelNumbers& n);
 // What a leg's lengths come to at a speed: [loops.explore] leg_least_mm, stop_short_mm and the like are as long at

@@ -337,6 +337,13 @@ const Table kTables[] = {
     {"answers steeply only, large top", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1, 0, 60},
     {"answers steeply only, edge 90 mm ahead", 90, 380, 315, 315, 6, 4, 0, 0, false, false, 1, 0, 60},
     {"answers steeply only, long narrow top", 900, 180, 115, 115, 5, 6, 0, 0, false, false, 1, 0, 60},
+    // a top between the two: it answers a beam that meets it at 45 degrees or steeper (the middle look's near rim, not the shallow look's)
+    {"answers from 45 degrees", 300, 330, 365, 365, 9, 5, 0, 0, false, false, 1, 0, 45},
+    {"answers from 45 degrees, seed 21", 300, 330, 365, 365, 21, 5, 0, 0, false, false, 1, 0, 45},
+    {"answers from 45 degrees, no marks", 300, 330, 365, 365, 33, 5, 0, 0, false, true, 1, 0, 45},
+    {"answers from 45 degrees, large top", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1, 0, 45},
+    {"answers from 45 degrees, edge 90 mm ahead", 90, 380, 315, 315, 6, 4, 0, 0, false, false, 1, 0, 45},
+    {"answers from 45 degrees, long narrow top", 900, 180, 115, 115, 5, 6, 0, 0, false, false, 1, 0, 45},
     {"his steps carry him 1.25 of the model's", 300, 330, 365, 365, 21, 4, 0, 0, false, false, 1.25},
     {"no marks, his steps carry him 1.25", 300, 330, 365, 365, 21, 4, 0, 0, false, true, 1.25},
     {"large top, his steps carry him 1.4", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1.4},
@@ -403,11 +410,10 @@ void on_a_table(const Table& t) {
   } else {
     // (whatever his steps carry him: beyond the recorded spread as well, since nothing but what he hears lets a foot go)
     CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
-    // A top that answers the steep look alone: what he hears lies between his front feet's ways, and that the top is as
-    // wide there as his feet stand is taken on assumption and said so; with that he walks. On a top that answers a
-    // shallow look nothing is ever assumed.
-    if (t.steep > 0) CHECKF(assumed > 0 && answered > 0 && r.gone_mm > 0, "%s: ground on assumption in %d FOOTING, the floor said to answer in %d, he went %.0f mm", t.name, assumed, answered, r.gone_mm);
-    else CHECKF(assumed == 0, "%s: ground taken on assumption %d times on a top that answers", t.name, assumed);
+    // On a top that answers, however steeply only, nothing is ever assumed: not its width either. (How far he then
+    // goes on a top that answers the steep look alone is said as it came out: what he hears there lies between his
+    // front feet's ways.)
+    CHECKF(assumed == 0 && (t.steep == 0 || answered > 0), "%s: ground taken on assumption %d times on a top that answers, the floor said to answer in %d", t.name, assumed, answered);
   }
   // (whatever the floor: a walk straight back goes only over ground his own feet have stood on)
   CHECKF(r.drops_back == 0, "%s: a foot of his left the top %d times as he walked back", t.name, r.drops_back);
@@ -1095,11 +1101,12 @@ void test_a_floor_that_gives_no_echo() {
   const auto e = std::make_unique<map::Estimate>();
   const auto g = std::make_unique<map::Gridded>();
   const state::Footing& f = g->footed.now;
-  const double shallow = told(0), steep = told(1);
+  constexpr int kSteep = state::Footing::kLooks - 1;  // (the steepest look is the last)
+  const double shallow = told(0), steep = told(kSteep);
   double t = 0;
   const auto read = [&](double pan, double tilt, double mm) { stand(e.get(), pan, tilt, mm, t += 0.08), map::grid_now(body(), *e, g.get()); };
   for (int k = 0; k < 2; k++) read(0, 0, -1);
-  // where the two looks meet the floor, by the neck and the one rule: the steep one just ahead of his feet
+  // where the shallow and the steep look meet the floor, by the neck and the one rule: the steep one just ahead of his feet
   stand(e.get(), 0, shallow, -1, t);
   const map::Beam far = map::beam_of(body(), *e, e->last_view);
   stand(e.get(), 0, steep, -1, t);
@@ -1109,7 +1116,7 @@ void test_a_floor_that_gives_no_echo() {
               shallow, far.down_deg, far.high, far.floor_mm, far.far_mm, far.rim_mm, std::sqrt(std::max(far.rim_mm * far.rim_mm - far.high * far.high, 0.0)), steep, near.down_deg, near.high,
               near.floor_mm, near.far_mm, near.rim_mm, std::sqrt(std::max(near.rim_mm * near.rim_mm - near.high * near.high, 0.0)));
   CHECKF(far.floor_mm > 0 && near.floor_mm > 0 && near.down_deg > far.down_deg + 30 && near.rim_mm < far.rim_mm, "the steep look %.1f deg down, the shallow %.1f", near.down_deg, far.down_deg);
-  CHECK(map::look_down(num, far.down_deg) == 0 && map::look_down(num, near.down_deg) == 1 && map::look_down(num, 0) < 0);
+  CHECK(map::look_down(num, far.down_deg) == 0 && map::look_down(num, near.down_deg) == kSteep && map::look_down(num, 0) < 0);
   // with the head to a side the tilt told is another (the neck tips the head as it pans), and the beam is the same look's:
   // as far below level as straight ahead, or as far down as the tilt servo goes
   for (const double pan : {-90.0, -45.0, 45.0, 90.0}) {
@@ -1169,7 +1176,7 @@ void test_a_floor_that_gives_no_echo() {
   // the floor answers the steepest look after all (he came onto a rug): nothing is assumed any more, what was is let go,
   // and where that look then gets no echo the floor ends
   for (int k = 0; k < 4; k++) read(0, steep, near.rim_mm);
-  CHECKF(f.answers && !f.assumed && map::answers(num, f, 1) && (g->footed.last.flags & KILO_FOOTING_FLAGS_ANSWERS) && g->footed.last.assumed == 0, "answers %d, assumed %d, FOOTING flags %02x",
+  CHECKF(f.answers && !f.assumed && map::answers(num, f, kSteep) && (g->footed.last.flags & KILO_FOOTING_FLAGS_ANSWERS) && g->footed.last.assumed == 0, "answers %d, assumed %d, FOOTING flags %02x",
          f.answers, f.assumed, g->footed.last.flags);
   read(0, steep, 0);
   CHECK((g->told.r.flags & KILO_RANGE_GRID_FLAGS_NO_FLOOR) != 0);
@@ -1179,7 +1186,68 @@ void test_a_floor_that_gives_no_echo() {
   // a hand has him: he may stand on another floor, and it is learned anew
   e->heard.lifted++;
   read(0, 0, -1);
-  CHECK(!f.answers && !map::answers(num, f, 1) && !f.looked[1]);
+  CHECK(!f.answers && !map::answers(num, f, kSteep) && !f.looked[kSteep]);
+}
+
+// Where each look down hears the floor, worked out from the neck and the beam (state/view.h) with his head from side to
+// side, and what the floor about his feet then holds. The steepest look's places lie between his front feet's ways:
+// alone they hold no leg worth taking at the mode's own speed, and nothing beside them is assumed. The middle look's
+// places lie beside and ahead of each front foot: with them the ground a front foot needs for its next stride is heard.
+void test_where_the_looks_hear() {
+  const ModelNumbers& num = body().numbers;
+  constexpr int kSteep = state::Footing::kLooks - 1, kMiddle = 1;
+  const double half = num.params.leg_w_mm / 2.0;
+  struct Heard {
+    double aside = 0, ahead_from = 1e9, ahead_to = 0;  // the places' furthest from his middle, and how far ahead of his shoulders they lie
+    int places = 0;
+    map::Leg leg;
+    double holds = 0;  // how far ahead the floor then holds his feet, walking as slowly as he walks
+  };
+  const auto heard = [&](std::initializer_list<int> looks) {
+    Heard h;
+    const auto e = std::make_unique<map::Estimate>();
+    const auto g = std::make_unique<map::Gridded>();
+    double t = 0;
+    for (int k = 0; k < 2; k++) stand(e.get(), 0, 0, -1, t += 0.1), map::grid_now(body(), *e, g.get());
+    // a floor that answers these looks and not the shallow one (map/footing.h heard_near)
+    answering(g.get());
+    g->footed.now.smooth = true;
+    for (const int look : looks)
+      for (double pan = -num.loops.explore.sweep_pan_deg; pan <= num.loops.explore.sweep_pan_deg; pan += 15) {
+        stand(e.get(), pan, told(look, pan), -1, t);
+        const map::Beam b = map::beam_of(body(), *e, e->last_view);
+        if (map::look_down(num, b.down_deg) != look) continue;  // (so far aside the neck no longer brings the beam to this look)
+        for (int k = 0; k < 3; k++) stand(e.get(), pan, told(look, pan), b.rim_mm, t += 0.1), map::grid_now(body(), *e, g.get());
+        double px, py;
+        b.floor_at(b.rim_mm, &px, &py);
+        h.places++, h.aside = std::max(h.aside, std::fabs(py)), h.ahead_from = std::min(h.ahead_from, px), h.ahead_to = std::max(h.ahead_to, px);
+      }
+    const state::Footing& f = g->footed.now;
+    CHECKF(f.answers && !f.assumed, "answers %d, assumed %d", f.answers, f.assumed);
+    int assumed = 0;
+    for (int k = 0; k < f.n; k++) assumed += f.spot[k].kind == state::Footing::ASSUMED;
+    CHECKF(assumed == 0, "%d places taken on assumption on a floor that answers", assumed);
+    h.leg = map::footing_leg(num, f, num.loops.explore.leg_most_mm);
+    h.holds = map::footing_ahead(num, f, num.loops.explore.leg_most_mm, false, 0, map::walk_least_mm_s(num));
+    return h;
+  };
+  const Heard steep = heard({kSteep}), both = heard({kMiddle, kSteep}), middle = heard({kMiddle});
+  const auto say = [&](const char* name, const Heard& h) {
+    std::printf("LOOKS | %-28s | %2d places heard, %3.0f to %3.0f mm ahead of his shoulders, up to %3.0f mm from his middle (his front feet go %.0f mm to each side) | "
+                "the floor then holds his feet %3.0f mm ahead at his slowest; a leg of %2.0f mm at %2.0f mm/s\n",
+                name, h.places, h.ahead_from, h.ahead_to, h.aside, half, h.holds, h.leg.mm, h.leg.mm_s);
+  };
+  say("the steepest look", steep), say("the middle look", middle), say("the middle and the steepest", both);
+  // the steepest look hears between his front feet's ways (to within what a heard place may be off) and holds no leg
+  // of the least length at the mode's own speed
+  CHECKF(steep.places >= 3 && steep.aside < half + num.loops.footing.same_mm, "the steepest look's places lie up to %.0f mm from his middle", steep.aside);
+  CHECKF(steep.leg.mm < num.loops.explore.leg_least_mm && steep.leg.mm_s < num.loops.explore.walk_mm_s, "the steepest look alone: a leg of %.0f mm at %.0f mm/s", steep.leg.mm, steep.leg.mm_s);
+  // the middle look hears beside each front foot, further aside than the foot goes by more than a heard place may be
+  // off any way and across the beam, and ahead of it; the leg it holds is worth taking and longer than the steep look's
+  CHECKF(middle.aside >= half + 2 * num.loops.footing.same_mm && middle.ahead_from > 0, "the middle look's places lie up to %.0f mm from his middle, from %.0f mm ahead", middle.aside,
+         middle.ahead_from);
+  CHECKF(map::leg_worth(num, both.leg, both.leg.mm) && both.leg.mm > steep.leg.mm && both.holds >= steep.holds + map::step_mm(num, map::walk_least_mm_s(num)),
+         "with the middle look: a leg of %.0f mm at %.0f mm/s, the floor holds %.0f mm (the steepest alone %.0f mm, %.0f)", both.leg.mm, both.leg.mm_s, both.holds, steep.leg.mm, steep.holds);
 }
 
 // Floor that came with a map he was adrift in is floor of an earlier stand: as that grid becomes his, none of it is floor
@@ -1278,6 +1346,7 @@ int main() {
       CASE(test_the_floor_about_his_feet),
       CASE(test_floor_that_came_with_the_map),
       CASE(test_a_floor_that_gives_no_echo),
+      CASE(test_where_the_looks_hear),
       CASE(test_the_guard_asks_him_back),
       CASE(test_his_place_is_no_longer_told),
       CASE(test_he_begins_with_the_cards_map),
