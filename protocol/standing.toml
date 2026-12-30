@@ -232,6 +232,7 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 # code to it).
 [built_in]
 stages = "a stage's budget is compiled into its call (kernel/mind/stream/stage.h)"
+"loops.map.no_card_s" = "the card's saver is made before the mind and is given no numbers (kernel/mind/record/saver.h)"
 board_stages = "the board has it as built: its own firmware is on Kilo"
 link = "the board's queue of poses, and the mind's rings beside it: they size memory"
 "params.wd_stop_ms" = "the board has it as built: its own firmware is on Kilo"

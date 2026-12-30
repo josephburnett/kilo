@@ -1346,7 +1346,9 @@ void test_the_maps_backed_up() {
     const kilo_host_map_status_t st = r.mind.map_asked(0);
     std::printf("  a map backed up: version %u, %u keyframes, %u landmarks, %s, %u bytes: he says %u; then %u keyframes, %u cells known\n", s.version, s.keys,
                 s.landmarks, s.grid ? "a grid" : "no grid", s.bytes, said.empty() ? 255 : said[0], st.keys, st.known);
-    CHECK(!said.empty() && said[0] == s.event && st.began == s.event);
+    // (keyframes with no landmark placed are no map: he begins with none, and the file stays until his next map takes its name)
+    const uint8_t begins = s.event == KILO_MAP_FILE_EVENT_LOADED && s.landmarks == 0 ? (uint8_t)KILO_MAP_FILE_EVENT_NONE : s.event;
+    CHECK(!said.empty() && said[0] == begins && st.began == begins);
     CHECK(s.event == KILO_MAP_FILE_EVENT_LOADED ? c.files.count(kSetAside) == 0 : c.files[kSetAside] == file);
     CHECK(c.files.count("kilorec/b00001.log") == 1 && !r.on_card(1).empty() && r.mind.kilo().now.sight.failed == 0);
     CHECK(count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE) > 20);

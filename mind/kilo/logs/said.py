@@ -123,7 +123,15 @@ def _act(r: dict[str, Any]) -> str:
             "DONE": f"exploring: {what} done in {r['took']:.1f} s: {r['expected'] + r['off']:.0f} cells' worth more known, {r['expected']:.0f} expected",
             "REFUSED": f"exploring: {what} refused ({low(r['reason'])})", "STOPPED": f"exploring: {what} stopped by another",
             "TIMEOUT": f"exploring: {what} given up: it took too long",
-            "UNSAFE": f"exploring: {what} stopped: no floor he knows ahead, or he does not know where he is"}[r["event"]]
+            "UNSAFE": f"exploring: {what} not done: the floor he knows from where he stands does not hold his feet for it",
+            "STALE": f"exploring: {what} stopped: where he is was told too long ago", "LOST": f"exploring: {what} stopped: he does not know where he is",
+            "JUMPED": f"exploring: {what} stopped: his place was moved under him"}[r["event"]]
+
+
+def _off_feet(r: dict[str, Any]) -> str:
+    """What moves him that his steps do not explain (kernel/mind/state/reading.h OffFeet)."""
+    return {"NONE": "on his own feet again", "FALL": "off his feet: a fall", "HAND": "off his feet: a hand has him", "PLAY": "off his feet: a trick or a get-up plays",
+            "LIMP": "off his feet: his servos are off", "POSED": "sitting, or on his way to it or back, by a posture of his own: his feet stay where they stand"}[r["by"]]
 
 
 def _guard(r: dict[str, Any]) -> str:
@@ -231,7 +239,7 @@ def _event(r: dict[str, Any]) -> str | None:
 WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
     "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "HARD_LANDING": _landing, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
-    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file, "ACT": _act, "CORE_FAULT": _core_fault,
+    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file, "ACT": _act, "OFF_FEET": _off_feet, "CORE_FAULT": _core_fault,
     "START": lambda r: None,
     "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
     "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),

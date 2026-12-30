@@ -473,6 +473,8 @@ void Mind::sight_step() {
     off_feet_now();
     map_->record(recorder_, clock_.now_us());
     kilo_.around = &map_->around();
+  } else {
+    off_feet_now();  // (what moves him is his, whether or not anything of sight runs: the same record in every boot)
   }
   lap("the pictures into the recorder");
 }
