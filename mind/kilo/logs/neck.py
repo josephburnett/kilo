@@ -107,8 +107,7 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
         if k in ("pan", "tilt"):
             over = max(rows[int(b)][f"{k}_deg"] for b in v)
             joint = next(j for j in P.JOINT_INFO.values() if j.name == f"head_{k}")
-            reach = max(abs(joint.lo), abs(joint.hi))
-            what += f" (the {k} told over {over:.0f} deg at most in a boot, of the {reach} it goes: beyond that the share rests on the model)"
+            what += f" (the {k} told through {over:.0f} deg at most in a boot, of the {joint.hi - joint.lo} it goes through: beyond that the share rests on the model)"
         out.append(learning.Shows(f"model.head.{key}", "neck_learn", sorted(map(int, v)), sum(rows[int(b)]["pairs"] for b in v), what,
                                   "deg" if k in ("tip", "lean") else "", told, mid, sd, v, tol[k], DIGITS[k],
                                   leaves=learning.leaves_middle(v.values(), told, median=True)))
