@@ -2609,18 +2609,25 @@ Where the code is not yet one path, one model and one stream.
     - Gap: where the floor answers his sensor, a foot goes only where the floor was heard or stood on (a mark in the
       picture says floor only through where the map has him, and frees nothing there). The sensor is on his head: it hears
       the floor ahead of his shoulders and beside them, never where his hind feet swing in a turn (up to 128 mm aside,
-      behind his shoulders). So a turn is held only after some 19 cm straight ahead with the floor heard wide at both ends,
-      and by little margin; with nothing ahead to walk on he stands, looks, and steps back. In the made furnished room he
-      walked 0.6 to 2.3 m in ten minutes and turned in some runs and not in others; with marks counted he walked 2 m and
-      turned 475 degrees.
+      behind his shoulders). The ground his own feet have stood on does not hold a turn either: it is as wide as his feet
+      stand and 15 mm more to each side (100 mm in all), and a turn of 30 degrees about his shoulders swings a hind foot
+      92 mm aside, about the middle of his feet 61. So a turn is held only after some 19 cm straight ahead with the floor
+      heard wide at both ends. A step back no longer comes before a turn the floor holds; with that, on the made tables
+      that answer, he turned 105 to 142 degrees on three of them (frozen model) where it was 2, and on most not at all.
+      In the made furnished room in ten minutes: frozen model 37.7 % of the floor free in his grid, 0.79 m walked, 122
+      degrees turned; live model 19.0 %, 1.49 m, 1 degree. With marks counted as floor it was 72.6 %, 1.98 m. There the
+      floor about his feet held a turn of 60 degrees in 1 of 62 `FOOTING`, and in 100 of 203 choices it held a leg and the
+      grid had nowhere to go (a place to stand must lie the swing of his feet, a margin and what he is unsure of from
+      anything blocked or any end of the floor).
     - To close: what a turn turns him about, measured (556): about the middle of his feet it needs 71 mm aside, not 128. A
       sensor that looks down beside or behind him. Or the owner's decision to take floor from marks again where he will
       not be on a table.
 
 626. **A trick of his own seldom has room on a floor he knows by hearing.**
-    - Gap: a trick plays in the exploring mode only with `[loops.footing]` trick_room_mm of known floor about each foot.
-      Heard floor lies ahead of his shoulders, so about his hind feet that room is there only after a straight walk: on a
-      floor that answers, tricks come seldom (in the made room: none in 4 minutes in some runs).
+    - Gap: a trick plays in the exploring mode only with `[loops.footing]` trick_room_mm (60 mm) of known floor about each
+      foot. Heard floor lies ahead of his shoulders, and the ground his feet have stood on reaches 15 mm about them: so
+      about his hind feet that room is there only after a straight walk with the floor heard wide behind him. In the
+      made furnished room in ten minutes: no trick on the frozen model, one on the live model.
     - To close: each trick's own reach in the model (566), and the owner's decision whether tricks belong in this mode.
 
 627. **The least leg worth taking is chosen, and a short leg falls shorter.**
@@ -2657,8 +2664,9 @@ Where the code is not yet one path, one model and one stream.
       hangs nearly under it with the head down; its cone is 15 degrees); his feet go 35 mm to either side. So nothing he
       hears there lies on his feet's ways, and by the ground between heard places alone his front feet have 30 mm: no leg.
       That the floor is as wide as his feet stand, where the steep look heard it ahead, is taken on assumption
-      (`map/footing.cpp`, `steep_alone`; `FOOTING` ASSUMED beside ANSWERS), and with it he goes legs of about 2 cm, 0.4 to
-      0.7 m in 5 to 8 minutes on the made tables. An edge across his way is heard 4 to 5 cm before his front feet; an edge
+      (`map/footing.cpp`, `steep_alone`; `FOOTING` ASSUMED beside ANSWERS), and with it he goes legs of about 2 cm: 0.27 to
+      0.48 m in 5 to 8 minutes on the made tables on the frozen model, 0.07 to 0.40 m on the live one (where he is lost
+      more often and stands longer). An edge across his way is heard 4 to 5 cm before his front feet; an edge
       that runs within some 30 degrees of his own heading, close beside him, is not. The made tables of this kind all
       have their edges square to him. Whether the owner's wood floor answers the steep look nobody has measured.
     - To close: the owner's word on this assumption (he decided the like for a floor that gives no echo: item 615). The
