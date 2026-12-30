@@ -2640,12 +2640,9 @@ Where the code is not yet one path, one model and one stream.
       stop_short_mm (30) before a leg's end where the made walk stops within some 5: a leg of 48 mm came to 22.
     - To close: `WHERE` (placed) against the steps of boots with sight; the stop's own way from `STEP_RESIDUAL` at walks' ends.
 
-628. **Nothing judges whether a fitted neck explains how his pictures turned.**
-    - Gap: the neck's fit says how much of the pictures' turning it leaves (`python -m kilo.logs neck`: left against
-      moved), and a boot's neck is taken whatever that share is. The model held a number for it that nothing read
-      (`[loops.neck]` left_most_pct, 50 %); it is gone.
-      And whether the model's neck is another than the recordings' (`[loops.neck]` tip_tol_deg, share_tol) is judged in
-      Python (`mind/kilo/logs/neck.py`), not in the core library.
-    - To close: the fit refused for a boot whose leftover is too large a share, the bound from the boots that agree; the
-      two tolerances read where the neck is learned (`kernel/mind/learn/neck.cpp`).
-
+628. **What is taken of a fitted neck is judged in Python.**
+    - Gap: whether a boot's fitted neck leaves little enough of how its pictures turned (`[loops.neck]` left_most_pct), and
+      whether the model's neck is another than the recordings' (tip_tol_deg, share_tol), are judged by the laptop's
+      Python (`mind/kilo/logs/neck.py`), not in the core library where the neck is fitted
+      (`kernel/mind/learn/neck.cpp`). The three numbers say so (`protocol/standing.toml`, `[built_in]`).
+    - To close: the three read where the neck is learned, and Python left to tabulate what that says.

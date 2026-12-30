@@ -252,6 +252,7 @@ stages = "a stage's budget is compiled into its call (kernel/mind/stream/stage.h
 "loops.map.no_card_s" = "the card's saver is made before the mind and is given no numbers (kernel/mind/record/saver.h)"
 "loops.neck.tip_tol_deg" = "the laptop's table of what was learned holds the model's neck against the recordings' by it (mind/kilo/logs/neck.py): nothing a replay runs reads it (item 628)"
 "loops.neck.share_tol" = "as tip_tol_deg (item 628)"
+"loops.neck.left_most_pct" = "the laptop's learning stage of the neck takes a boot's fit or leaves it by this (mind/kilo/logs/neck.py): nothing a replay runs reads it (item 628)"
 board_stages = "the board has it as built: its own firmware is on Kilo"
 link = "the board's queue of poses, and the mind's rings beside it: they size memory"
 "params.wd_stop_ms" = "the board has it as built: its own firmware is on Kilo"

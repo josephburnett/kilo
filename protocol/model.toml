@@ -725,6 +725,7 @@ pairs_min = 40                 # a boot says a neck from this many pairs ...
 span_min_deg = 15.0            # deg: ...in which the pan was told over at least this, and the tilt
 late_most_ms = 120.0           # ms: the head is looked for this much earlier or later than its keys and the servos' model have it, at most
 picture_pm = 0.08              # a servo's share read from the picture's own motion is known no better than this: that motion is the whole picture's, which on made sweeps reads a turn 8 % longer than its middle does
+left_most_pct = 50             # %: a boot says a neck when the fitted one leaves at most this of how its pictures turned
 tip_tol_deg = 1.0              # deg: the model's axis is another than the recordings' from this on
 share_tol = 0.02               # ...and a servo's share, or the lens
 rounds = 30                    # the fit goes round this often at most
