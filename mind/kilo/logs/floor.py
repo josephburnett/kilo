@@ -11,6 +11,16 @@ rule that leaves least of them, and what the model's rule leaves of the same rea
 The readings give one curve, the reading against how steeply the beam looked. They do not tell apart the part of the cone that
 answers, the sensor's own zero and its place in the head: see kernel/mind/learn/floor.h.
 
+Where the echo comes from on a smooth floor. A smooth, hard floor throws a slanted beam away: the one way back to the sensor
+is from the point straight below it, through the beam's skirt, as far off the axis as the beam is from straight down (28 to
+40 degrees at the angles his neck reaches). That echo is weak, so the sensor times it some waves late: the readings come in
+steps of 4.3 mm (half a wave of its sound), they read 30 to 50 mm more than his height, more the flatter the beam, and they
+stop where the beam is some 40 degrees from straight down. Boot 58's readings on the wood floor are all of that; they fit
+an echo from ahead of him with a smaller lateness as well, and lying (another height) fits both. So the place is not
+learned. What would settle it is in the report: each look down by itself (`looks`), so that the slow nod made three times,
+on the bare floor, with a folded towel on the floor from 12 cm ahead of his front feet on, and from 8 cm on, says at which
+of them the floor's echo goes: under his head the echo stays in all three; from ahead it goes with the towel.
+
 `python -m kilo.logs refresh` learns the numbers over all boots ([learning] floor_heard, floor_learn).
 """
 
@@ -98,7 +108,8 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
         sd = max(learning.spread(list(v.values())) or 0.0, own_sd) or None
         lo, hi = min(rows[int(b)]["down_lo"] for b in v), max(rows[int(b)]["down_hi"] for b in v)
         what = (f"readings of a floor taken standing with the head down (the beam {lo:.0f} to {hi:.0f} deg below level: beyond that the rule rests on its form; "
-                "the part of the cone that answers, the sensor's zero and its place in the head are not told apart)")
+                "the part of the cone that answers, the sensor's zero and its place in the head are not told apart; the readings step by half a wave, "
+                "as a weak echo from straight below the sensor would: where the echo comes from is not learned, item 652)")
         out.append(learning.Shows(f"model.sensor.{key}", "floor_learn", sorted(map(int, v)), sum(rows[int(b)]["readings"] for b in v), what,
                                   UNIT[k], told, mid, sd, v, tol[k], DIGITS[k], boots_min=P.LOOP_FLOOR_BOOTS_MIN,
                                   leaves=learning.leaves_middle(v.values(), told, median=True)))
@@ -116,7 +127,11 @@ def report(path: Path) -> dict[str, Any]:
     by: dict[int, list[float]] = {}
     for r in rows:
         by.setdefault(int(r["down"] // 4) * 4, []).append(r["mm"] - r["said"])
+    looks: dict[int, list[dict[str, Any]]] = {}
+    for r in rows:
+        looks.setdefault(r["look"], []).append(r)
     return {"file": path.name, "looked": d["looked"], "readings": d["readings"], "looks": d["looks"], "down": [d["down_lo"], d["down_hi"]],
+            "by_look": [{"look": k, "from_s": v[0]["at_s"], "to_s": v[-1]["at_s"], "n": len(v), "off_mid": median(x["mm"] - x["said"] for x in v)} for k, v in sorted(looks.items())],
             "says": says(s.rec), "model": model, "left_model_mm": d["left_with_mm"],
             "by_down": [{"down": k, "n": len(v), "off_mid": median(v), "off_lo": min(v), "off_hi": max(v)} for k, v in sorted(by.items())]}
 
@@ -139,6 +154,8 @@ def text(r: dict[str, Any]) -> str:
     out.append(f"  the model  {r['model']['answer']:+.1f} deg, {r['model']['late']:.1f} mm late: leaves {r['left_model_mm']:.1f} mm a reading")
     for b in r["by_down"]:
         out.append(f"      beam {b['down']:2d} to {b['down'] + 4:2d} deg down: {b['n']:4d} readings, the middle {b['off_mid']:+6.1f} mm off the model's rule ({b['off_lo']:+.0f} to {b['off_hi']:+.0f})")
+    for b in r["by_look"]:
+        out.append(f"      look {b['look'] + 1:2d}, {b['from_s']:7.1f} to {b['to_s']:7.1f} s: {b['n']:4d} readings of the floor, the middle {b['off_mid']:+6.1f} mm off the model's rule")
     return "\n".join(out)
 
 

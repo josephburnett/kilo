@@ -2909,9 +2909,10 @@ Where the code is not yet one path, one model and one stream.
       recorded. Lying (the sensor some 31 mm up) it read 63 to 75 mm, which every form fits. The place taken as heard
       is where the cone's near rim meets the floor, 2 to 4 cm ahead of the point below the sensor: if the echo is from
       straight below, that much ground is taken as heard that was not. It holds no walk either way (item 630).
-    - To close: he stands on the wood floor with his head fully down (the nod's low end, or a look of the exploring mode);
-      a folded towel is slid over the floor from 20 cm ahead of him towards his feet, slowly, twice. The readings stop
-      being the floor's when the towel covers the place the echo comes from; the pictures show where its edge then was.
+    - To close: the slow nod three times in one run (`data/plan.toml` slow_nod): on the bare floor, with a folded
+      towel on the floor from 12 cm ahead of his front feet on, and from 8 cm on. `python -m kilo.logs floor FILE` lists
+      each look down by itself: if the floor's echo stays in all three it comes from under his head; if it goes with the
+      towel at 12 cm it comes from ahead, where the fitted ray meets the floor; if only at 8 cm, from the cone's near rim.
 
 653. **The floor's rule is recorded over 13 degrees of beam, on one kind of floor.**
     - Gap: beams of 49 to 62 degrees below level, the wood floor. The two flatter looks down (21 and 40 degrees) and a

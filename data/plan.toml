@@ -510,10 +510,10 @@ tool = "python -m kilo.logs neck"
 answered = [{ of = "NECK_TURNS", where = { by = "points", steady = true } }]
 
 [slow_nod]
-items = [651, 653]
+items = [651, 652, 653]
 what = "what his distance sensor reads of the floor at every angle his neck reaches: the rule by which a floor's echo is told from a thing"
-do = "On the wood floor, with nothing within a metre in front of him or beside his head. Stand him (B6), not exploring. From the laptop: kilo measure nod --host. His head goes slowly from level to fully down and back three times, straight ahead and to each side, for about three minutes. Keep clear until it is straight again. If there is a rug, do it once more on the rug. Then fetch."
-minutes = 8
+do = "On the wood floor, with nothing within a metre in front of him or beside his head. Stand him (B6), not exploring. From the laptop: kilo measure nod --host. His head goes slowly from level to fully down and back three times, straight ahead and to each side, for about three minutes. Keep clear until it is straight again. Then lay a folded towel flat on the floor in front of him, its near edge 12 cm ahead of his front feet, and run the same command again; then slide the towel to 8 cm ahead of his front feet and run it a third time. Note which was which. If there is a rug, do it once more on the rug. Then fetch."
+minutes = 15
 with = "floor"
 sets = ["model.sensor.floor_answer_deg", "model.sensor.floor_late_mm", "model.sensor.floor_under_mm", "model.sensor.floor_over_mm"]
 records = ["loops.floor", "loops.measure.nod_pan_deg", "loops.measure.nod_dps"]

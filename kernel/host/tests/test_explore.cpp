@@ -4,6 +4,7 @@
 // distance sensor does to it, that it falls back to unknown, that it comes back from the map's file.
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -1634,12 +1635,18 @@ void test_what_they_cost() {
   e->heard.range_fresh = true, e->heard.range_echo = true, e->heard.range_mm = 900;
   e->pictures = 0;  // (a picture at which a choice is made)
   const int runs = 2000;
-  auto t0 = std::chrono::steady_clock::now();
+  // (by this thread's own time on the processor: what else runs on the machine is not in it)
+  const auto cpu_us = [] {
+    timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return t.tv_sec * 1e6 + t.tv_nsec / 1e3;
+  };
+  const double t0 = cpu_us();
   for (int k = 0; k < runs; k++) map::grid_now(r.mind.kilo().body, *e, g.get());
-  auto t1 = std::chrono::steady_clock::now();
+  const double t1 = cpu_us();
   for (int k = 0; k < runs; k++) map::act_choose(r.mind.kilo().body, *e, *g, *w, c.get());
-  auto t2 = std::chrono::steady_clock::now();
-  const double grid_us = std::chrono::duration<double, std::micro>(t1 - t0).count() / runs, choose_us = std::chrono::duration<double, std::micro>(t2 - t1).count() / runs;
+  const double t2 = cpu_us();
+  const double grid_us = (t1 - t0) / runs, choose_us = (t2 - t1) / runs;
   std::printf("on this machine: grid_now %.1f us a picture (its budget on Kilo %u us), act_choose %.1f us a choice (budget %u us); the grid's two %zu KB, what the choice "
               "works in %zu KB, what is around him %zu KB a copy\n",
               grid_us, (unsigned)streams::GridNow::kBudgetUs, choose_us, (unsigned)streams::ActChoose::kBudgetUs, sizeof(map::Gridded) / 1024, sizeof(map::ChooseWork) / 1024,
