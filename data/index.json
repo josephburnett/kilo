@@ -6518,14 +6518,14 @@
    "files": {
     "card-b57-body-result.txt": 461,
     "card-b57-body.json": 71,
-    "kilo-card-b57.log": 35580,
-    "rec-card-b57.krec": 3079214,
-    "run-b57-139s-trick-6.krec": 74005,
-    "run-b57-35s-trick-2.krec": 88743,
-    "run-b57-37s-trick-3.krec": 80677,
-    "run-b57-51s-trick-4.krec": 85284,
-    "run-b57-52s-trick-5.krec": 84492,
-    "run-b57-7s-trick-1.krec": 69900
+    "kilo-card-b57.log": 405080,
+    "rec-card-b57.krec": 57128731,
+    "run-b57-139s-trick-6.krec": 73993,
+    "run-b57-35s-trick-2.krec": 88731,
+    "run-b57-37s-trick-3.krec": 80665,
+    "run-b57-51s-trick-4.krec": 85272,
+    "run-b57-52s-trick-5.krec": 84480,
+    "run-b57-7s-trick-1.krec": 69888
    },
    "boot": 57,
    "mind_build": "052de66b",
@@ -6567,10 +6567,10 @@
    "protocol": "3.9",
    "started": "2026-12-29T22:32:39Z",
    "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
-   "duration_s": 223.8,
+   "duration_s": 8454.4,
    "battery_mv": {
     "first": 8332,
-    "last": 8261
+    "last": 7840
    },
    "pack": {
     "lowest": {
@@ -6580,7 +6580,15 @@
      "playing": "be_resting frame 0 (frame 0), 0.35 s in"
     },
     "signs": [],
-    "ended": null
+    "ended": {
+     "at_s": 8454.43,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": null,
+     "filtered_mv": null,
+     "last_move": "be_resting at 139.2 s",
+     "update": false
+    }
    },
    "moves": [
     {
@@ -6617,15 +6625,22 @@
      }
     }
    ],
-   "partial_to_s": 223.8,
-   "fetched_by": "network",
+   "partial_to_s": null,
+   "fetched_by": "card",
    "fetched_at": "2026-12-29T22:36:23Z",
    "laptop_clock": {
     "laptop": "2026-12-29T22:36:23Z",
     "uptime_s": 223.7
    },
    "notes": "",
-   "observations": []
+   "observations": [
+    {
+     "file": "observations/neck-pan-axis-tipped-forward.md",
+     "bytes": 909,
+     "source": "the owner, in conversation after the run",
+     "play": "none (seen while he explored and turned his head)"
+    }
+   ]
   }
  ],
  "sets": [
