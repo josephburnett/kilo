@@ -1,4 +1,5 @@
 #include "made_scene.h"
+#include "vision/light.h"
 #include "measure/head_sweep.h"
 #include <math.h>
 #include <string.h>
@@ -138,9 +139,14 @@ Scene::Scene(const Room& room, const Run& run, const Seeing& seeing)
 }
 
 uint32_t Scene::frames() const { return (uint32_t)((double)(run_.to_us() - run_.from_us()) * see_.fps / 1e6); }
-uint64_t Scene::t_us(uint32_t seq) const { return (uint64_t)run_.from_us() + (uint64_t)ceil(seq * 1e6 / see_.fps - 1e-6); }
+Shot Scene::shot(uint32_t seq) const {
+  if (by_) return by_(seq);
+  return {(uint64_t)run_.from_us() + (uint64_t)ceil(seq * 1e6 / see_.fps - 1e-6), see_.exposure_ms, 1};
+}
+uint64_t Scene::t_us(uint32_t seq) const { return shot(seq).t_us; }
 int64_t Scene::light_us(uint32_t seq, double v) const {
-  return (int64_t)t_us(seq) - (int64_t)llround(1000 * (see_.rows_ms * (1 - v) + see_.exposure_ms / 2));
+  const Shot s = shot(seq);
+  return (int64_t)s.t_us - (int64_t)llround(1000 * (see_.rows_ms * (1 - v) + s.exposure_ms / 2));
 }
 double Scene::lag_ms() const { return (see_.rows_ms + see_.exposure_ms) / 2; }
 
@@ -207,7 +213,11 @@ void meet(const Facing& f, int32_t id, int from, int to, const float* __restrict
 }  // namespace
 
 void Scene::paint(uint32_t seq) {
-  const int steps = see_.exposure_ms > 0 ? std::max(1, see_.exposure_steps) : 1;
+  const Shot shot = this->shot(seq);
+  const int steps = shot.exposure_ms > 0 ? std::max(1, see_.exposure_steps) : 1;
+  // (as a sensor says: the room's light by how long it was gathered and the gain, the model's black and noise)
+  const auto& model = run_.body().numbers.model.camera;
+  const double lit = by_ && see_.exposure_ms > 0 ? shot.exposure_ms * shot.gain / see_.exposure_ms : 1, black = by_ ? 4 * model.black_level : 0;
   const size_t n = room_.faces.size();
   const double px = 1 / (run_.body().numbers.model.camera.focal * kW);  // a pixel's width, as a ray has it
   std::vector<double> light((size_t)kW);
@@ -219,7 +229,7 @@ void Scene::paint(uint32_t seq) {
     std::fill(light.begin(), light.end(), 0);
     for (int s = 0; s < steps; s++) {
       if (y == 0 || see_.rows_ms > 0) {
-        const int64_t t = light_us(seq, (y + 0.5) / kH) + (int64_t)llround(1000 * see_.exposure_ms * ((s + 0.5) / steps - 0.5));
+        const int64_t t = light_us(seq, (y + 0.5) / kH) + (int64_t)llround(1000 * shot.exposure_ms * ((s + 0.5) / steps - 0.5));
         const state::Frame3 cam = state::camera_in_world(run_.body(), run_.where(t), run_.head(t));
         for (size_t f = 0; f < n; f++) faces[s][f] = facing(room_.faces[f], cam);
       }
@@ -249,8 +259,10 @@ void Scene::paint(uint32_t seq) {
     uint16_t* out = &px_[(size_t)y * kW];
     Dice dice((uint64_t)see_.seed << 40 ^ (uint64_t)seq << 12 ^ (uint64_t)y);
     for (int x = 0; x < kW; x++) {
-      double v = 4 * see_.light * (hidden_[(size_t)y * kW + x] ? kFace : light[x] / steps);
-      if (see_.noise > 0) v += see_.noise * dice.bell();
+      double v = black + 4 * see_.light * lit * (hidden_[(size_t)y * kW + x] ? kFace : light[x] / steps);
+      // (a raw pixel's noise: twice the working picture's, which is the mean of four, and four counts to its grey level)
+      if (by_) v += 8 * kilo::vision::noise_at(run_.body(), shot.gain, std::min(v / 4, 255.0)) * dice.bell();
+      else if (see_.noise > 0) v += see_.noise * dice.bell();
       out[x] = (uint16_t)std::max(0L, std::min(1023L, lround(v)));
     }
   }
@@ -300,11 +312,25 @@ Seen Scene::sees(uint32_t seq, const P3& at, double* u, double* v) const {
 
 // ---- the distance sensor --------------------------------------------------------------------------
 
-double echo_mm(const Room& room, const state::Body& body, const Where& where, const Head& head) {
+double late_waves(double share, double most_mm, bool of_floor, double even) {
+  if (!of_floor || !(share > 0) || !(even < share)) return 0;
+  const int most = std::max(1, (int)(most_mm / kWaveMm));
+  return kWaveMm * (1 + std::min(most - 1, (int)(even / share * most)));
+}
+
+namespace {
+// A floor: a face that lies flat or nearly (a top that slants a little is a floor to the sensor as to his feet).
+bool lies_flat(const Face& f) { return fabs(crossed(f.u, f.v).z) > 0.95; }
+}  // namespace
+
+double echo_mm(const Room& room, const state::Body& body, const Where& where, const Head& head, bool* of_floor) {
   const state::Hears hears = state::sensor_hears(body);
+  const auto& sensor = body.numbers.model.sensor;
   const state::Frame3 at = state::sensor_in_world(body, where, head);
   const double least = sin(hears.steep * kPi / 180);
   double best = 0;
+  if (of_floor != nullptr) *of_floor = false;
+  // what stands: the nearest of it in the cone
   for (int ring = 0; ring <= (int)ceil(hears.cone); ring++) {
     const double off = std::min((double)ring, hears.cone) * kPi / 180;
     const int round = ring == 0 ? 1 : 6 * ring;  // a degree apart
@@ -314,13 +340,34 @@ double echo_mm(const Room& room, const state::Body& body, const Where& where, co
       const Hit h = cast(room, at.at, way);
       if (!h.any || (best != 0 && h.far >= best)) continue;
       const Face& f = room.faces[(size_t)h.face];
+      if (lies_flat(f)) continue;
       if (fabs(dot(crossed(f.u, f.v), way)) >= (f.steep > 0 ? sin(std::min(f.steep, 90.0) * kPi / 180) + (f.steep >= 90 ? 1 : 0) : least)) best = h.far;
+    }
+  }
+  // A floor, as the one rule of its echo has it (state/view.h floor_echo, [model.sensor] floor_*): it answers where the
+  // rule takes its echo to come from, the place the cone's near rim meets it, and reads what the rule says of a floor
+  // that far below the sensor. It answers a beam that looks at it no flatter than its own angle less the cone's half
+  // width (Face::steep; the model's: any beam that looks at the floor at all).
+  const P3 axis = at.turned({1, 0, 0});
+  const double flat = sqrt(axis.x * axis.x + axis.y * axis.y), down = atan2(-axis.z, flat) * 180 / kPi;
+  if (flat > 1e-6 && down > sensor.ultrasonic_floor_tilt_deg) {
+    const double rim = std::min(down + hears.cone, 90.0) * kPi / 180;
+    const P3 way = {axis.x / flat * cos(rim), axis.y / flat * cos(rim), -sin(rim)};
+    const Hit h = cast(room, at.at, way);
+    if (h.any && lies_flat(room.faces[(size_t)h.face])) {
+      const Face& f = room.faces[(size_t)h.face];
+      const bool answers = f.steep > 0 ? f.steep < 90 && down >= f.steep - hears.cone : true;
+      const double reads = state::floor_reads(body, down, at.at.z - h.at.z, sensor.floor_answer_deg, sensor.floor_late_mm);
+      if (answers && (best == 0 || reads < best)) {
+        best = reads;
+        if (of_floor != nullptr) *of_floor = true;
+      }
     }
   }
   return best;
 }
 
-double Scene::echo_mm(int64_t t) const { return made::echo_mm(room_, run_.body(), run_.where(t), run_.head(t)); }
+double Scene::echo_mm(int64_t t, bool* of_floor) const { return made::echo_mm(room_, run_.body(), run_.where(t), run_.head(t), of_floor); }
 
 void Scene::echoes(Run* run) const {
   constexpr int kEvery = 4;  // ticks: the board starts the sensor every 80 ms (us_period_ticks)
@@ -334,9 +381,11 @@ void Scene::echoes(Run* run) const {
     const int64_t tick = (uint16_t)(t.tick - Run::kTick0), pulse = tick / kEvery;
     if (pulse != said) {
       said = pulse;
-      double d = echo_mm(Run::kBegins + pulse * kEvery * Run::kTickUs);
+      bool of_floor = false;
+      double d = echo_mm(Run::kBegins + pulse * kEvery * Run::kTickUs, &of_floor);
       if (d > run->body().numbers.loops.range.max_mm) d = 0;
       if (d > 0 && run->off().range_noise_mm > 0) d += run->off().range_noise_mm * dice.bell();
+      d += late_waves(run->off().floor_late_share, run->off().floor_late_most_mm, of_floor, dice.even());
       mm = (uint16_t)lround(std::max(0.0, d));
       t.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
     }
@@ -360,6 +409,15 @@ bool named(const std::string& name, uint32_t seed, const state::Body& body, Made
     measure::head_sweep(body.numbers, looks);
     p.stand(1);
     for (const measure::SweepLook& l : looks) p.look(l.pan, l.tilt, l.dps).stand(l.for_s);
+  } else if (name == "nod") {
+    measure::SweepLook looks[measure::kNodLooks];
+    measure::head_nod(body.numbers, looks);
+    p.stand(1);
+    // (a look is said again while it stands, as the mind says it: the board lets go of a head nobody asks for)
+    for (const measure::SweepLook& l : looks)
+      for (double left = l.for_s; left > 0; left -= 1) p.look(l.pan, l.tilt, l.dps).stand(std::min(left, 1.0));
+    room = Room();
+    room.floor(-2000, -2000, 2000, 2000, {});  // (a floor and nothing near)
   } else return false;
   out->run = std::make_unique<Run>(body, p, off != nullptr ? *off : Off());
   out->scene = std::make_unique<Scene>(room, *out->run, seeing != nullptr ? *seeing : Seeing());

@@ -4,8 +4,11 @@
     python -m kilo.logs pictures FILE.krec --export [--out DIR] [--kind raw|half|reduced]
 
 The report: how many frames came and how many the worker missed; how many of the pictures' motions (MOTION) can be
-used and what was wrong with the others; how the sensor exposed (EXPOSURE: how long a line gathers light, so how far a
-moving picture smears, and the gain) and how long it took to ask it; each stage's runs, its time against its budget
+used and what was wrong with the others; the points he followed, a picture over all pictures and over those that could
+be used, and the pictures that could not, by reason; the light (SIGHT_LIGHT, LIGHT_RESIDUAL, EXPOSE, EXPOSURE_SET: how bright
+the pictures were, how long the sensor gathered light for them, its gain and how often a picture came, what the mind asked
+of it and what came of each write, how far the brightness was from what the setting should have given, and after how many
+pictures a setting showed); how the sensor's registers read (EXPOSURE) and how long it took to ask it; each stage's runs, its time against its budget
 (protocol/streams.toml [stages]) and the runs it skipped, by reason; the pictures there was no room for; and whether the
 mind's loop is slower for it (the LOOP record: the seconds with stages running against the seconds without, or
 against another recording's).
@@ -83,7 +86,8 @@ def tracks(s: flight.Stream) -> dict[str, Any] | None:
         return None
     ts = [r.rec for r in s.of(P.WalkRecord.TRACKS)]
     ps = [r.rec for r in s.of(P.WalkRecord.POINTS)]
-    return {"pictures": f["pictures"], "tracks_mean": None if f["tracks"] is None else round(f["tracks"], 1), "begun": sum(t.begun for t in ts),
+    return {"pictures": f["pictures"], "used": f["used"], "tracks_mean": None if f["tracks"] is None else round(f["tracks"], 1),
+            "tracks_all_mean": round(f["tracks_all"], 1), "begun": sum(t.begun for t in ts),
             "dropped": sum(t.dropped for t in ts), "says": dict(Counter(P.TracksSay(t.say).name for t in ts).most_common()),
             "seen_pictures_middle": f["life"], "marked": sum(bin(b).count("1") for t in ts for b in t.moved),
             "points_mean": round(mean(p.n for p in ps), 1) if ps else None,
@@ -101,6 +105,58 @@ def exposure(s: flight.Stream) -> dict[str, Any] | None:
             "shutter_ms": [round(f(e.shutter_ms for e in said), 2) for f in (min, max)] if said else None,
             "gain": [round(f(e.gain for e in said), 2) for f in (min, max)] if said else None,
             "took_worst_us": max(e.took_us for e in es)}
+
+
+def _spread(v: list[float], places: int = 1) -> list[float] | None:
+    """The tenth, the middle and the nine-tenths of them."""
+    return [round(float(x), places) for x in np.percentile(v, [10, 50, 90])] if len(v) else None
+
+
+def light(s: flight.Stream) -> dict[str, Any] | None:
+    """The light of the pictures and what the camera was set to. From SIGHT_LIGHT where the recording has it (the exposure,
+    gain and frame in force for each picture, as the loop of [loops.light] holds them), with what the loop asked (EXPOSE),
+    what came of each write (EXPOSURE_SET) and what was left (LIGHT_RESIDUAL). An older recording: the brightness of POINTS
+    and the registers as EXPOSURE read them, the sensor's own choice. None: neither."""
+    ls = s.records("SIGHT_LIGHT")
+    if not ls:
+        ps = s.records("POINTS")
+        said = [e for e in events.exposures(s) if e.shutter_ms is not None]
+        if not ps:
+            return None
+        return {"by": "the sensor's own automatics", "pictures": len(ps), "level": _spread([p["level"] for p in ps], 0),
+                "exposure_ms": [round(f(e.shutter_ms for e in said), 2) for f in (min, max)] if said else None,
+                "gain": [round(f(e.gain for e in said), 2) for f in (min, max)] if said else None}
+    F = P.LightFlags
+    known = [x for x in ls if x["lines"]]
+    ms = [x["lines"] * x["line_ns"] / 1e6 for x in known]
+    period = [x["frame_lines"] * x["line_ns"] / 1e6 for x in known if x["frame_lines"]]
+    own = float(P.MODEL_CAMERA_FRAME_LINES)
+    sets = Counter(P.ExposeResult(r["result"]).name for r in s.records("EXPOSURE_SET"))
+    res = s.records("LIGHT_RESIDUAL")
+    off = [r["level"] / 16 for r in res]  # (grey levels; the noises too)
+    noise = [x["noise"] / 16 for x in ls if x["noise"] != 0xFFFF]
+    noise_off = [r["noise"] / 16 for r in res if r["noise"] != 0x7FFF]
+    by_hand = sum(bool(x["flags"] & F.BY_HAND) for x in ls)
+    return {"by": "the mind" if by_hand * 2 > len(ls) else "the sensor's own automatics", "pictures": len(ls), "by_hand": by_hand,
+            "level": _spread([x["level"] for x in ls], 0), "bright": _spread([x["bright"] for x in ls], 0),
+            "clipped": sum(bool(x["flags"] & F.CLIPPED) for x in ls), "at_most": sum(bool(x["flags"] & F.MOST) for x in ls),
+            "exposure_ms": _spread(ms, 2), "gain": _spread([x["gain"] for x in known], 2),
+            "between_ms": _spread(period, 1),
+            "frames_long": {str(k): sum(round(x["frame_lines"] / own) == k for x in known if x["frame_lines"]) for k in (1, 2, 4)},
+            "still": sum(bool(x["flags"] & F.STILL) for x in ls), "turn_px_s": _spread([x["turn"] for x in ls if x["flags"] & F.TURN], 0),
+            "may_dps": _spread([x["may"] for x in ls if x["may"]], 0), "needs_ms": _spread([x["needs"] * 16 / 1000 for x in ls if x["needs"]], 1),
+            "asked": dict(Counter(P.LightWhy(r["why"]).name for r in s.records("EXPOSE")).most_common()), "sets": dict(sets),
+            "residual": {"pictures": len(off), "rms": round(float(np.sqrt(np.mean(np.square(off)))), 2) if off else None,
+                         "lag_pictures": dict(sorted(Counter(r["lag"] for r in res if r["lag"] != 0xFF).items())),
+                         "deaf_most": max((r["deaf"] for r in res), default=0)},
+            "noise": {"pictures": len(noise), "measured": _spread(noise, 2), "model": _spread([e["noise"] / 16 for e in s.records("LIGHT_EXPECTED")], 2),
+                      "less_model_rms": round(float(np.sqrt(np.mean(np.square(noise_off)))), 2) if noise_off else None}}
+
+
+def unused(s: flight.Stream) -> dict[str, int]:
+    """The pictures no new corners were taken from, by reason (POINTS say: too dark, or smeared past `points`' bound; tracks are
+    followed through more smear than that, and the pictures they were not followed in are tracks()' `says`)."""
+    return dict(Counter(P.TracksSay(p["say"]).name for p in s.records("POINTS") if p["say"] != P.TracksSay.OK).most_common())
 
 
 def receiver(s: flight.Stream) -> dict[str, Any] | None:
@@ -127,10 +183,40 @@ def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, 
     if fr and exposed is None:  # its format is from before EXPOSURE; he should have recorded it; or no change in this stretch
         none = "BEFORE" if not s.rec.says["senses"] else "MISSING" if s.rec.must_sense else "NO_CHANGE"
     return {"frames": len(fr), "missed": missed, "between_ms": round(mean(gaps) / 1000, 2) if gaps else None,
-            "stages": stages(s), "motion": motion(s), "tracks": tracks(s), "exposure": exposed, "exposure_none": none, "receiver": receiver(s),
+            "stages": stages(s), "motion": motion(s), "tracks": tracks(s), "light": light(s), "unused": unused(s),
+            "exposure": exposed, "exposure_none": none, "receiver": receiver(s),
             "pictures": pics,
             "shed": {k: {"count": n, "why": why.get(k, [])} for k, n in shed.items()},
             "loop_with": loop(s, True), "loop_without": loop(against) if against is not None else loop(s, False)}
+
+
+def light_text(x: dict[str, Any] | None, unused: dict[str, int], lead: str = "light       ") -> list[str]:
+    """The light's lines of a report (this one's, and `kilo.logs sight`'s)."""
+    if x is None:
+        return []
+    three = lambda v, unit="": "not known" if v is None else f"{v[1]:g}{unit} (a tenth under {v[0]:g}, a tenth over {v[2]:g})"  # noqa: E731
+    out = [f"{lead}{x['pictures']} pictures, set by {x['by']}: brightness {three(x['level'])} of 255"
+           + (f"; no new corners taken from: {', '.join(f'{n} {k.lower()}' for k, n in unused.items())}" if unused else "; new corners taken from every one")]
+    if "frames_long" not in x:
+        if x["exposure_ms"]:
+            out.append(f"{lead}the sensor gathered light for {x['exposure_ms'][0]:g} to {x['exposure_ms'][1]:g} ms, gain {x['gain'][0]:g} to {x['gain'][1]:g}")
+        return out
+    long = x["frames_long"]
+    out.append(f"{lead}gathered for {three(x['exposure_ms'], ' ms')}, gain {three(x['gain'])}; a picture every {three(x['between_ms'], ' ms')}: "
+               f"{long['1']} at the frame's own length, {long['2']} at twice, {long['4']} at four times; {x['still']} with him still; "
+               f"{x['clipped']} clipped, {x['at_most']} with nothing more to give")
+    out.append(f"{lead}he may turn at {three(x['may_dps'], ' deg/s')} (a picture needs {three(x['needs_ms'], ' ms')} of light while he turns)")
+    asked = ", ".join(f"{n} {k.lower()}" for k, n in x["asked"].items()) or "none"
+    sets = ", ".join(f"{n} {k.lower()}" for k, n in x["sets"].items()) or "none"
+    out.append(f"{lead}settings asked: {asked}; writes to the sensor: {sets}")
+    r, n = x["residual"], x["noise"]
+    lags = ", ".join(f"{c} after {k}" for k, c in r["lag_pictures"].items()) or "no step seen"
+    out.append(f"{lead}brightness less what the setting should have given: {r['rms']} grey levels rms over {r['pictures']} pictures; a step "
+               f"showed, in pictures after it was asked: {lags} (the model: {P.LOOP_LIGHT_LAG_PICTURES}); {r['deaf_most']} in a row not answered at most")
+    if n["pictures"]:
+        out.append(f"{lead}noise between two still pictures: {three(n['measured'])} grey levels in {n['pictures']} pairs; the model has "
+                   f"{three(n['model'])} (LIGHT_EXPECTED, every picture); measured less the model's: {n['less_model_rms']} rms")
+    return out
 
 
 def report_text(r: dict[str, Any], against: str = "") -> str:
@@ -146,10 +232,12 @@ def report_text(r: dict[str, Any], against: str = "") -> str:
         out.append(f"motion      {m['pairs']} pictures against the one before: {m['used']} to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in m["doubts"].items()) or "none"))
     if (t := r["tracks"]) is not None:
-        out.append(f"tracks      {t['pictures']} pictures, {t['tracks_mean']} tracks each ({t['points_mean']} new corners found); {t['begun']} begun, "
+        out.append(f"tracks      {t['pictures']} pictures: {t['tracks_all_mean']} tracks a picture over all of them, {t['tracks_mean']} over the "
+                   f"{t['used']} that could be used ({t['points_mean']} new corners found); {t['begun']} begun, "
                    f"{t['dropped']} dropped, a track seen in {t['seen_pictures_middle']} pictures (the middle one); {t['marked']} marked as moving "
                    f"otherwise than the turn; said: " + ", ".join(f"{k} {v}" for k, v in t["says"].items())
                    + f"; smeared {t['smeared_px_most']} px at most")
+    out += light_text(r["light"], r["unused"])
     if (c := r["receiver"]) is not None:
         out.append(f"receiver    {c['frames']} whole frames since the boot, {c['dropped']} dropped, {c['short_frames']} short, "
                    f"{c['rx_errors']} errors; the longest interrupt {c['isr_max_us']} us")

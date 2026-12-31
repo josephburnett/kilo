@@ -6827,8 +6827,8 @@
     }
    ],
    "partial_to_s": null,
-   "fetched_by": "card",
-   "fetched_at": "2026-12-30T17:42:25Z",
+   "fetched_by": null,
+   "fetched_at": null,
    "laptop_clock": null,
    "notes": "",
    "observations": [
@@ -6956,8 +6956,8 @@
     }
    ],
    "partial_to_s": null,
-   "fetched_by": "card",
-   "fetched_at": "2026-12-30T17:42:25Z",
+   "fetched_by": null,
+   "fetched_at": null,
    "laptop_clock": null,
    "notes": "",
    "observations": []

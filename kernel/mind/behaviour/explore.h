@@ -5,7 +5,7 @@
 // arbiter, the battery, the watch and the distance guard apply as to a key.
 //
 // One act at a time, each begun only when nothing but a small move of his own has him:
-//   LOOK, FIND  the head to the pan and tilt, at the rate the body gives a look (while sight is in use: one at which the
+//   LOOK, FIND  standing (he is stood up first, and the look begins when he stands): the head to the pan and tilt, at the rate the body gives a look (while sight is in use: one at which the
 //               points he follows live through it), over when the head is believed there and has been for look_dwell_s:
 //               not by the clock. A look from side to side (the choice's sweep, down at the floor) goes to the one side,
 //               then across to the other by way of half way and straight ahead, the tilt told at each as the choice has
@@ -30,8 +30,12 @@
 // stands. He does not take a choice made
 // of a picture older than the end of his last act.
 //
-// Every pause_every_s or so he pauses for pause_s: the alive layer's small moves and tricks come then
-// (behaviour/alive.h); and after the guard has stopped him he stays as he is for after_guard_s. With no choice for
+// A look is over when something sits him or lays him down (STOPPED): what a look down hears is heard from standing.
+//
+// Every pause_every_s or so he pauses for pause_s: the alive layer's small moves and tricks come then, and only then
+// (behaviour/alive.h: while an act is under way or due it begins nothing, and one of its moves that still plays when a
+// pause ends plays to its end: an act begins only when nothing of his plays); and after the guard has stopped him he
+// stays as he is for after_guard_s. With no choice for
 // choice_wait_s (no camera, or nothing worth doing) the leaf fails, and the behaviour looks about as it does in the
 // random mode.
 //
@@ -62,6 +66,8 @@ class Explore : public Node {
   void said(Context& ctx, uint8_t event, uint8_t reason, const state::Around* a);
   bool start_walk(Context& ctx, const state::Around& a, bool turn);
   bool look(Context& ctx, double pan, double tilt, double dwell_s);
+  void look_begins(Context& ctx);
+  bool rising_ = false;    // Look: he is being stood up for it, and it has not begun
   bool head_there(Context& ctx);
   bool dwelt(Context& ctx);
   bool hears_ = false;     // the leg at hand is walked with the head down: the floor answers that look here

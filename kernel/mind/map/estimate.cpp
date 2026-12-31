@@ -478,9 +478,22 @@ void thrown_off(const ModelNumbers& n, Estimate* e) {
     l.track = kNoTrack;
     if (!l.placed()) forget_landmark(e, j);
   }
+  // A map with no placed landmark has nothing he could find himself by (he does that by landmarks whose place is
+  // known: take_in): adrift in it he would look for himself for good. It is let go at once, and he begins anew from
+  // here as at a start, by his steps and the gyro, until what he sees has places again.
+  bool placed = false;
+  for (int j = 0; j < kLandmarks && !placed; j++) placed = e->landmark[j].used() && e->landmark[j].placed();
+  if (map && !placed) {
+    for (int i = 0; i < kKeys; i++)
+      if (e->key[i].used) forget_key(e, i);
+    e->loaded = Estimate::Loaded();
+    e->let_go++;
+    map = false;
+  }
   e->adrift = map;
   e->ref = kNone, e->newest = kNone;
-  e->lost = true, e->unheld = (uint32_t)k.lost_pictures;
+  // (lost is "the map he has does not hold him": with no map left there is none to be lost in)
+  e->lost = map, e->unheld = map ? (uint32_t)k.lost_pictures : 0;
   e->stretch = Estimate::Stretch();
   e->stretch.flags = KILO_MAP_RESIDUAL_FLAGS_LOST;
   e->P[0][0] += k.tossed_mm * k.tossed_mm, e->P[1][1] += k.tossed_mm * k.tossed_mm, e->P[2][2] += kPi * kPi;
@@ -731,6 +744,7 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   }
   e->frame = s.frame, e->pictures++, e->time_s += s.dt_s;
   const bool thrown = s.thrown && !e->thrown_now;
+  const uint8_t let_go_before = e->let_go;
   if (thrown) thrown_off(n, e);
   e->thrown_now = s.thrown;
 
@@ -1029,8 +1043,9 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   }
 
   // ---- adrift in the map he began with for too long: it is let go, and the piece he made since is his map ----
-  bool let_go = false;
-  e->adrift_s = e->adrift && !s.thrown ? e->adrift_s + (view ? s.dt_s : 0) : 0;
+  bool let_go = e->let_go != let_go_before;  // (thrown with nothing placed: thrown_off)
+  // (by the clock, whatever the pictures show: in a dark room none can be held against it, and he would wait for good)
+  e->adrift_s = e->adrift && !s.thrown ? e->adrift_s + s.dt_s : 0;
   if (e->adrift && e->adrift_s >= k.adrift_most_s) {
     for (int i = 0; i < kKeys; i++) {
       if (!e->key[i].used) continue;

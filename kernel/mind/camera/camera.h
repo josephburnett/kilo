@@ -26,17 +26,29 @@ struct Frame {
   int buffer = -1;    // the camera's own
 };
 
-// How the sensor exposes, as it says itself: it sets both by itself, picture by picture.
+// How the sensor exposes, as its registers say (camera/sensor.h reads them). The mind sets it ([loops.light], vision/light.h);
+// until its first setting has been read back the sensor sets both by itself, picture by picture.
 struct Exposure {
-  uint32_t lines_q4 = 0;  // how long a line gathers light, in 1/16 of a line's time; 0: it did not answer
-  uint16_t gain_q4 = 0;   // the analogue gain, in 1/16
-  uint16_t line_ns = 0;   // a line's time
+  uint32_t lines_q4 = 0;     // how long a line gathers light, in 1/16 of a line's time; 0: it did not answer
+  uint16_t gain_q4 = 0;      // the analogue gain, in 1/16
+  uint16_t line_ns = 0;      // a line's time: the model's ([model.camera] line_us), which the sensor does not say
+  uint16_t frame_lines = 0;  // the lines of a frame, most of them blank: with a line's time, how often a picture comes; 0: not read
+  uint8_t by_hand = 0;       // who sets them: sensor.h kExposureByHand, kGainByHand; 0: the sensor's own automatics
+};
+// What the sensor is asked for.
+struct Setting {
+  uint32_t lines_q4 = 0;
+  uint16_t gain_q4 = 0;
+  uint16_t frame_lines = 0;
 };
 
-// How long the sensor gathers light for a picture, as it last said (us; 0: it has not said): gathered_us(). Exposed: the
-// same for whoever turns the camera, while points are followed in its pictures (0: nobody follows any; vision/follow.h
-// follow_dps).
+// How long the sensor gathers light for a picture (us; 0: it has not said).
 inline uint32_t gathered_us(const Exposure& e) { return (uint32_t)((uint64_t)e.lines_q4 * e.line_ns / 16000u); }
+// From one picture to the next (us; 0: not known).
+inline uint32_t period_us(const Exposure& e) { return (uint32_t)((uint64_t)e.frame_lines * e.line_ns / 1000u); }
+// Exposed: for whoever turns the camera while points are followed in its pictures: how long the sensor must gather light
+// for a picture in the light there is, while it turns (us; 0: nobody follows any). vision/follow.h follow_dps makes the
+// rate of it at which a look still shows its tracks.
 class Exposed {
  public:
   virtual uint32_t gathered_us() const = 0;
@@ -63,9 +75,11 @@ class Camera {
   // The newest whole frame with a seq above after (0: any); false if there is none, or too many are held.
   virtual bool hold(uint32_t after, Frame* out) = 0;
   virtual void release(const Frame& f) = 0;
-  // Ask the sensor how it exposes now: up to limit_us on its control bus, so never from the control loop. False: it
-  // did not answer (out is all 0).
-  virtual bool exposure(uint32_t limit_us, Exposure* out) = 0;
+  // The sensor's control bus, for camera/sensor.h and nobody else: one register read, one written. *left_us: the time
+  // there is for it, and what it took comes off; false: no answer in that time (a line held low must not hold the core).
+  // Never from the control loop.
+  virtual bool reg_read(uint16_t reg, uint8_t* value, uint32_t* left_us) = 0;
+  virtual bool reg_write(uint16_t reg, uint8_t value, uint32_t* left_us) = 0;
 
  protected:
   ~Camera() = default;

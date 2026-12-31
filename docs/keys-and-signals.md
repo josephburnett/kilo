@@ -70,7 +70,17 @@ stop resets the level, the heading and the steer.
 **Exploring mode.** C7 starts it: he keeps finding out what is around him and where he is in it. He stands, looks
 about with his head, level for what stands and down for the floor before his feet, turns on the spot, and walks a short
 way to where the floor he knows ends, then looks again. Every so often he pauses for one of the small moves or tricks of
-the random mode. Sight is in use while it lasts, so the pictures a person could look at are recorded; the map he makes is
+the random mode.
+
+How to tell it from the random mode, beside the yellow eyes. Exploring, he stands nearly all the time, and what moves
+is his head, slowly and one look after another: level to one side and the next, then down at the floor and across from
+one side to the other. Between two looks nothing else of him moves. About every 25 seconds he pauses for 7: only then
+do the small moves of the random mode come (a twitch of the tail, a shift of his weight, a glance), one at a time, and
+one that has begun is played to its end before he looks again. In the random mode those small moves and the tricks come
+all the time, his head looks about quickly and at random, and he sits and lies down by himself. Exploring, he sits
+only when something really came close in front of him, and gets up again for his next look. His head never goes with
+his legs: when he stands up or sits down it stays where his look has it, or moves to straight ahead at the pace of his
+looks, and when a key ends the mode it goes back to straight ahead at that pace. Sight is in use while it lasts, so the pictures a person could look at are recorded; the map he makes is
 kept on the card. C7 again asks for a look around now. Every other key ends the mode and does its own action, a trick
 key and A5 too. It is the random mode's behaviour in another setting, and everything that holds for a key's move holds
 for his own: the distance guard stops a walk into something and refuses one that would begin into it (he sits, stays
@@ -95,17 +105,24 @@ depends on it:
   floor as he goes, and a leg goes on for up to 25 cm while the floor keeps answering ahead. Where it stops answering,
   the floor ends for him and the leg ends. This protects him at an edge of a table whose top answers, whichever way
   the edge lies to him.
-- A floor that answers the middle look and not the shallow one. He walks legs of 3 to 4 cm, each after a look from
-  side to side, and only over ground that look has heard beside and ahead of both front feet. This protects him at an
-  edge in the same way, whichever way it lies; he gets on at about 10 cm a minute.
-- A floor that answers only the steep look. Nothing is assumed of it: the strip he hears is narrower than his feet
-  stand, so it holds no walk. He stands and looks, and does not move from where he was put. He does not put a foot
-  off such a floor, because he puts a foot nowhere.
+- A floor that answers the middle look and not the shallow one. He walks a leg only where that look has heard ground
+  beside and ahead of both front feet far enough for real steps (strides of 16 mm and more: shorter ones his feet push
+  and he does not go); where it has not, he looks again and does not shuffle. This protects him at an edge in the same
+  way, whichever way it lies.
+- A floor that answers only the steep look: a smooth, hard floor, the owner's wood floor among them. What he hears
+  there is a strip of ground under his head, narrower than his feet stand, so hearing holds no walk. He walks all the
+  same: at each place he stops he looks steeply down from side to side, and when the floor answered all the way he
+  takes the ground 15 cm about his feet as floor on assumption, walks a leg of some 8 cm with his head up, or turns,
+  and looks again. Where that look loses the floor's echo under his head, the floor ends there for him and he does not
+  go on. That catches an edge straight ahead of him. It does not catch one beside or behind him, or one that runs
+  along his way: on a smooth table stay with him. The recording says each time that the ground was assumed.
 - A floor that gives no echo at all. See below: nothing protects him there.
 
-On a floor that answers, an echo counts as floor only when it comes from as far as his own floor would answer from. So
-a wall, a chair or a hand just beyond an edge is not taken for floor, and neither is ground that lies lower than his
-feet: a step down of 2 cm he stops before. What he cannot tell from his floor is a step down of less than about 1 cm.
+On a floor that answers, an echo counts as floor only when it reads what his own floor reads there. What that is was
+learned from his recordings (the readings of the run of boot 58, standing with his head down: 10 cm where the old rule
+had 7), with the spread those readings had: from 2 mm nearer to 2 cm further. So a wall, a chair or a hand just beyond
+an edge is not taken for floor unless it happens to read the same, and neither is ground that lies much lower than his
+feet. Where on the floor that echo comes from the recordings do not say: he takes the nearest place it can be.
 
 What does not protect him on any floor: a hole or a notch between two places he heard. And being lifted and set down
 elsewhere while kept level is noticed only by what he sees: when it no longer fits his map he lets go of the floor he
@@ -115,8 +132,13 @@ always notices. Wherever the floor he knows ahead is short he walks slower, and 
 A floor that gives his sensor no echo at all, however he looks, he walks on anyway, on assumption: after one steep look
 from side to side that hears nothing he takes the ground 15 cm about his feet as floor, walks a leg of some 8 cm or
 turns, and looks again. On such a floor nothing holds him at an edge: he would walk off a table whose top gives no
-echo. The recording says each time that the ground was assumed and not heard. Once the floor under him has answered a
-steep look he no longer assumes anything, until a hand has lifted him or his servos were off.
+echo. The recording says each time that the ground was assumed and not heard.
+
+**A smooth hard floor or table top is the same.** It answers only the steepest look, and that echo is of the ground
+under his own head: it says nothing of the ground beside, behind or a step ahead of him. When the two flatter looks
+have heard nothing he walks and turns there on assumption too. He stops where the ground under his head ends, and
+nothing else holds him at an edge. In made runs a foot went off such a table in about one run of three. Only on a top
+that answers his flatter looks does he go by what he hears alone. On a table, keep a hand right at him.
 
 He turns on the spot only where the floor he knows holds all four feet through the turn; a turn may be less than he
 wanted. On a floor he knows by hearing alone that is seldom: his sensor cannot hear the ground where his hind feet
@@ -126,10 +148,12 @@ and he looks each way again about once a minute. His head turns slowly while sig
 follows are not smeared; a look is over when the head is there. A walk or a turn stops at once when his pictures stop,
 when he no longer knows where he is, or when his place is corrected under him. After a fall, a lift by hand and a trick
 he does not know where he is and only looks until he does; a sit and a stand of his own do not cost him that. With his
-head down as he walks, the distance guard sees what stands nearer than the floor's echo would be (about 10 cm), not
-further. Something close that he already has in his map (a wall, a box he has looked at) does not sit him down: a walk
+head down, the distance guard sees what stands nearer than the floor's echo would be (about 5 cm with the head
+fully down), not further: what reads as the floor does is the floor, and never sits him down. A look of his own that
+turns his head onto something near does not sit him down either: it did not come close, he looked at it; the eyes
+show blue. Something close that he already has in his map (a wall, a box he has looked at) does not sit him down: a walk
 at it is stopped as for anything, and he stays up and goes on; something that comes nearer than his map has it there (a
-hand, a face) gets the whole reaction, the look and the sit. His small idle moves come only in his pauses. In this mode the guard backs him off, and he plays a trick, only
+hand, a face) gets the whole reaction, the look and the sit. His small idle moves come only in his pauses, and never while he looks. In this mode the guard backs him off, and he plays a trick, only
 onto floor he knows; else he stays. None of this has run on him yet: stay with him on a table.
 
 | In the exploring mode | does |

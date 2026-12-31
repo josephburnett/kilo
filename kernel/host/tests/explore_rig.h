@@ -64,10 +64,10 @@ struct RigWorker : map::Worker {
 
 struct ExploreRig : MindRig {
   static constexpr double kHz = 15;
-  // The sensor gathers light as long as it did in a dim room on Kilo (boot 57's EXPOSURE: 15.94 ms in every picture): a
+  // The sensor gathers light as long as it did in a dim room on Kilo (boot 57's EXPOSURE: 14.76 ms in every picture): a
   // look then turns the head no faster than the points he follows live through.
   struct Dim final : camera::Exposed {
-    uint32_t us = 15940;
+    uint32_t us = 14760;
     uint32_t gathered_us() const override { return us; }
   } dim;
   made::Room room;
@@ -91,6 +91,9 @@ struct ExploreRig : MindRig {
   double x = 0, y = 0, heading = 0;  // his body's origin, mm, and degrees + left
   double travelled = 0, last_travel = 0;
   int bumps = 0, drops = 0;          // times he came to stand where something stands; times a foot of his came off the floor
+  // A floor whose weak echo is timed some waves late (made_scene.h late_waves): this share of its echoes, by up to this much.
+  double late_share = 0, late_most_mm = 0;
+  made::Dice late_dice{77};
   int drops_back = 0;                // ... of them, while he walked back
   double least_edge = 1e9;           // mm: the nearest any of his four feet came to the floor's end (under 0: past it)
   bool in_thing = false, off_floor = false;
@@ -272,8 +275,10 @@ struct ExploreRig : MindRig {
     body.rate_yaw = (int16_t)std::lround(turn_dps * 16);
     // the distance sensor: a new reading every fourth tick, as the board has it
     if (body.tick % 4 == 0) {
-      double mm = made::echo_mm(room, mind.kilo().body, where(), head());
+      bool of_floor = false;
+      double mm = made::echo_mm(room, mind.kilo().body, where(), head(), &of_floor);
       if (mm > mind.kilo().body.numbers.loops.range.max_mm) mm = 0;
+      mm += made::late_waves(late_share, late_most_mm, of_floor, late_dice.even());
       body.dist_mm = (uint16_t)std::lround(mm);
       body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
     } else {

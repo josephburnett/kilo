@@ -81,12 +81,14 @@ def test_the_code_a_row_names_is_there():
 
 
 # What sight's stages make that is about him, or of the picture as a whole, and stays in the public repository: how sure he is
-# and how far off each source is, how many points and how smeared, how the picture moved. (BLOCKS: the shift of 48 squares, no
+# and how far off each source is, how many points and how smeared, how the picture moved, how bright it was as a whole and how the
+# sensor was set for it. (BLOCKS: the shift of 48 squares, no
 # brightness. RANGE_GRID_RESIDUAL: a reading of the distance sensor, which TELEMETRY has, beside how far off the grid had something
 # along the beam: a distance from him, no place.) Where he is (WHERE, FOUND) is not among them: his way beside the distance
 # sensor's readings says where walls stand.
 ABOUT_HIM = {"SEEN_RESIDUAL", "STEP_RESIDUAL", "HEADING_RESIDUAL", "RANGE_MAP_RESIDUAL", "MAP_ADJUSTED", "RANGE_GRID_RESIDUAL",
-             "POINTS", "TRACKS_RESIDUAL", "MOTION", "BLOCKS", "SIGHT_EXPECTED", "SIGHT_RESIDUAL"}
+             "POINTS", "TRACKS_RESIDUAL", "MOTION", "BLOCKS", "SIGHT_EXPECTED", "SIGHT_RESIDUAL",
+             "SIGHT_LIGHT", "LIGHT_EXPECTED", "LIGHT_RESIDUAL", "EXPOSE"}
 
 
 def test_nothing_the_room_could_be_drawn_from_goes_into_the_repository():

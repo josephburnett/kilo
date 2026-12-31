@@ -3,6 +3,7 @@ routine is the remote's C5 pressed twice, kernel/mind/measure/).
 
     kilo measure fetch --host IP [--out DIR]  download the last self-measurement run and fit it
     kilo measure head --host IP               the head's slow sweep, which his neck is learned from (kernel/mind/measure/head_sweep.h)
+    kilo measure nod --host IP                the slow nod, standing, which the floor's echo is learned from (the same file)
 
 ``kilo model fit`` fits any recorded run. Neither changes the model the walks use, unless told to.
 """
@@ -26,6 +27,9 @@ def add_parser(sub: Any) -> None:
     g.add_argument("--no-fit", action="store_true", help="only download")
     ms.add_parser("head", help="the head's slow sweep over --host: he stands or sits still and only his head moves, for a minute; "
                                "the next fetch learns his neck from it (python -m kilo.logs neck)")
+    ms.add_parser("nod", help="the slow nod over --host: he stands (B6 first) on a floor with nothing within a metre, and his head goes from "
+                              "level to fully down and back three times, straight ahead and to each side, for three minutes; the next fetch "
+                              "learns what his distance sensor reads of the floor from it (python -m kilo.logs floor)")
 
 
 def local(args: argparse.Namespace) -> int:
@@ -40,14 +44,19 @@ def cmd_host(args: argparse.Namespace, hl: Any) -> int:
     from kilo import cli_model, cli_record
     from kilo.protocol import kilo_protocol as P
 
-    if args.measure_cmd == "head":
+    if args.measure_cmd in ("head", "nod"):
         from kilo.hostlink import HostError
 
         try:
-            hl.trick("head_sweep")  # (asked as a trick is, so that no message is added for it; the mind knows it is none)
+            hl.trick("head_sweep" if args.measure_cmd == "head" else "head_nod")  # (asked as a trick is, so that no message is added for it; the mind knows it is none)
         except HostError as e:
-            print(f"kilo measure head: not begun: {e}", file=sys.stderr)
+            print(f"kilo measure {args.measure_cmd}: not begun: {e}", file=sys.stderr)
             return EXIT_ERR
+        if args.measure_cmd == "nod":
+            print(f"the slow nod has begun: his head goes from level to fully down and back three times, straight ahead and {P.LOOP_MEASURE_NOD_PAN_DEG:g} degrees to each "
+                  f"side, at {P.LOOP_MEASURE_NOD_DPS:g} degrees a second, for about three minutes. Keep everything a metre away from him until his head is straight again; a key that moves "
+                  "him ends it. The next fetch learns what his distance sensor reads of the floor from it.")
+            return EXIT_OK
         print(f"the head's sweep has begun: pans of {2 * P.LOOP_MEASURE_SWEEP_PAN_DEG:g} degrees at three heights and nods at three sides, at {P.LOOP_MEASURE_SWEEP_DPS:g} degrees a "
               "second. Leave him be until his head is straight again; a key that moves him ends it. The next fetch learns his neck from it.")
         return EXIT_OK

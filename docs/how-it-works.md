@@ -66,7 +66,8 @@ controller, or a table, is enough. A controller is a stage: a residual
 stream in, a command stream out, its gains named numbers in the model,
 recorded and replayable like any other. Loops differ in layer and speed: the
 board's balance in milliseconds, the mind's watch on a move every tick,
-vision against the gyro per picture, the planner over seconds, and the
+vision against the gyro per picture, the camera's light per picture, the
+planner over seconds, and the
 laptop over a whole run, adjusting the model's numbers. Trying new numbers
 for a stage that only observes needs only a recording; anything that changes
 what he does feeds back through the world and needs the model of his body in
@@ -1000,7 +1001,9 @@ behaviour, then the idle moves.
   recording and says whether the walks predict better with them; `--apply`
   writes them to `protocol/learned.toml`.
 - **Camera** (`camera/`, `kernel/src/camera.h`). The ribbon camera sends
-  640x480 frames, 15 a second, into the Pi's memory by itself. The mind
+  640x480 frames into the Pi's memory by itself, one every 61.7 ms (a frame
+  of `[model.camera] frame_lines` lines of `line_us` each), fewer while the
+  mind has the frame longer for more light. The mind
   keeps the newest whole one with its number and the time its last pixel
   arrived; code on the Pi holds it, reads it where it lies and lets it go,
   and a held frame never changes. The laptop asks for a frame, or for the next one after a number, over
@@ -1019,13 +1022,46 @@ behaviour, then the idle moves.
   nothing else. In a sight session (`kilo sight session on --host`) every working
   picture is recorded, 1.2 MB a second, for a minute; it ends by itself, when it is
   ended and when maintenance begins, goes through the one request path (`SIGHT` in
-  `REQUEST`) and moves nothing. What the card is behind with then waits in the RAM. How the sensor exposes, which it chooses by itself, is a
-  reading of its own (`EXPOSURE`): once a frame, after the stages, the same
-  core asks the sensor over its control bus, for at most 5 ms and only when the
-  next frame is further off than that, and records the answer when it changed.
+  `REQUEST`) and moves nothing. What the card is behind with then waits in the RAM.
   Which way the head pointed is in the body's streams, at the
   same time. `kilo.logs pictures` says how the stages kept to their time and
   what was left out, and `--export` writes the pictures as PNG files.
+- **The camera's light** (`vision/light.h`, `camera/sensor.h`, `[loops.light]`).
+  How long the sensor gathers light for a picture (the exposure), how much
+  it amplifies it (the gain) and how long a frame lasts are the mind's to
+  set, and a loop like any other sets them, a picture at a time. It
+  observes each working picture's brightness and its noise (`SIGHT_LIGHT`),
+  predicts the brightness from the picture before and the change of the
+  setting (`LIGHT_EXPECTED`), records what is left (`LIGHT_RESIDUAL`), and
+  asks the sensor for the next setting (`EXPOSE`). The trade is between
+  light and smear, and it is made from what he is doing: at the rate the
+  gyro and the head's keys say the picture moves now, the exposure is the
+  longest that smears a picture no further than `points` takes new corners
+  from (`[model.points] blur_px`) while there is light enough for that, and
+  with less light as much longer as a picture needs to be followed at all,
+  up to what `follow` still follows through (`[model.follow] blur_px`); the
+  gain makes up the rest, to its ceiling; and only once neither he nor his head has turned for a second
+  and a half, longer than a look rests, is the frame itself made twice or
+  four times as long, for a half or a quarter of the pictures. As soon as anything moves the frame's own
+  length is asked for again, between two pictures if need be. Standing
+  still in a dim room he sees with up to 247 ms of light; turning, with
+  what the turn allows; walking, with a short exposure and all the gain.
+  The same core writes the setting to the sensor's registers over its
+  control bus after the stages, for at most 5 ms and only when the next
+  frame is further off than that, reads every register back, and records
+  what came of it (`EXPOSURE_SET`) and what the registers hold (`EXPOSURE`).
+  `camera/sensor.h` is the one place that knows the registers. The start
+  leaves the sensor's own automatics on. They are switched off by the first
+  write that reads back as asked; writes that are refused or read back
+  otherwise, or pictures that do not answer the settings, and the mind
+  switches them on again and leaves them on (`GAVE_UP`): the camera never
+  keeps him from starting or from seeing as he did before. The sensor
+  answers a setting a few frames late (`lag_pictures`); the loop holds each
+  picture against the setting that was in force for it, waits for a large
+  step to show before it asks for another, and records after how many
+  pictures each step showed, which is how the lag is measured. What the eye
+  can do is said for whoever turns it: how long it must gather light for a
+  picture that can be followed while it turns, and so how fast it may turn.
 - **What stays out of the repository.** The repository is public. It keeps
   no picture, and nothing from which the room he lives in could be drawn: no
   point he follows, no look of one, no keyframe, no landmark, no cell of a
@@ -1123,10 +1159,15 @@ once a picture.
   cut into squares and the best corner of a square counts, so they are
   spread evenly and one bright thing does not take them all. Only squares
   that hold no track are asked, a fixed number of them a picture, each in
-  its turn: the stage costs the same whatever the picture holds. A picture
-  too dark, or smeared by his own turning (how far the gyro and the head's
-  keys say it turned while the sensor gathered light), gives none, and
-  says why.
+  its turn: the stage costs the same whatever the picture holds. How strong
+  a corner must be is the picture's own bound: the full one in a picture
+  whose levels spread over half the range or more, less in a flatter, dimmer
+  one by the square of its spread, and never under ten times what the
+  sensor's noise alone scores at the gain in force. So a dim room gives its
+  corners and a noisy black picture gives none. A picture that holds nothing
+  but noise (too dark), or one smeared by his own turning (how far the gyro
+  and the head's keys say it turned while the sensor gathered light), gives
+  none, and says why.
 - `follow` keeps for each track its look: a small patch from the picture
   it began in. In every new picture it looks where the gyro and the head's
   keys say the point should now be, and on from there by what the track
@@ -1243,7 +1284,12 @@ same on Kilo and over a recording. Its state is where he is and the map.
   that picture he does not know where he is, at once: he is adrift in the
   map he had, exactly as at a start with a map from the card, what he
   followed is let go, and the piece he makes meanwhile is let go when a
-  picture's looks find him in the map again (`WHERE` says `THROWN`). That
+  picture's looks find him in the map again (`WHERE` says `THROWN`). A map
+  with no placed landmark has nothing he could find himself by: thrown with
+  such a map he lets it go at once (`WHERE` `LET_GO`) and begins anew from
+  where he is, as at a start. And adrift for `adrift_most_s`, by the clock
+  whatever his pictures show (a dark room gives none he could use), he lets
+  the map go too. That
   piece does not use up the map he is looking for himself in: when the map
   is full it takes the place of no more of its keyframes than an adjustment
   holds (`adjust_keys`), those furthest from where he last knew himself to
@@ -1325,22 +1371,49 @@ no echo, or one from beyond, the nearest ground that should have answered
 (where the cone's near rim meets the floor) is marked as a place the floor
 may end. What the floor's echo is, is one rule that everything goes by
 (`state/view.h` `floor_echo`: the range and so the guard, the grid, the
-floor about his feet, the looks that are chosen): for the beam as the neck
-has it and the sensor as high as he stands, a reading from three quarters
-of where the cone's near rim meets the floor, and no further than where its
-far rim does (or than the shallowest way the model has a floor answer) and
-a little more, is the floor's; nearer, something stands before the floor.
-That window is wide, for whoever must not take the floor for a thing (the
-guard). What says "a foot may go there" is narrower (`FloorEcho::own`): the
-floor he stands on is level with his feet, so its first echo comes from the
-cone's near rim and from nowhere else, and a reading is that floor's own
-only within `[loops.grid] floor_off_pct` of the rim. A wall or a hand just
-beyond an edge, and ground that lies lower than his feet, answer from inside
-the wide window and outside the narrow one: they are neither floor nor
-silence. Ground lower than his feet by less than that share of the sensor's
-height (7 to 8 mm) he cannot tell from his floor. A floor counts as silent,
-and is then walked on assumption, only when nothing at all answers from the
-wide window.
+floor about his feet, the looks that are chosen), for the beam as the neck
+has it and the sensor as high as he stands. What the sensor reads of a
+floor is learned from his recordings (`[learning]` floor_heard and
+floor_learn, `kernel/mind/learn/floor.h`; `python -m kilo.logs floor`): the
+way from the sensor to the floor along one ray of its cone
+(`[model.sensor] floor_answer_deg` off the axis) and `floor_late_mm` more.
+The run made for it is the slow nod (`kilo measure nod --host`,
+`measure/head_sweep.h`): standing on a floor with nothing near, the head
+from level to fully down and back three times, straight ahead and to each
+side, so that the floor is read at every angle the neck reaches. A reading
+no more than `floor_under_mm` nearer and `floor_over_mm` further than the
+rule says is the echo of the floor he stands on (`FloorEcho::own`): that
+window is the spread the recorded readings had about the rule, and it is
+what says "a foot may go there". For whoever must not take the floor for a
+thing (the guard) the window is wider: from three quarters of where the
+cone's near rim meets the floor (nothing of a floor answers from nearer) to
+the furthest a floor's echo is expected from and a little more; nearer,
+something stands before the floor. A wall or a hand just beyond an edge,
+and ground that lies lower than his feet, answer from inside the wide
+window and outside the narrow one unless they happen to read as his floor
+does: they are neither floor nor silence. A floor counts as silent, and is
+then walked on assumption, only when nothing at all answers from the wide
+window.
+
+What the recordings tell and what they do not. They give one curve: the
+reading against how steeply the beam looks. On the owner's wood floor,
+standing, a beam 50 to 62 degrees below level read 119 down to 101 mm where
+the cone's near rim meets the floor at 65 to 72 (boot 58); a flatter beam
+got no echo of the floor. The part of the cone that answers, the sensor's
+own zero, and where the sensor sits in the head each move that curve the
+same way over the angles a neck reaches, so the learned numbers hold all
+three together, and where on the floor the echo comes from is not known.
+The steps the readings come in (4.3 mm: half a wave of the sensor's sound)
+say the echo is weak and timed some waves late, which is what a smooth
+floor would give if it answered from straight below the sensor and not
+from ahead of it. So the place taken as heard is the nearest the model's
+cone allows, where its near rim meets the floor, and a floor's echo is
+never taken to say more ground than that. A towel slid over the floor
+towards him while he looks down would settle it (worklist 652). The beam's
+own angle is worked out from his body's attitude, which is what the tilt
+sensor reads less what it reads when he stands level (`state/view.h`
+`beam_of`, `body_attitude`): the same for the guard's beam and the
+estimator's.
 Landmarks
 whose place is known well, while he follows them in his pictures: on the
 floor they free their cell, above it and no higher than he is they block
@@ -1498,7 +1571,9 @@ the head to each side its places lie up to 10 cm from his middle and 8 to
 14 cm ahead, and with them the floor he knows holds both front feet some 7
 cm on: a leg of 3 to 4 cm, his head level as he walks so that the guard
 sees ahead. Where the floor answers the steep look alone the strip holds no
-leg: he stands and looks (worklist 630). On every floor that answers, the floor he knows
+leg by hearing: there the ground about his feet is taken on assumption, as on a
+floor that never answers, once the steep look has answered all the way across at the stand, and where it loses the
+echo under his head the floor ends for him (worklist 655). On every floor that answers, the floor he knows
 is the ground between places that were heard or stood on, each line drawn
 in by what its ends may be off: on a top with no notch that ground lies
 inside the top, however an edge lies to his heading.
@@ -1520,11 +1595,27 @@ then stand on another floor.
 
 A look's rate: while sight follows points the head turns no faster than a
 share (`[loops.explore] look_blur_share`) of the rate at which a picture is
-smeared as far as `[model.follow] blur_px` in the time the sensor gathers
-light (`vision::follow_dps`); in a dim room about 40 degrees a second. Every
-`SET_HEAD` of the mind is asked of the request path. The board holds a look
-while a move of his own that plays has the head; the mode begins no act
-then, and its idle moves come in its pauses. A look is over when the head
+smeared as far as `[model.follow] blur_px` in the time the sensor must
+gather light for a picture that can be followed, in the light there is
+(`vision::follow_dps` of what the camera's loop says it needs): in a lit
+room about 45 degrees a second, in a dim one down to 11. Every
+`SET_HEAD` of the mind is asked of the request path, and the head has one
+owner at a time (`request/request.h` `head_asked`, `head_release`). A look
+asked is in force until another replaces it or its asker lets go (the mode
+that asked it ends, the guard's zone clears). While one is in force, a
+posture move and the way out of a stopped move leave the head where the
+look has it: their keys do not drive the pan and the tilt. With none in
+force the head goes to where the posture he is in, or is asked into, has
+it, by the same `SET_HEAD` at the rate of his looks: never with the legs in
+the legs' time (the board's own pace for a posture is 150 degrees a
+second). A trick's own frames have the head while it plays, and when it
+ends the head goes back the same way. The board holds a look while a move
+of his own that plays has the head; the mode begins no act then. Its idle
+moves come only in its pauses: while an act is under way or due the alive
+layer begins nothing, and one of its moves that still plays when a pause
+ends plays to its end, since an act begins only when nothing of his plays.
+A look begins when he stands (he is stood up first) and is over when
+something sits him down: what a look down hears is heard from standing. A look is over when the head
 is believed where it was asked, or has stopped at its limit, not by the clock.
 
 The check against a source: before a reading is put in, what the grid had

@@ -18,11 +18,9 @@ static_assert(kPointEdge >= kHalf + 3, "the score of a place and of the places a
 static_assert(kWide >= kCellMost + 2 + 2 * kHalf && kAsked == kCellMost + 2, "a cell, a place around it, and their patches");
 
 struct Settings {
-  int corner_min_16, cell_px, cells_most, dark_level, blur_16;
+  int cell_px, cells_most, blur_16;
   template <class P>
-  explicit Settings(const P& p)
-      : corner_min_16(int(16 * p.corner_min)), cell_px(int(p.cell_px)), cells_most(int(p.cells_most)), dark_level(int(p.dark_level)),
-        blur_16(int(16 * p.blur_px)) {}
+  explicit Settings(const P& p) : cell_px(int(p.cell_px)), cells_most(int(p.cells_most)), blur_16(int(16 * p.blur_px)) {}
 };
 
 // The gradient matrix's three sums over the patch about each place of a rectangle (x0, y0, cols x rows, at most kAsked
@@ -82,10 +80,26 @@ inline int top(int32_t before, int32_t at, int32_t after) {
 
 }  // namespace
 
+double smeared_px(const state::Body& body, const double way[3]) {
+  const double corner = d_sqrt(double(kWorkingW) * kWorkingW + double(kWorkingH) * kWorkingH) / 2 * (3.14159265358979323846 / 180);
+  return d_sqrt(way[0] * way[0] + way[1] * way[1]) * state::px_per_deg(body, kWorkingW) + d_fabs(way[2]) * corner;
+}
+
+double corner_least(const state::Body& body, const Light& light) {
+  const auto& p = body.numbers.model.points;
+  const double spread = d_max(double(light.bright) - light.dark, 0) / p.corner_spread, noise = light.noise_held_q4 / 16.0;
+  // (noise alone: each gradient is two pixels' difference, so its square is twice the noise's, and the score a quarter of that)
+  return d_max(p.corner_min * d_min(spread * spread, 1), p.corner_noise * noise * noise / 2);
+}
+
+bool too_dark(const state::Body& body, const Light& light) {
+  return double(light.bright) - light.dark < body.numbers.model.points.dark_spread * light.noise_held_q4 / 16.0;
+}
+
 void points(const state::Body& body, const Working& picture, const Followed& before, const cross::Samples& raw,
-            const state::Sent& sent, const camera::Exposure& exposure, PointsWork& work, Points* out) {
+            const state::Sent& sent, const Light& light, PointsWork& work, Points* out) {
   const Settings set(body.numbers.model.points);
-  const int w = picture.width, h = picture.height, stride = w;
+  const int w = picture.width, h = picture.height;
   out->seq = picture.seq;
   out->t_us = picture.t_us;
   out->say = TracksSay::NO_PICTURE;
@@ -94,22 +108,16 @@ void points(const state::Body& body, const Working& picture, const Followed& bef
   out->blur = 0xFFFF;
   if (w != kWorkingW || h != kWorkingH) return;
 
-  // Too dark: the mean of every fourth pixel of every fourth row.
-  uint32_t sum = 0;
-  for (int y = 2; y < h; y += 4)
-    for (int x = 2; x < w; x += 4) sum += picture.px[y * stride + x];
-  out->level = uint8_t(sum / uint32_t((w / 4) * (h / 4)));
+  if (!light.any || light.seq != picture.seq) return;
+  out->level = light.level;
   // Smeared: how far the picture turned while the sensor gathered light for it (the gyro and the head, as follow has the
-  // turn from one picture to the next), by the lens; a roll, as far as it takes the picture's corner.
-  const double gathered_us = camera::gathered_us(exposure), hold_us = body.numbers.model.follow.hold_ms * 1000.0;
-  double way[3];
-  if (exposure.lines_q4 != 0 &&
-      cross::picture_turned(body, raw, sent, double(picture.t_us) - gathered_us / 2, double(picture.t_us) + gathered_us / 2, hold_us, way)) {
-    const double corner = d_sqrt(double(w) * w + double(h) * h) / 2 * (3.14159265358979323846 / 180);
-    const double px = d_sqrt(way[0] * way[0] + way[1] * way[1]) * state::px_per_deg(body, w) + d_fabs(way[2]) * corner;
-    out->blur = uint16_t(d_min(px * kPlace + 0.5, 0xFFFE));
-  }
-  if (out->level < set.dark_level) {
+  // turn from one picture to the next).
+  const camera::Exposure& exposure = light.exposed;
+  double way[3], from_us, to_us;
+  gathered_over(body, picture.t_us, exposure, &from_us, &to_us);
+  if (exposure.lines_q4 != 0 && cross::picture_turned(body, raw, sent, from_us, to_us, body.numbers.model.follow.hold_ms * 1000.0, way))
+    out->blur = uint16_t(d_min(smeared_px(body, way) * kPlace + 0.5, 0xFFFE));
+  if (too_dark(body, light)) {
     out->say = TracksSay::DARK;
     return;
   }
@@ -130,7 +138,7 @@ void points(const state::Body& body, const Working& picture, const Followed& bef
     if (cx >= 0 && cy >= 0 && cx < cols && cy < rows) taken[cy * cols + cx] = true;
   }
   // The score is x 4 x the patch's pixels, the bound in 1/16: the same thing when the score is at least this.
-  const int32_t least = int32_t(int64_t(set.corner_min_16) * (kSide * kSide) / 4);
+  const int32_t least = int32_t(int64_t(16 * corner_least(body, light)) * (kSide * kSide) / 4);
   // So many of the others a picture, from where the picture before left off: each cell has its turn.
   int n = 0;
   const int first = int((uint64_t)picture.seq * (uint32_t)set.cells_most % (uint32_t)cells);

@@ -113,6 +113,7 @@ int kl_tracks_of(const void* recording, kl_tracks* o) {
   }
   if (o->pictures == 0) return 0;
   o->tracks = with ? tracks / with : NAN, o->begun = with ? begun / with : NAN, o->dropped = with ? dropped / with : NAN;
+  o->used = with, o->tracks_all = tracks / o->pictures;
   std::vector<double> life;
   for (const int n : lives) life.push_back(n), o->longest = std::max(o->longest, n);
   o->lives = (int32_t)life.size();

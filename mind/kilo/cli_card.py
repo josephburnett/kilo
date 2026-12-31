@@ -128,6 +128,9 @@ def add_parser(sub: Any) -> None:
                                                          "result, the saved log's last lines, the recordings")
     g.add_argument("--fetch", action="store_true",
                    help=f"copy the card's boots that --out (default {DEFAULT_DIR_TEXT}) does not hold yet")
+    s.add_argument("--learn-later", action="store_true",
+                   help="--fetch: only copy the boots; what they teach (python -m kilo.logs refresh, ten minutes and "
+                        "more) is worked out another time")
     s.add_argument("--out", default=DEFAULT_DIR_TEXT, metavar="DIR",
                    help=f"the recordings folder (default {DEFAULT_DIR_TEXT}): --fetch writes into it; a write "
                         "takes the boot count from it, --status compares the card's with it")
@@ -878,8 +881,11 @@ def _card(args: argparse.Namespace, run: Callable[..., Any], give: Callable[[dic
         from kilo.logs import card as run_card
         from kilo.logs import refresh
 
-        refresh.after_fetch(out)
-        run_card.print_new(did.written)
+        if args.learn_later:
+            print("what they teach is still to be worked out: python -m kilo.logs refresh")
+        else:
+            refresh.after_fetch(out)
+            run_card.print_new(did.written)
         give(did.to_dict())
         return EXIT_ERR if did.clash else EXIT_OK
     try:

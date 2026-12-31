@@ -156,7 +156,9 @@ state::FloorEcho floor_of(const Mind& mind, double pan, double tilt) {
   state::Moment m;
   engine::posture_moment(KILO_POSTURE_STAND, &m);
   const state::Beam beam = state::beam_of(b, t.pitch / 16.0, t.roll / 16.0, {pan, tilt});
-  return state::floor_echo(b, beam.down, beam.rise + state::height_of(b, m, t.pitch / 16.0, t.roll / 16.0));
+  state::Where w;
+  state::body_attitude(b, t.pitch / 16.0, t.roll / 16.0, &w);
+  return state::floor_echo(b, beam.down, beam.rise + state::height_of(b, m, w.pitch, w.roll));
 }
 
 struct WallRig : MindRig {
@@ -302,9 +304,8 @@ Approach approach(uint16_t gait_key, double wall_mm, const Run& run = Run()) {
       a.early = true;
   }
   a.gap = r.gap();
-  // SIT, or the alive layer's sitting move (its trick clears the posture goal while it plays)
-  a.sitting = (r.posture_goal() == KILO_POSTURE_SIT || r.mind.alive().sitting()) && r.mind.behaviour_active() &&
-              r.mind.sitting_variant();
+  // SIT, and that is all: the guard's sit starts nothing of the behaviour (a key does that)
+  a.sitting = r.posture_goal() == KILO_POSTURE_SIT && !r.mind.behaviour_active();
   return a;
 }
 
@@ -361,7 +362,7 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   }
   r.run_ms(1500);
   CHECK(backed && r.mind.guard().pullbacks() == 1 && r.mind.guard().action() == Action::Holding);
-  CHECK((r.posture_goal() == KILO_POSTURE_SIT || r.mind.alive().sitting()) && r.mind.sitting_variant());
+  CHECK(r.posture_goal() == KILO_POSTURE_SIT && !r.mind.behaviour_active());
   CHECKF(r.back_travel > 5 && r.back_travel < 120, "backed %.0f mm", r.back_travel);
   CHECK(r.mind.guard().hisses() == 1);
   // its walk back asked of the one request path as the guard's, and its sit as the guard's (request/request.h)
@@ -375,16 +376,15 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
     backing = backing || (g.v.event == KILO_GUARD_EVENT_ACTED && g.v.action == KILO_GUARD_ACTION_BACKING && !g.text.at(0).empty());
   }
   CHECK(red && backing);
-  // the runner the guard started is the random mode too: A5 plays one of its tricks
-  uint32_t played = r.mind.alive().tricks_played();
+  // nothing of the behaviour runs for it: no small move, no trick, no nap, until a key starts the mode (boot 58: the
+  // guard's sit began the random mode with no key, and it laid him down for a nap)
+  const uint32_t moves = r.mind.alive().moves(), played = r.mind.alive().tricks_played();
+  r.run_ms(30000);
+  CHECKF(!r.mind.behaviour_active() && r.mind.alive().moves() == moves && r.mind.alive().tricks_played() == played && r.posture_goal() == KILO_POSTURE_SIT,
+         "with no key: behaviour %d, %u small moves, %u tricks, posture %d", (int)r.mind.behaviour_active(), r.mind.alive().moves() - moves,
+         r.mind.alive().tricks_played() - played, r.posture_goal());
   r.key(A5);
   CHECK(r.recs().last("A5", KILO_KEY_OUTCOME_DONE) && r.mind.behaviour_active());
-  r.run_ms(5000);
-  CHECKF(r.mind.alive().tricks_played() == played + 1 &&  // the personality's sitting variant, or one of the original's
-             (std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr || engine::find_skill(r.mind.alive().last_trick()) >= 0),
-         "%u tricks, last %s", r.mind.alive().tricks_played(), r.mind.alive().last_trick());
-  const auto drawn = all<kilo_rec_trick_choice_t>(r.records(), KILO_WALK_RECORD_TRICK_CHOICE);
-  CHECK(!drawn.empty() && drawn[0].v.event == KILO_TRICK_CHOICE_DRAWN && drawn[0].v.asked == 1 && !drawn[0].text.at(0).empty());
 }
 
 void test_hold_refuses_forward_allows_turning_and_releases() {
@@ -393,7 +393,7 @@ void test_hold_refuses_forward_allows_turning_and_releases() {
   r.key(A4);
   CHECK(r.run_until_hold(20000));
   r.run_ms(1500);
-  CHECK(r.mind.behaviour_active());
+  CHECK(!r.mind.behaviour_active() && r.posture_goal() == KILO_POSTURE_SIT);
   r.key(A4);  // forward: refused
   CHECK(r.recs().last("A4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD) &&
         !r.mind.walker().active());
@@ -552,7 +552,7 @@ void test_hand_and_floor_do_not_stop() {
   // the head held tilted down, told 25 deg: the floor's echo, from where the rule has it answer, is ignored
   CHECK(client_look(r.mind.link(), 0, -25));
   r.run_ms(500);  // (the head is down before the floor answers it: nearer than a walk's blue, level it would be a thing)
-  r.fixed_mm = floor_of(r.mind, 0, -25).rim;  // the floor stays that far ahead as he walks
+  r.fixed_mm = floor_of(r.mind, 0, -25).at;  // the floor stays that far ahead as he walks
   uint32_t floor_before = r.mind.guard().range().floor_ignored();
   r.run_ms(1000);
   r.fixed_mm = -1;
@@ -658,7 +658,7 @@ void test_hand_in_face_walking_every_gait() {
       double t_held = run_until(r, 12000, [&] { return r.mind.guard().action() == Action::Holding; });
       bool held = t_held >= 0;
       r.run_ms(1500);
-      CHECKF(held && r.mind.sitting_variant() && r.mind.behaviour_active(), "%s steer %d: held %d (%s, %s)", g.name,
+      CHECKF(held && r.posture_goal() == KILO_POSTURE_SIT && !r.mind.behaviour_active(), "%s steer %d: held %d (%s, %s)", g.name,
              g.steer, held, action_name(r.mind.guard().action()), r.mind.guard().decision());
       CHECK(!red || (r.mind.guard().hisses() == hisses + 1 && r.mind.guard().pullbacks() == (backs ? 1u : 0u)));
       std::printf("guard: a hand in his face (%s, %3.0f mm) walking %-5s%s: acts after %.2f s, sits %.1f s later\n",
@@ -709,7 +709,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     CHECKF(t >= 0 && t < 0.4, "standing BLUE: %.2f s", t);
     r.run_ms(200);
     const Goal* h = r.mind.link().goal(KILO_MSG_SET_HEAD);
-    CHECK(h != nullptr && r.mind.sitting_variant());
+    CHECK(h != nullptr && !r.mind.behaviour_active());
     CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) || r.mind.alive().sitting());  // (the engine's move down)
     r.run_ms(300);
     size_t tricks_before = r.body.streams;
@@ -732,7 +732,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     CHECK(run_until(r, 3000, [&] { return r.mind.walker().active() && r.mind.walker().goal().direction == engine::Direction::Back; }) >= 0);
     CHECK(r.run_until_hold(10000) && r.mind.guard().pullbacks() == 1 && r.mind.guard().hisses() == 1);
     r.run_ms(1500);
-    CHECK(r.mind.sitting_variant());
+    CHECK(r.posture_goal() == KILO_POSTURE_SIT && !r.mind.behaviour_active());
     std::printf("guard: standing, a hand very close (RED): backs off after %.2f s (%.0f mm), sits\n", t, r.back_travel);
   }
   {  // the release rule: a hand that comes and goes while he sits backs him off at most kBacksMax times
@@ -774,9 +774,9 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     r.run_ms(1000);
     CHECK(client_look(r.mind.link(), 0, -25));
     const state::FloorEcho floor = floor_of(r.mind, 0, -25);
-    CHECKF(floor.looks() && floor.from < floor.rim && floor.rim < floor.far, "the floor's echo from %.0f mm, the rim %.0f, to %.0f", floor.from, floor.rim, floor.far);
+    CHECKF(floor.looks() && floor.from < floor.at && floor.at < floor.far, "the floor's echo from %.0f mm, expected at %.0f, to %.0f", floor.from, floor.at, floor.far);
     r.run_ms(500);  // (the head is down first)
-    r.fixed_mm = floor.rim;
+    r.fixed_mm = floor.at;
     r.run_ms(2000);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().action() == Action::Watch &&
           r.mind.guard().range().floor_ignored() > 10);
@@ -874,7 +874,7 @@ void test_still_thresholds() {
     r.fixed_mm = 110;
     double t = run_until(r, 2000, [&] { return r.mind.guard().action() == Action::Holding; });
     r.run_ms(1500);
-    CHECKF(t >= 0 && t < 0.4 && r.mind.sitting_variant(), "standing at 110: %.2f s", t);
+    CHECKF(t >= 0 && t < 0.4 && r.posture_goal() == KILO_POSTURE_SIT && !r.mind.behaviour_active(), "standing at 110: %.2f s", t);
     std::printf("guard: standing at 190 mm: nothing; at 110 mm: looks and sits after %.2f s\n", t);
   }
   {  // sitting with something at 150 mm: B6 stands him up, and he stays standing; a forward key is refused
@@ -916,7 +916,7 @@ void test_still_thresholds() {
     CHECK(r.run_until_hold(20000));
     double gap = r.gap();
     r.run_ms(1500);
-    CHECK(r.mind.sitting_variant());
+    CHECK(r.posture_goal() == KILO_POSTURE_SIT && !r.mind.behaviour_active());
     CHECKF(gap > kRange.stand_blue_mm && gap < kRange.ahead_min_mm, "stopped %.0f mm short", gap);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().walk_zone() != Zone::Green);
     r.key(B6);
@@ -981,8 +981,8 @@ MindConfig battery_cfg(const power::MoveTable& table) {
 }
 
 // At a wall: the legs' load sags the reading far below the tired mark while he walks and for a moment
-// after; at rest the pack holds above it. The guard stops him and starts the sitting runner: it must sit,
-// not take the low-battery REST, and the eyes stay the zone's. (Untried moves need 7400 mV: tired under
+// after; at rest the pack holds above it. The guard stops him and he sits: he is not taken for tired and
+// laid down for it, and the eyes stay the zone's. (Untried moves need 7400 mV: tired under
 // 7500; at rest 7600, under load 6900.)
 void test_sag_does_not_send_the_runner_to_rest() {
   WallRig r(battery_cfg(MindRig::kFreshPack), true);
@@ -1004,9 +1004,9 @@ void test_sag_does_not_send_the_runner_to_rest() {
     r.body.batt_mv = r.body.clock.t < walked_until + 1500000 ? 6900 : 7600;
     r.pass();
   }
-  CHECK(r.mind.behaviour_active() && r.mind.sitting_variant());
-  CHECKF(r.posture_goal() != KILO_POSTURE_REST, "posture %d", r.posture_goal());  // SIT (or an alive move's trick)
-  CHECK(!r.mind.tired() && r.mind.runner().context().state.battery_level == KILO_PACK_LEVEL_OK);
+  CHECK(!r.mind.behaviour_active());
+  CHECKF(r.posture_goal() == KILO_POSTURE_SIT, "posture %d", r.posture_goal());
+  CHECK(!r.mind.tired());
   for (const kilo_rec_pack_state_t& b : r.recs().batteries) CHECK(!b.tired);
   // the raw reading is still what the metrics and kilo status show
   CHECK(r.metric("battery", "mv") == "7600" && r.metric("battery", "min_mv") == "6900" &&
@@ -1362,10 +1362,33 @@ struct AliveRig : LinkListener {
     const uint8_t goal[2] = {g != nullptr ? g->payload[1] : (uint8_t)0, g != nullptr ? g->payload[3] : (uint8_t)0};
     asked.ask(g != nullptr ? goal : nullptr, player.busy() || walker.active());
     feel(lies);
-    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, asked.now().posture, sensed);
+    a.poll((double)body.clock.t / 1e6, mode, false, hold, true, 0, 0, asked.now().posture, sensed);
     body.react();
   }
+  bool hold = false;  // an act of the exploring mode is under way or due: the layer begins nothing
 };
+
+// The exploring mode's acts and the layer's small moves: while an act is under way or due the layer begins nothing, and
+// a move of its own that plays when that begins is played to its end, not cut (boot 58: 33 of 49 were, 14 within 0.4 s).
+void test_alive_begins_nothing_while_an_act_is_due() {
+  AliveRig r;
+  CHECK(test::latch_posture(r.link, "stand"));
+  const behaviour::Alive::Mode mode = behaviour::Alive::Mode::Standing;  // (its small moves alone: no tricks)
+  r.hold = true;
+  for (int i = 0; i < 30000 / 4; i++) r.pass(mode, KILO_POSTURE_STAND);
+  CHECKF(r.a.standing() && r.a.moves() == 0 && !r.player.busy(), "%u moves begun while an act was due", r.a.moves());
+  r.hold = false;
+  for (int i = 0; i < 30000 / 4 && !r.player.busy(); i++) r.pass(mode, KILO_POSTURE_STAND);
+  CHECKF(r.a.moves() == 1 && r.player.busy(), "a pause: %u moves", r.a.moves());
+  // the pause ends while the move plays: it goes on to its end
+  r.hold = true;
+  int passes = 0;
+  for (; passes < 10000 / 4 && r.player.busy(); passes++) r.pass(mode, KILO_POSTURE_STAND);
+  CHECKF(!r.player.busy() && r.player.result().state == tricks::PlayState::Done && r.player.result().reason == tricks::kDone,
+         "the move that played as the pause ended: state %d reason %d after %d ms", (int)r.player.result().state, (int)r.player.result().reason, passes * 4);
+  for (int i = 0; i < 20000 / 4; i++) r.pass(mode, KILO_POSTURE_STAND);
+  CHECKF(r.a.moves() == 1, "%u moves: none begun after it while the act is due", r.a.moves());
+}
 
 void test_alive_waits_for_the_posture() {
   AliveRig r;
@@ -1572,7 +1595,7 @@ void test_alive_look_does_not_fool_the_guard() {
   r.key(B6);
   CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
   // the floor's echo at the lowest look, by the one rule (floor_of)
-  const double floor_mm = floor_of(r.mind, 0, kNumbers.loops.alive.stand_look_tilt_lo_deg).rim;
+  const double floor_mm = floor_of(r.mind, 0, kNumbers.loops.alive.stand_look_tilt_lo_deg).at;
   // (by the neck as measured the floor answers that look from nearer than blue's way out; it is still beyond blue itself)
   CHECKF(floor_mm > kRange.stand_blue_mm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
@@ -1890,6 +1913,7 @@ int main() {
       CASE(test_low_at_rest_rests_and_the_eyes_are_orange),
       CASE(test_alive_moves),
       CASE(test_alive_waits_for_the_posture),
+      CASE(test_alive_begins_nothing_while_an_act_is_due),
       CASE(test_alive_waits_while_he_is_held),
       CASE(test_alive_moves_once_let_go),
       CASE(test_alive_after_a_refusal),

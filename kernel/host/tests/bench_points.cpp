@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
       vision::reduce(body, f, &reduced[seq % 2]);
       if (seq > 1) t_motion.add(timed([&] { vision::self_motion(body, reduced[seq % 2], reduced[(seq + 1) % 2], motion_work, &motion); }));
       t_half.add(timed([&] { vision::half(body, f, &working); }));
-      t_points.add(timed([&] { vision::points(body, working, followed, replay.samples(), replay.sent(), sight::exposed(16), points_work, &points); }));
+      t_points.add(timed([&] { vision::points(body, working, followed, replay.samples(), replay.sent(), sight::lit(body, working, 16), points_work, &points); }));
       before = followed;
       t_follow.add(timed([&] {
         followed = before;

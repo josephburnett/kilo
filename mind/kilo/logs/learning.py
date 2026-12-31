@@ -190,7 +190,7 @@ class Kept:
 
 
 # The tables of numbers the learning goes by and nothing of the mind does: another choice of them can be tried.
-TRIED = ("evidence", "pack", "plays", "held", "rock", "travel", "wall", "fit", "score", "neck")
+TRIED = ("evidence", "pack", "plays", "held", "rock", "travel", "wall", "fit", "score", "neck", "floor")
 
 
 def go_by(numbers: dict[str, float]) -> None:

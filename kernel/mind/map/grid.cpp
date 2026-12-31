@@ -214,11 +214,11 @@ void beam(const state::Body& body, const Estimate& e, const Heard& h, Pen& pen, 
     pen.sector(b.ox, b.oy, b.gx, b.gy, at - g.cell_mm / 2, at + g.cell_mm / 2, block_tan, [&](int i, int j) { pen.block(i, j, n.block_step, false); });
   } else if (is_floor) {
     // nothing stands between him and where the floor answered (that it is floor there is the footing's to say: floor_known)
-    pen.sector(b.ox, b.oy, b.gx, b.gy, 0, b.ground(reading) - n.clear_short_mm / mm, clear_tan, [&](int i, int j) { pen.free(i, j, false); });
+    pen.sector(b.ox, b.oy, b.gx, b.gy, 0, b.heard_mm / mm - n.clear_short_mm / mm, clear_tan, [&](int i, int j) { pen.free(i, j, false); });
   } else if (no_floor) {
     // nothing stood nearer than the floor should be; and the nearest ground that should have answered, where the cone's
     // near rim meets the floor, did not
-    const double at = root(d_max(b.rim_mm * b.rim_mm - b.high * b.high, 0)) / mm;
+    const double at = b.heard_mm / mm;
     pen.sector(b.ox, b.oy, b.gx, b.gy, 0, b.ground(b.floor_mm) - n.clear_short_mm / mm, clear_tan, [&](int i, int j) { pen.free(i, j, false); });
     // (the cell that place lies in, whichever way the beam crosses it)
     pen.about(b.ox + b.gx * at, b.oy + b.gy * at, g.cell_mm / 4, [&](int i, int j) {
@@ -327,12 +327,12 @@ Beam beam_of(const state::Body& body, const Estimate& e, const View& v) {
   // what the floor's echo is for it: the one rule (state/view.h)
   const state::FloorEcho floor = state::floor_echo(body, b.down_deg, b.high);
   b.floor_mm = floor.from, b.axis_mm = floor.axis, b.rim_mm = floor.rim, b.far_mm = floor.far, b.floor_in_reach = floor.in_reach;
-  b.own_lo_mm = floor.lo, b.own_hi_mm = floor.hi;
+  b.own_lo_mm = floor.lo, b.own_hi_mm = floor.hi, b.at_mm = floor.at, b.heard_mm = floor.ground;
   return b;
 }
 
-void Beam::floor_at(double reading, double* x, double* y) const {
-  const double at = root(d_max(reading * reading - high * high, 0)) / mm;
+void Beam::floor_at(double* x, double* y) const {
+  const double at = heard_mm / mm;
   *x = ox + gx * at, *y = oy + gy * at;
 }
 
@@ -414,10 +414,10 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
     echo.near = echo.fresh && h.echo;
     if (echo.fresh && h.own) {
       double px, py;
-      h.b.floor_at(h.reading, &px, &py);
+      h.b.floor_at(&px, &py);
       const double c = cosine(e.th), s = sine(e.th), dx = (px - e.x) * e.scale, dy = (py - e.y) * e.scale;
       const double ox = (h.b.ox - e.x) * e.scale, oy = (h.b.oy - e.y) * e.scale;
-      echo.any = true, echo.ahead = c * dx + s * dy, echo.left = c * dy - s * dx, echo.reading = h.reading;
+      echo.any = true, echo.ahead = c * dx + s * dy, echo.left = c * dy - s * dx, echo.reading = h.b.rim_mm;
       echo.from_ahead = c * ox + s * oy, echo.from_left = c * oy - s * ox, echo.swept_deg = swept;
     }
   }

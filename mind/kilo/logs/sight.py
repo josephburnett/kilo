@@ -42,6 +42,12 @@ from kilo.protocol.kilo_streams import STAGES
 SIGHT = tuple(n for n, s in STAGES.items() if not s.loop)  # the stages of sight's two cores
 
 
+
+# What each reading of RANGE_MAP_RESIDUAL was, in words (its flag): the flag FLOOR is of the beam, not of the reading.
+RANGE_WORDS = {"floor": "taken with the beam looking down past where a floor is in view (not held against the map, whatever they read: the floor's echo or the room beyond)",
+               "unexplained": "with nothing of the map in the beam", "used": "that set the map's size", "gated": "further off the map than the two can be apart",
+               "held": "held against the map"}
+
 def where(s: flight.Stream) -> dict[str, Any] | None:
     """Where he is and the map, from the estimator's records. None: no WHERE in the recording."""
     ws = s.records("WHERE")
@@ -210,7 +216,7 @@ def report(path: Path) -> dict[str, Any]:
     s = private.load_room(path)  # (the points and the map are not in the repository: whole where the store has them)
     p = pictures.report(s)
     return {"file": path.name, "apart": private.apart(s.rec), "frames": p["frames"], "missed": p["missed"], "pictures": p["pictures"], "shed": p["shed"],
-            "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s), "where": where(s),
+            "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s), "light": p["light"], "unused": p["unused"], "where": where(s),
             "grid": grid(s), "footing": footing(s), "acts": acts(s),
             "in_use": [{"by": [f.name for f in P.SightUse if r["by"] & f], "why": P.SightSessionEvent(r["why"]).name} for r in s.records("SIGHT_USE")],
             "sessions": [{"event": P.SightSessionEvent(r["event"]).name, "for_s": r["for_s"], "pictures": r["pictures"]}
@@ -233,14 +239,15 @@ def text(r: dict[str, Any]) -> str:
         out.append(f"  points     {private.apart_text(r['apart'])}" if "TRACKS" in r["apart"] else "  points     none recorded (TRACKS)")
     else:
         none = ", ".join(f"{t[k]} {k.replace('_', ' ')}" for k in ("blurred", "dark", "no_picture") if t[k])
-        out.append(f"  points     {_n(t['tracks'])} a picture, {t['fewest']} at least; {_n(t['begun'])} new and {_n(t['dropped'])} lost in each; "
-                   f"{t['pictures']} pictures looked at" + (f", without any: {none}" if none else ""))
+        out.append(f"  points     {_n(t['tracks_all'])} a picture over all {t['pictures']} pictures; {_n(t['tracks'])} over the {t['used']} that could be "
+                   f"used, {t['fewest']} at least, {_n(t['begun'])} new and {_n(t['dropped'])} lost in each" + (f"; not used: {none}" if none else ""))
         out.append(f"  followed   {t['lives']} points, the middle one over {_n(t['life'], 0)} pictures, one in ten over more than {_n(t['life_long'], 0)}, "
                    f"the longest over {t['longest']}")
         if t["made"]:
             out.append(f"  truth      the made run '{t['made']}': {t['held']} places, the middle one {_n(t['off_px'], 2)} px off, one in twenty over "
                        f"{_n(t['off_most_px'], 2)}; {t['strayed']} points of {t['lives']} strayed over {_n(t['strayed_px'], 0)} px; {t['unseen']} places "
                        "said of what could not be seen")
+    out += pictures.light_text(r["light"], r["unused"], "  light      ")
     for e in r["in_use"]:
         out.append("  in use     " + (f"by {' and '.join(b.lower() for b in e['by'])}" if e["by"] else "no longer") + f" ({e['why'].lower()})")
     if (w := r["where"]) is None:
@@ -270,7 +277,7 @@ def text(r: dict[str, Any]) -> str:
         if (x := w["turns"]) is not None:
             out.append(f"  residual   gyro against sight: {x['stretches']} stretches, {x['off_deg']} deg off a stretch; drift {x['drift_dps']:+.3f} +-{x['sd_drift_dps']:.3f} deg/s")
         if (x := w["range"]) is not None:
-            out.append(f"  residual   distance sensor against the map: {x['readings']} readings: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in x.items() if k not in ("readings", "off_mm"))
+            out.append(f"  residual   distance sensor against the map: {x['readings']} readings: " + ", ".join(f"{v} {RANGE_WORDS.get(k, k.replace('_', ' '))}" for k, v in x.items() if k not in ("readings", "off_mm"))
                        + (f"; {x['off_mm']} mm off where it told the size" if x["off_mm"] is not None else ""))
         if (x := w["truth"]) is not None:
             out.append(f"  truth      the made run '{x['made']}': where he said he was, {x['held']} pictures: {_n(x['place_mm'])} mm rms, {_n(x['place_most_mm'])} at most; "

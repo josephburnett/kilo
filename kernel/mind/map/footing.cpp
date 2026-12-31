@@ -314,7 +314,7 @@ double at_speed(const ModelNumbers& n, double mm, double mm_s) {
 
 double step_mm(const ModelNumbers& n, double mm_s) { return at_speed(n, step_mm(n), mm_s); }
 
-double walk_least_mm_s(const ModelNumbers& n) { return n.loops.walk.stride_min_mm / (n.loops.gaits.cycle_ticks[0] * KILO_TICK_MS / 1000.0); }
+double walk_least_mm_s(const ModelNumbers& n) { return n.loops.explore.stride_least_mm / (n.loops.gaits.cycle_ticks[0] * KILO_TICK_MS / 1000.0); }
 
 double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool back, double turned_deg, double mm_s) {
   // His steps may carry him further than he asks, by carry_mm_mm of the way, and a foot lands a step's length ahead of
@@ -434,6 +434,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     out->lifted = e.heard.lifted;
     for (int k = 0; k < Footing::kLooks; k++) f.heard_share[k] = 0, f.looked[k] = false, f.looked_at[k] = 0;
     f.answers = f.silent = f.wide = f.smooth = false;
+    out->between_tried = out->between_heard = false;
   }
   const bool stepped = ahead != 0 || d_fabs(turned) >= n.still_deg * kRad;
   if (stepped) {
@@ -450,7 +451,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       out->sounded[echo.look]++, out->echoed[echo.look] = (uint16_t)(out->echoed[echo.look] + echo.any), out->neared[echo.look] = (uint16_t)(out->neared[echo.look] + echo.near);
     // It does answer: the steepest look has its echo (little else can stand where that is expected), or a shallower one
     // has had it over as many readings at one stand as a silent floor is assumed after (nothing that stands is so wide).
-    // Nothing is assumed of it any more.
+    // What was assumed of it is let go; what may still be assumed of a smooth one is below.
     const bool sure = echo.look == kSteep ? answers(num, f, kSteep) : out->echoed[echo.look] >= n.assume_readings;
     if (!f.answers && echo.any && sure) {
       f.answers = true;
@@ -462,6 +463,10 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     if (!f.wide && echo.any && echo.look == 0 && sure) f.wide = true, f.smooth = false;
     // ... and smooth where that look, held from side to side at this stand, has had not one echo of the floor.
     if (!f.wide && echo.look == 0 && out->sounded[0] >= n.assume_readings && out->echoed[0] == 0) f.smooth = true;
+    if (echo.look > 0 && echo.look < kSteep) {
+      out->between_tried = out->between_tried || out->sounded[echo.look] >= n.assume_readings;
+      out->between_heard = out->between_heard || (echo.any && sure);
+    }
   }
   for (int i = 0; i < f.n;) {
     if (age(f, f.spot[i]) <= n.carry_most_mm) {
@@ -505,12 +510,24 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     // (assume_readings new readings of it) with no echo from where a floor could answer from, the ground assumed_mm
     // about his feet is taken as floor on assumption. (An echo from there that is not his own floor's, by the narrow
     // rule, is no silence: something answers, and nothing is assumed of it.)
-    if (!f.answers && !stepped && stands(body, e) && out->sounded[kSteep] >= n.assume_readings && out->neared[kSteep] == 0 && out->assumed_at != f.carried) {
+    // A floor that answers the steep look alone (a smooth one: heard_near): that echo is of the ground under his head,
+    // and says nothing of the ground his feet go on beside and beyond it, as on a floor that never answers. There too
+    // the ground about his feet is taken on assumption, by the owner's decision, once the steep look has been held from
+    // side to side at this stand and the floor answered it all the way: its echo in at least answer_share of the
+    // readings, and no echo of it, or one from beyond, in no more than end_share of them. Where more of them got
+    // none, the floor ends under his head: nothing is assumed at this stand, and he does not go past it.
+    // And only where the look between the two has been tried and has never had the floor's echo: a floor that answers
+    // that one is no smooth one, and a shallow look that heard nothing there looked past its end, over an edge or a
+    // corner he was set down before. On such a floor he goes by what he hears alone.
+    const double looked = out->sounded[kSteep], beyond = looked - out->neared[kSteep];
+    const bool never = !f.answers && out->neared[kSteep] == 0;
+    const bool below = heard_near(f) && out->between_tried && !out->between_heard && out->echoed[kSteep] >= n.answer_share * looked && beyond <= n.end_share * looked;
+    if ((never || below) && !stepped && stands(body, e) && out->sounded[kSteep] >= n.assume_readings && out->assumed_at != f.carried) {
       const double about = n.assumed_mm, back = num.params.leg_lb_mm + about, half = num.params.leg_w_mm / 2.0 + about;
       const double corner[4][2] = {{about, half}, {about, -half}, {-back, half}, {-back, -half}};
       if (drop(out, Footing::ASSUMED)) enclose(out, n.stood_mm);  // (what was assumed at the last stand is taken anew from this one)
       for (const auto& c : corner) put(out, n.same_mm, Footing::ASSUMED, c[0], c[1], 0);
-      f.assumed = f.silent = true, out->assumed_at = f.carried;
+      f.assumed = true, f.silent = never, out->assumed_at = f.carried;
       enclose(out, n.stood_mm), changed = true;
     }
   }

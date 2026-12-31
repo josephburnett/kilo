@@ -142,25 +142,39 @@ Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h) { return
 
 Beam beam_of(const Body& body, double pitch, double roll, const Head& h) {
   using planner::real;
-  const Frame3 sensor = turned_by(0, pitch, roll).of(sensor_in_body(body, h));
+  Where w;
+  body_attitude(body, pitch, roll, &w);
+  const Frame3 sensor = turned_by(0, w.pitch, w.roll).of(sensor_in_body(body, h));
   const P3 way = sensor.turned({1, 0, 0});
   return {(double)planner::degrees(planner::m_atan2((real)-way.z, (real)d_sqrt(way.x * way.x + way.y * way.y))),
           (double)planner::degrees(planner::m_atan2((real)way.y, (real)way.x)), sensor.at.z};
 }
 
+namespace {
+double sine_deg(double deg) { return (double)planner::m_sin(planner::radians((planner::real)deg)); }
+}  // namespace
+
+double floor_reads(const Body& body, double down, double high, double answer, double late) {
+  // (no ray is taken flatter than the flattest beam that looks at the floor at all)
+  const double ray = d_min(d_max(down + answer, (double)body.numbers.model.sensor.ultrasonic_floor_tilt_deg), 90.0);
+  return late + high / sine_deg(ray);
+}
+
 FloorEcho floor_echo(const Body& body, double down, double high) {
-  using planner::real;
   const auto& n = body.numbers;
+  const auto& s = n.model.sensor;
   const Hears hears = sensor_hears(body);
   FloorEcho f;
-  if (!(high > 0) || down <= n.model.sensor.ultrasonic_floor_tilt_deg) return f;
-  const auto sine = [](double deg) { return (double)planner::m_sin(planner::radians((real)deg)); };
+  if (!(high > 0) || down <= s.ultrasonic_floor_tilt_deg) return f;
   const double most = n.loops.range.max_mm;
-  f.rim = high / sine(d_min(down + hears.cone, 90.0));
-  f.axis = high / sine(d_min(down, 90.0));
+  f.rim = high / sine_deg(d_min(down + hears.cone, 90.0));
+  f.axis = high / sine_deg(d_min(down, 90.0));
   f.from = n.loops.range.floor_share * f.rim;
-  f.far = d_min(high / sine(d_min(d_max(down - hears.cone, hears.steep), 90.0)), most) * (1 + n.loops.grid.floor_far_pct / 100);
-  f.lo = d_max(f.rim * (1 - n.loops.grid.floor_off_pct / 100), f.from), f.hi = d_min(f.rim * (1 + n.loops.grid.floor_off_pct / 100), f.far);
+  f.at = floor_reads(body, down, high, s.floor_answer_deg, s.floor_late_mm);
+  f.lo = d_max(f.at - s.floor_under_mm, f.from), f.hi = f.at + s.floor_over_mm;
+  const double far_rim = d_min(high / sine_deg(d_min(d_max(down - hears.cone, hears.steep), 90.0)), most);
+  f.far = d_max(far_rim, f.hi) * (1 + n.loops.grid.floor_far_pct / 100);
+  f.ground = d_sqrt(d_max(f.rim * f.rim - high * high, 0));
   f.in_reach = f.axis <= most;
   return f;
 }

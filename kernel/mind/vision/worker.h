@@ -14,8 +14,15 @@
 //   POINTS     what each working picture gave of corners, or why none; TRACKS the points he follows in it (follow.h), what
 //              the back half of sight reads; TRACKS_RESIDUAL what they did together less MOTION and less the camera's turn
 //   RAW        one whole frame in [loops.sight] raw_every_s, as the sensor sent it, while sight is in use: else none is packed
-//   EXPOSURE   how the sensor exposes, when that changed: asked once a frame after everything else, and not when the
-//              next frame is too near ([loops.sight] exposure_us)
+//   SIGHT_LIGHT  each working picture's light and how the sensor was set for it; LIGHT_EXPECTED, LIGHT_RESIDUAL what it
+//              should have been and what is left; EXPOSE what the sensor is asked next (light.h, the loop [loops.light])
+//   EXPOSURE_SET  what came of writing that to the sensor: once a frame after everything else, and not when the next frame
+//              is too near ([loops.sight] exposure_us); between frames when the frame is long and he begins to move. Each
+//              write is read back. Refused or read back otherwise [loops.light] tries times in a row, or pictures that do
+//              not answer what was set (LIGHT_RESIDUAL deaf): the sensor's own automatics are switched on again and stay
+//              (GAVE_UP). Until the first write is read back as asked they were never off
+//   EXPOSURE   the exposure and the gain as the sensor's registers say, when that changed: read after each write, and
+//              once a frame while its automatics set them
 //   TIMING     each stage's every run, or why it did not run
 //
 // A picture is larger than a record may be: it goes in parts of KILO_HOST_RECORD_PICTURE_PART (rec_picture's
@@ -38,8 +45,11 @@ namespace vision {
 // Large (one packed frame, the working pictures, what self_motion works in): the platform allocates it once, before the start.
 class Worker final : public stream::Worker, public camera::Exposed {
  public:
-  // (while sight is not in use nobody follows points: 0)
+  // How long the sensor must gather light for a picture while the camera turns, in the light there is (Light::needs_us;
+  // until a picture has said: as long as it gathers now). While sight is not in use nobody follows points: 0.
   uint32_t gathered_us() const override { return __atomic_load_n(&in_use_, __ATOMIC_ACQUIRE) != 0 ? __atomic_load_n(&gathered_us_, __ATOMIC_RELAXED) : 0; }
+  // Who sets the sensor (enum expose_result: SET the mind, OWN_LEFT and GAVE_UP its own automatics), for the tests.
+  uint8_t control() const { return control_; }
   Worker(Clock& clock, camera::Camera& camera, const state::Body& body);
 
   // ---- the worker's side: a frame a step ----
@@ -68,7 +78,8 @@ class Worker final : public stream::Worker, public camera::Exposed {
   bool send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, uint8_t format, uint32_t unsaved_seq,
             uint32_t card_pct);
   bool send_half(record::Recorder& rec, uint32_t unsaved_seq, uint32_t card_pct);
-  void ask_exposure(uint32_t seq, uint64_t next_us);
+  void set_camera(uint32_t seq, uint32_t left_us);
+  bool moves();
   void track(const Working& w, uint32_t seq, uint64_t next_us);
 
   camera::Camera& camera_;
@@ -88,9 +99,15 @@ class Worker final : public stream::Worker, public camera::Exposed {
   SelfMotionWork work_;
   stream::Every raw_every_{numbers_.loops.sight.raw_every_s * 1000000ull};
   uint32_t last_seq_ = 0;
-  camera::Exposure exposed_;  // as recorded last
-  uint32_t gathered_us_ = 0;  // ... as the loop reads it (gathered_us())
+  Light light_;               // the loop [loops.light]: each picture's light, and what the sensor is asked
+  const Working no_picture_ = {};
+  camera::Exposure registers_;  // the sensor's, as read last (lines 0: it did not answer)
+  camera::Exposure exposed_;  // ... as recorded last (EXPOSURE)
+  uint32_t gathered_us_ = 0;  // as the loop reads it (gathered_us())
   bool asked_ = false;
+  uint8_t control_ = KILO_EXPOSE_RESULT_SET;  // SET: the mind's while its writes are taken; OWN_LEFT; GAVE_UP
+  bool giving_up_ = false, said_own_ = false;
+  uint16_t fails_ = 0, fails_in_row_ = 0;
 
   uint32_t reduced_at_ = 0, half_at_ = 0, raw_at_ = 0;  // the loop's from here on
   stream::Every blocks_every_{numbers_.loops.sight.blocks_every_s * 1000000ull};

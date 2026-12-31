@@ -43,6 +43,7 @@ class BodyIface {
   virtual bool walking() { return false; }   // a walk has him
   virtual bool standing() { return false; }  // he stands, and nothing moves him: a walk may begin
   virtual bool free() { return false; }      // nothing has him, nor his head
+  virtual bool sat() { return false; }       // what was last asked of his body is to sit or to lie (the guard's sit, a nap)
   virtual void acted(const kilo_rec_act_t& /*a*/) {}  // what became of an act: recorded
 
  protected:

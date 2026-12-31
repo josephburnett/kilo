@@ -11,10 +11,17 @@
 //   made::Hit h = scene.hit(seq, u, v);             // the point of the world that place in the picture shows
 //   made::Seen s = scene.sees(seq, h.at, &u, &v);   // where another picture has that point
 //
+// The room has light: as made, each frame is exposed as Seeing says, every one alike. With shot_by() each frame is exposed as
+// a sensor says (made_pictures.h MadeCamera::made, which the mind sets): a frame's brightness is the room's times how long the
+// light was gathered and the gain, over Seeing's own exposure at gain 1; its noise is the model's for that gain and level
+// ([model.camera] noise_read, noise_shot); its smear is the camera's turn over the time the light was gathered; and it comes
+// when the sensor's frame ends, so a longer frame is a later picture.
+//
 // A place in a picture is as state/view.h has it: shares of its width and height.
 #ifndef KILO_HOST_MADE_SCENE_H
 #define KILO_HOST_MADE_SCENE_H
 #include <stdint.h>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -63,10 +70,12 @@ struct Seeing {
   int exposure_steps = 8;   // ... as the mean of so many moments
   double rows_ms = 0;       // from the first row's reading to the last's ([model.camera] rows_ms: his own camera's); 0: all at once
   double noise = 0;         // each pixel's own, rms, in the sensor's counts (of 1023)
-  double light = 1;         // the brightness, times
+  double light = 1;         // the room's brightness, times: 1 is a lit room at exposure_ms and no gain; his dim one (b58) is kDim
   bool face = true;         // his own face is in the picture's corner ([model.camera] hidden_*)
   double fps = 15;
   uint32_t seed = 1;        // of the noise
+  // His dim room: 8 grey levels of 255 above black at 14.76 ms and a gain of 15.5 (b58), where the made rooms' middle grey is 120.
+  static constexpr double kDim = 8.0 / 15.5 / 120;
   // About as his own camera is: its rows' time the model's, its exposure as it was in bright rooms (EXPOSURE, b51: 8 to 16 ms),
   // the noise a guess: nobody has measured it.
   static Seeing his(const kilo::state::Body& body) {
@@ -87,15 +96,32 @@ enum class Seen { YES, HIDDEN, OUTSIDE };  // behind something, or his face; pas
 
 // The first face of a room a ray meets, from a point along a way (of any length).
 Hit cast(const Room& room, const P3& from, const P3& way);
-// What the distance sensor hears in a room from where he is, his head as it is: the nearest thing in its cone that throws
-// the sound back, mm; 0: nothing. A face it meets at a flatter angle than the floor's when it first hears that ([model.sensor]
-// ultrasonic_floor_tilt_deg), or than the face's own (Face::steep), throws it away. (Scene::echo_mm is this along a run; a room he moves through by himself,
-// tests/explore_rig.h, asks here.)
-double echo_mm(const Room& room, const kilo::state::Body& body, const Where& where, const Head& head);
+// What the distance sensor hears in a room from where he is, his head as it is, mm; 0: nothing. Of what stands: the nearest
+// of it in its cone that throws the sound back; a face it meets at a flatter angle than the floor's when it first hears that
+// ([model.sensor] ultrasonic_floor_tilt_deg), or than the face's own (Face::steep), throws it away. Of a floor (a face that
+// lies flat): what the one rule of the floor's echo says (state/view.h floor_echo, [model.sensor] floor_*): it answers where
+// the cone's near rim meets it (the place the rule takes an echo to be of) and reads what the rule says of a floor that far
+// below the sensor; a floor answers a beam that looks at it no flatter than Face::steep less the cone's half width (the
+// model's: any beam that looks at the floor at all).
+// of_floor: it was a floor's. (Scene::echo_mm is this along a run; a room he moves through by himself,
+// kernel/host/tests/explore_rig.h, asks here.)
+double echo_mm(const Room& room, const kilo::state::Body& body, const Where& where, const Head& head, bool* of_floor = nullptr);
+// How much later a floor's echo reads when it is timed some waves late (Off::floor_late_share): `even` is the draw, 0 to 1.
+constexpr double kWaveMm = 4.3;  // half a wave of the sensor's sound: the echo goes there and back
+double late_waves(double share, double most_mm, bool of_floor, double even);
+
+// How one frame is taken: when its last pixel is there, how long the light was gathered, the gain.
+struct Shot {
+  uint64_t t_us = 0;
+  double exposure_ms = 0, gain = 1;
+};
 
 class Scene {
  public:
   Scene(const Room& room, const Run& run, const Seeing& seeing = Seeing());
+  // Each frame as a sensor says it is taken (null: as Seeing says, every one alike).
+  void shot_by(std::function<Shot(uint32_t seq)> by) { by_ = std::move(by), painted_ = 0; }
+  Shot shot(uint32_t seq) const;
   const Room& room() const { return room_; }
   const Run& run() const { return run_; }
   const Seeing& seeing() const { return see_; }
@@ -115,7 +141,7 @@ class Scene {
   Seen sees(uint32_t seq, const P3& at, double* u, double* v) const;
 
   // What the distance sensor hears at a moment (echo_mm() above, where the run has him then).
-  double echo_mm(int64_t t_us) const;
+  double echo_mm(int64_t t_us, bool* of_floor = nullptr) const;
   // ... into the run's TELEMETRYs, a new one every fourth tick, as the board has it.
   void echoes(Run* run) const;
 
@@ -134,6 +160,7 @@ class Scene {
   std::vector<Span> row_, column_;
   std::vector<uint16_t> px_;
   uint32_t painted_ = 0;
+  std::function<Shot(uint32_t seq)> by_;
 };
 
 // The made runs that have a name, for the tests and for recordings of them (made_recording.h).
@@ -141,7 +168,7 @@ struct Made {
   std::unique_ptr<Run> run;
   std::unique_ptr<Scene> scene;
 };
-constexpr const char* kNames[] = {"pan", "walk", "turn", "sway", "table", "sweep"};
+constexpr const char* kNames[] = {"pan", "walk", "turn", "sway", "table", "sweep", "nod"};
 //   pan     he stands and looks about: left, right, up and down
 //   walk    straight past boxes, 8 s
 //   turn    in place, to the left and back

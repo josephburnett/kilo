@@ -86,9 +86,9 @@ Hears sensor_hears(const Body& body);
 Frame3 camera_in_world(const Body& body, const Where& w, const Head& h);
 Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h);
 
-// Which way the distance sensor's beam goes when the body's attitude is this (TELEMETRY's pitch and roll, degrees) and the
-// head's servos are told `h`: degrees below level, and to the left of where his body points; and how far above his
-// body's origin it leaves (mm).
+// Which way the distance sensor's beam goes when TELEMETRY reads this pitch and roll (degrees: the body's own attitude is
+// that less what the sensor reads level, body_attitude()) and the head's servos are told `h`: degrees below level, and to
+// the left of where his body points; and how far above his body's origin it leaves (mm).
 struct Beam {
   double down = 0, left = 0, rise = 0;
 };
@@ -96,25 +96,32 @@ Beam beam_of(const Body& body, double pitch, double roll, const Head& h);
 
 // The floor's echo: the one rule of what the distance sensor reads of a level floor, for a beam that leaves `high` mm
 // above it and looks `down` degrees below level. The range (and so the guard), the grid, the floor about his feet and
-// the looks that are chosen all ask here. The floor comes into the beam where the cone's near rim meets it (rim), nearer
-// than the axis does (axis); a reading from [loops.range] floor_share of that on, and no further than where the cone's
-// far rim meets it (no shallower than the sensor hears a face at all: sensor_hears) and [loops.grid] floor_far_pct more,
-// is the floor's. Nearer, it is something that stands before the floor; further, the floor did not answer there.
-// That window is for whoever must not take the floor for a thing (the guard). What says "there is floor, a foot may go
-// there" is narrower: the floor he stands on is level with his feet, so its first echo comes from the cone's near rim
-// and from nowhere else, and a reading is that floor's own only within [loops.grid] floor_off_pct of the rim (lo to hi).
-// A wall or a hand beyond an edge, and ground that lies lower than his feet, answer from inside the wide window and
-// outside the narrow one. How much lower ground may lie and still read as his floor: floor_off_pct of the sensor's
-// height.
+// the looks that are chosen all ask here.
+// What it reads is learned from his recordings ([model.sensor] floor_*; learn/floor.h): the way along one ray of the
+// cone, floor_answer_deg off the axis towards the floor, from the sensor to the floor, and floor_late_mm more (at); a
+// reading no more than floor_under_mm nearer and floor_over_mm further than that is the echo of the floor he stands on
+// (lo to hi: own), which is what says "there is floor, a foot may go there". A wall or a hand beyond an edge, and ground
+// that lies lower than his feet, answer from elsewhere.
+// For whoever must not take the floor for a thing (the guard) the window is wider: from [loops.range] floor_share of
+// where the cone's near rim meets the floor (rim: nothing of a floor can answer from nearer) up to the furthest the
+// floor's echo is expected from, the cone's far rim or `hi`, and [loops.grid] floor_far_pct more. Nearer, it is
+// something that stands before the floor; further, the floor did not answer there.
+// Where on the floor an echo came from the recordings do not say (learned.toml [model.sensor]): no nearer than where the
+// near rim meets it, `ground` mm over the floor from under the sensor, and that nearest place is the one taken as heard.
 struct FloorEcho {
   double from = 0;                   // mm along the beam; 0: the beam does not look at the floor
   double rim = 0, axis = 0, far = 0;
+  double at = 0;                     // what the sensor is expected to read of the floor
   double lo = 0, hi = 0;             // a reading from lo to hi is the echo of the floor he stands on
+  double ground = 0;                 // mm over the floor, from under the sensor: the nearest ground the echo can be of
   bool in_reach = false;             // its axis meets the floor within what the sensor measures
   bool looks() const { return from > 0; }
   bool is(double reading_mm) const { return from > 0 && reading_mm >= from && reading_mm <= far; }
   bool own(double reading_mm) const { return from > 0 && reading_mm >= lo && reading_mm <= hi; }
 };
+// The rule's own two numbers, for whoever asks with others than the model's (learn/floor.h): what the sensor reads of a
+// floor `high` below it with the beam `down` below level.
+double floor_reads(const Body& body, double down_deg, double high_mm, double answer_deg, double late_mm);
 FloorEcho floor_echo(const Body& body, double down_deg, double high_mm);
 
 // How far clockwise what a camera sees is turned from upright, degrees: 0 when down in the world is down in its picture.

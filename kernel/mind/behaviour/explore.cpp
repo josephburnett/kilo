@@ -162,18 +162,21 @@ void Explore::begin(Context& ctx, const state::Around& a) {
     ctx.data.has_posture = true, ctx.data.posture = "stand", ctx.data.posture_balance = -1;
   }
   if (act_.turn == 0 && !walks(act_.act)) {
-    // a look; from side to side, it begins at the side it does not end at (as far the other way)
-    sweeping_ = act_.sweep, sweep_at_ = 0;
-    if (!(sweeping_ ? sweep_to(ctx) : look(ctx, act_.pan, act_.tilt, n_.look_dwell_s))) {
-      end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
-      return;
-    }
+    // a look, once he stands (his head does not go with his legs: the look begins when they are done)
     phase_ = Phase::Look, phase_at_ = ctx.now, ahead_at_ = -1;
+    rising_ = !ctx.body->standing(), until_ = ctx.now + n_.stand_wait_s;
+    if (!rising_) look_begins(ctx);
     return;
   }
   // his legs are asked for: standing, and the head where the turn or the leg wants it
   head_for(ctx, a);
   phase_ = Phase::Stand, phase_at_ = ctx.now, until_ = ctx.now + n_.stand_wait_s;
+}
+
+// A look begins; from side to side, at the side it does not end at (as far the other way).
+void Explore::look_begins(Context& ctx) {
+  sweeping_ = act_.sweep, sweep_at_ = 0;
+  if (!(sweeping_ ? sweep_to(ctx) : look(ctx, act_.pan, act_.tilt, n_.look_dwell_s))) end(ctx, KILO_ACT_EVENT_REFUSED, KILO_KEY_REASON_OTHER);
 }
 
 // The head has been where it was asked for look_dwell_s: pictures and readings at rest there.
@@ -191,6 +194,17 @@ void Explore::step(Context& ctx, const state::Around& a) {
   const double now = ctx.now;
   switch (phase_) {
     case Phase::Look:
+      if (rising_) {  // (he is stood up for it first)
+        if (ctx.body->standing()) rising_ = false, look_begins(ctx);
+        else if (now >= until_) end(ctx, KILO_ACT_EVENT_TIMEOUT);
+        return;
+      }
+      // Something sat him or laid him down (the guard, a key's posture is the mode's end): the look is over, and what
+      // it would have heard of the floor is heard from standing, at the next one.
+      if (ctx.body->sat()) {
+        end(ctx, KILO_ACT_EVENT_STOPPED);
+        return;
+      }
       // done when the head is believed there and has been for the dwell, not by the clock
       if (sweeping_ && head_there(ctx)) {
         // (the tilt told is the same all the way: straight across; else by way of half way and straight ahead)
@@ -336,7 +350,7 @@ Status Explore::do_tick(Context& ctx) {
   if (!fresh) {
     if (waiting_since_ < 0) waiting_since_ = ctx.now;
     if (ctx.now - waiting_since_ < n_.choice_wait_s) return Status::Running;
-    ctx.data.acting = false;
+    // (the behaviour then looks about as in the random mode; the small moves still come only in his pauses)
     return Status::Failure;
   }
   waiting_since_ = -1;

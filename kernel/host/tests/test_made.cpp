@@ -197,10 +197,11 @@ void test_echo() {
   const int64_t level = run.from_us() + 1000000, down = run.to_us();
   const P3 ear = state::sensor_in_world(b, run.where(level), run.head(level)).at;
   CHECKF(std::fabs(scene.echo_mm(level) - (900 - ear.x)) < 1.5, "the wall %.1f mm off: %.1f", 900 - ear.x, scene.echo_mm(level));
-  // looking down: the floor's nearest place in the cone, its lower edge
+  // looking down: the floor, as the one rule of its echo has it
   const state::Frame3 at = state::sensor_in_world(b, run.where(down), run.head(down));
-  const double tilt = -std::asin(at.turned({1, 0, 0}).z) * 180 / kPi, floor = at.at.z / std::sin((tilt + b.numbers.model.sensor.ultrasonic_cone_deg) * kPi / 180);
-  CHECKF(tilt > 30 && std::fabs(scene.echo_mm(down) - floor) < 1, "%.0f deg down: the floor at %.1f, heard %.1f", tilt, floor, scene.echo_mm(down));
+  const double tilt = -std::asin(at.turned({1, 0, 0}).z) * 180 / kPi, floor = state::floor_echo(b, tilt, at.at.z).at;
+  bool of_floor = false;
+  CHECKF(tilt > 30 && std::fabs(scene.echo_mm(down, &of_floor) - floor) < 1 && of_floor, "%.0f deg down: the floor at %.1f, heard %.1f", tilt, floor, scene.echo_mm(down));
   scene.echoes(&run);
   int fresh = 0, readings = 0;
   for (const made::Record& r : run.records()) {

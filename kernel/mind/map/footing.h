@@ -14,7 +14,10 @@
 //          feet, once he has looked steeply down from side to side at this stand and heard nothing. Nothing says it is
 //          floor: he walks on it in short legs with the distance guard as for a key's walk, and nothing holds him at an
 //          edge of such a floor. It is recorded as its own kind (FOOTING assumed, the grid's cells ASSUMED), never as heard.
-//          On a floor that has answered nothing is assumed: not its width either;
+//          And on a floor that answers the steep look alone (a smooth one): that echo is of the ground under his head and
+//          says nothing of where his feet go, so the same ground is assumed there once that look has answered all the way
+//          across at this stand; where it stops answering under his head the floor ends, and nothing is assumed there.
+//          On a floor that answers a flatter look nothing is assumed: not its width either;
 // and on the ground between such places: what lies between places that are floor is taken as floor (a table's top and a
 // room's floor have no hole and no notch that he could tell: he cannot see a drop). So the floor he knows is the ground
 // those places enclose, and each line about it is as unsure as the places it runs between.
@@ -68,7 +71,7 @@ struct Sounding {
   bool any = false;            // ... and was the echo of the floor he stands on (FloorEcho::own); then where it came from, as it lies from him:
   double ahead = 0, left = 0;  // mm from his body's origin
   double from_ahead = 0, from_left = 0;  // ... and the sensor, over the floor
-  double reading = 0;          // mm along the beam
+  double reading = 0;          // mm from the sensor to that place (the cone's near rim: state/view.h FloorEcho::ground)
   double swept_deg = 0;        // how far the head has moved since the picture before: the beam was somewhere between
 };
 
@@ -88,6 +91,9 @@ struct Footed {
   uint16_t sounded[Footing::kLooks] = {}, echoed[Footing::kLooks] = {};
   // ... and how many came from where a floor could answer from at all (Sounding::near): a floor is silent only when none did
   uint16_t neared[Footing::kLooks] = {};
+  // Since a hand last had him, of the looks between the shallowest and the steepest: whether each has been held from side
+  // to side at one stand (assume_readings readings), and whether one of them had the floor's echo over as many
+  bool between_tried = false, between_heard = false;
   uint32_t lifted = 0;           // Estimate::Heard::lifted as the last picture had it
   uint32_t mode_began = 0;       // ... and Estimate::Heard::mode_began
   bool astray = false;           // ... and whether he then knew where he is (Estimate::astray)
@@ -140,8 +146,8 @@ double footing_ahead(const ModelNumbers& n, const Footing& f, double most, bool 
 // further, and what he goes before a stale place is seen to be one ([loops.explore] fresh_s): each is shorter the slower
 // he walks, since the walk's stride goes by its speed (engine/gait.h). So on a floor that does not answer the shallow
 // look (heard_near), where what he hears ahead is short, he walks slower: the fastest, up to [loops.explore] walk_mm_s, at which it
-// holds the least leg (leg_least_mm at walk_mm_s, shorter in proportion), and no slower than the walk's shortest stride
-// makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where the shallow look
+// holds the least leg (leg_least_mm at walk_mm_s, shorter in proportion), and no slower than the shortest stride that
+// carries him makes him (walk_least_mm_s). On every other floor a leg is walked at walk_mm_s or not at all: where the shallow look
 // is answered, a missing shallow echo says the floor may end. mm 0: no leg.
 struct Leg {
   double mm_s = 0, mm = 0;
@@ -154,7 +160,8 @@ bool leg_worth(const ModelNumbers& n, const Leg& leg, double go);
 // look no faster than makes `go` a least leg (a leg chosen when the floor he knew was shorter is walked as slowly as
 // it was chosen for, however far that floor holds his feet by the time it begins).
 double leg_mm_s(const ModelNumbers& n, const Footing& f, const Leg& leg, double go);
-// The slowest he walks: the walk's shortest stride ([loops.walk] stride_min_mm) a cycle of the gait.
+// The slowest he walks: the shortest stride his recordings show carries him ([loops.explore] stride_least_mm) a cycle of
+// the gait. Shorter ones his feet push and he does not go (the walker's own least, [loops.walk] stride_min_mm, is one).
 double walk_least_mm_s(const ModelNumbers& n);
 // What a leg's lengths come to at a speed: [loops.explore] leg_least_mm, stop_short_mm and the like are as long at
 // walk_mm_s and shorter in proportion below it (a stride, and so the stop's own way, goes by the speed).

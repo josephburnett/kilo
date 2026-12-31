@@ -225,6 +225,7 @@ class Mind final : public LinkListener,
   void metric_line(uint32_t i, char* out, uint32_t n) override;
   // guard::GuardHost
   void sit_and_behave() override;
+  bool looked_at() override;
   const char* not_now() override;
   intent::State still() override;
   void notice() override;
@@ -341,6 +342,7 @@ class Mind final : public LinkListener,
     bool walking() override { return m_.kilo_.now.owner.walking(); }
     bool standing() override;
     bool free() override;
+    bool sat() override;
     void acted(const kilo_rec_act_t& a) override { m_.recorder_.typed(KILO_WALK_RECORD_ACT, &a, sizeof a); }
     uint32_t play(const char* trick) override;
     behaviour::Status play_status(uint32_t handle) override;
@@ -665,7 +667,7 @@ class Mind final : public LinkListener,
   uint32_t event_count_ = 0;
 
   uint64_t started_us_ = 0;
-  bool behaviour_on_ = false;     // the runner was started (by A5, or by the guard: sit_and_behave())
+  bool behaviour_on_ = false;     // the runner was started (by a key: A5, C7)
   uint64_t runner_started_us_ = 0;  // ...at this time: the first tick's grace runs from here
   bool stamping_ = true;
   bool paused_ = false;  // the last pass found the UART taken (flasher or update)

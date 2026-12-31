@@ -442,7 +442,10 @@ void TrickPlayer::watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_
   }
 }
 
-bool TrickPlayer::send_moment(const state::Moment& m, int64_t tick, uint8_t flags, uint8_t frame) {
+bool TrickPlayer::send_moment(const state::Moment& at, int64_t tick, uint8_t flags, uint8_t frame) {
+  state::Moment m = at;
+  // (a posture move's keys, and those of its way out, leave the head to whoever holds it: tricks/model.h kTrickHeadFree)
+  if (trick_ != nullptr && (trick_->flags & kTrickHeadFree)) m.joint[0] = m.joint[1] = (int16_t)KILO_HEAD_NOT_HELD;
   const kilo_pose_t k = state::pose_key(m, (uint8_t)epoch_, (uint16_t)(tick & 0xFFFF), flags);
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&k, sizeof k)) return false;
   Sent& s = ring_[ring_n_++ % kRing];

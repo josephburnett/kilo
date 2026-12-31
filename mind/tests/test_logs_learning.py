@@ -112,7 +112,7 @@ def test_only_the_stages_whose_inputs_changed_are_run_again(tmp_path):
 def test_what_a_boot_shows_is_kept_and_read_back_the_same():
     kept = learning.over_boots([DEFAULT_DIR / "rec-card-b37.krec"])
     assert list(kept.bodies) == [37] and kept.bodies[37] == 2 and not kept.bad
-    assert {m for s in LEARNING.values() for m in s.makes} - set(kept.rows) <= {"PLAY_UNDRAWN", "NECK_TURNS"}  # (no picture in that boot says a neck)
+    assert {m for s in LEARNING.values() for m in s.makes} - set(kept.rows) <= {"PLAY_UNDRAWN", "NECK_TURNS", "FLOOR_ECHOES"}  # (no picture in that boot says a neck, and no look down the floor's echo)
     again = learning.Kept.read(kept.text())
     assert again.bodies == kept.bodies and again.rows == kept.rows and again.text() == kept.text()
 

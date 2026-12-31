@@ -34,18 +34,19 @@ WORKING = (320, 240)  # vision/working.h
 AGAIN_PX = (1.5, 0.5)
 
 
-def points(px: np.ndarray, seq: int, numbers: dict[str, float]) -> dict[str, Any]:
-    """The frame's corners: x, y (px of the working picture), score; what the stage said, and the picture's brightness."""
+def points(px: np.ndarray, seq: int, numbers: dict[str, float], gain: float = 0.0) -> dict[str, Any]:
+    """The frame's corners: x, y (px of the working picture), score; what the stage said, the picture's brightness, and the
+    bound a corner's score had in it. gain: the sensor's when it took the frame (0: not known)."""
     so = core.lib()
     px = np.ascontiguousarray(px, np.uint16)
     x, y, score = ((C.c_uint16 * ROOM)() for _ in range(3))
-    say, level = C.c_int(), C.c_int()
+    say, level, least = C.c_int(), C.c_int(), C.c_double()
     working = np.zeros((WORKING[1], WORKING[0]), np.uint8)
     n = core.with_numbers({"model.points.cells_most": 1000, **numbers}, lambda names, values, k, why: so.kc_frame_points(
-        names, values, k, why, px.ctypes.data_as(C.POINTER(C.c_uint16)), px.shape[1], px.shape[0], seq, x, y, score, C.byref(say), C.byref(level),
-        working.ctypes.data_as(C.POINTER(C.c_uint8))))
+        names, values, k, why, px.ctypes.data_as(C.POINTER(C.c_uint16)), px.shape[1], px.shape[0], seq, C.c_double(gain), x, y, score, C.byref(say),
+        C.byref(level), C.byref(least), working.ctypes.data_as(C.POINTER(C.c_uint8))))
     n = max(n, 0)
-    return {"seq": seq, "say": P.TracksSay(say.value).name, "level": level.value, "working": working,
+    return {"seq": seq, "say": P.TracksSay(say.value).name, "level": level.value, "least": least.value, "working": working,
             "at": np.array([[x[i] / 16, y[i] / 16] for i in range(n)], float).reshape(n, 2), "score": [score[i] / 16 for i in range(n)]}
 
 
@@ -86,13 +87,14 @@ def measure(path: Path, numbers: dict[str, float], store: private.Store) -> dict
     still = Stillness(s, float(P.LOOP_STILL_LEVEL_DPS))
     frames, missing = [], 0
     when = {seq: t for t, seq in events.frames(s)}
+    gains = sorted((e.seq, e.gain) for e in events.exposures(s) if e.gain)
     for p in events.pictures(s, P.WalkRecord.RAW):
         try:
             data = p.data(lambda sha: next_of(store, boots, sha))
         except (private.Missing, ValueError):
             missing += 1
             continue
-        got = points(camera.unpack(data, p.width, p.height), p.seq, numbers)
+        got = points(camera.unpack(data, p.width, p.height), p.seq, numbers, max(((q, g) for q, g in gains if q <= p.seq), default=(0, 0.0))[1])
         got["t_us"] = when.get(p.seq)
         frames.append(got)
     pairs = []
@@ -104,7 +106,7 @@ def measure(path: Path, numbers: dict[str, float], store: private.Store) -> dict
         pairs.append({"seq": [a["seq"], b["seq"]], "apart_s": round((b["t_us"] - a["t_us"]) / 1e6, 2), **again(a["at"], b["at"]),
                       "level": a["level"], "noise": round(float(np.sqrt((apart.astype(float) ** 2).mean() / 2)), 2)})
     return {"file": path.name, "squares": squares, "missing": missing,
-            "frames": [{"seq": f["seq"], "say": f["say"], "level": f["level"], "points": len(f["score"]),
+            "frames": [{"seq": f["seq"], "say": f["say"], "level": f["level"], "least": round(f["least"], 2), "points": len(f["score"]),
                         "score_middle": round(median(f["score"]), 1) if f["score"] else None} for f in frames],
             "pairs": pairs}
 
@@ -119,7 +121,8 @@ def report_text(r: dict[str, Any]) -> str:
     out.append(f"  corners   {n[0]} to {n[-1]} a frame, the middle one {n[len(n) // 2]}, of {r['squares']} squares (those under his face have "
                f"none); said: " + ", ".join(f"{k} {v}" for k, v in says.items()))
     out.append(f"  brightness {min(f['level'] for f in fr)} to {max(f['level'] for f in fr)} of 255; a corner's score, the middle one of a frame: "
-               f"{min(f['score_middle'] or 0 for f in fr)} to {max(f['score_middle'] or 0 for f in fr)} (the bound: {P.MODEL_POINTS_CORNER_MIN:g})")
+               f"{min(f['score_middle'] or 0 for f in fr)} to {max(f['score_middle'] or 0 for f in fr)} (the bound, each picture's own: "
+               f"{min(f['least'] for f in fr):.1f} to {max(f['least'] for f in fr):.1f}; {P.MODEL_POINTS_CORNER_MIN:g} in a picture of full spread)")
     ps = [p for p in r["pairs"] if p["of"]]
     if not ps:
         out.append("  found again: no two frames with nothing moving between them")

@@ -51,6 +51,24 @@ struct kl_neck_pair {
   double pan[2], tilt[2];      // what the head was told at the two, as the model's servos follow
   double seen[3], said[3];
 };
+// The floor's echo as a recording has it (kernel/mind/learn/floor.h FloorSeen and FloorFit). A rule is two numbers: the part
+// of the cone that answers (deg off the axis, + towards the floor) and how much later the echo reads (mm).
+struct kl_floor {
+  int32_t looked, readings, looks;  // new readings standing with the beam at the floor; of them from where a floor can answer; looks down
+  double down_lo, down_hi;     // how steeply the beam looked over those
+  int32_t any, told_answer;    // any 0: too few to say; told_answer 0: the answering part is the model's
+  double is[2], sd[2];         // sd NAN: not told, or too few looks
+  double under, over;          // mm: all but [loops.floor] band_pct of the readings lay no further below and above the rule
+  double left_mm;              // the mean distance of a reading from the fitted rule
+  double left_model_mm;        // ... from the model's
+  double left_with_mm;         // ... from the rule asked about (`with`); NAN: none asked
+  double tied;                 // how the two numbers go together over the draws
+};
+// One of its readings: what it read and what a rule says it should have.
+struct kl_floor_heard {
+  double at_s, mm, down, high, said;
+  int32_t look;
+};
 struct kc_replay;
 
 extern "C" {
@@ -62,6 +80,10 @@ int kl_gravities(const void* r, kl_gravity* o, int cap);
 int kl_neck_of(const void* r, int motions_only, int steady_only, const double* with, kl_neck* o);
 // The pairs with what the neck `with` (six numbers) says of each; how many, the first cap of them in o.
 int kl_neck_pairs(const void* r, int motions_only, int steady_only, const double* with, kl_neck_pair* o, int cap);
+// with: null (the model's rule), or two numbers. Always 1.
+int kl_floor_of(const void* r, const double* with, kl_floor* o);
+// The readings with what the rule `with` (two numbers; null: the model's) says of each; how many, the first cap of them in o.
+int kl_floor_heard_of(const void* r, const double* with, kl_floor_heard* o, int cap);
 // The records of the check that ran on the record just fed to a replay (core.h kc_replay_feed), k from 0: its kind (enum
 // walk_record) and its payload's bytes in out; 0: no more. BOARD_CLOCK: once its second is full.
 int kc_replay_checked(const kc_replay* r, int k, uint8_t* out, int cap, int* bytes);

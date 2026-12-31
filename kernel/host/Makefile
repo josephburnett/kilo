@@ -91,8 +91,8 @@ TESTS += test_vision
 TESTS += test_senses
 # His sources against each other (cross/, learn/lag.h): made motions with known errors, and a recording of one.
 TESTS += test_cross
-# How the camera exposes, in the recording.
-TESTS += test_exposure
+# The sensor's registers through the worker, in the recording; the loop that sets them, against a made room and sensor.
+TESTS += test_exposure test_light
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
 # Where the camera is and what it sees (state/view.h), and the made runs and rooms the tests of sight stand on. MADE_TESTS: the
@@ -108,6 +108,9 @@ TESTS += test_map
 # over that recording again; the map across a restart.
 MADE_TESTS += test_sight
 TESTS += test_sight
+# The whole of sight in a dim made room, the sensor left as it stood and set by the mind ([loops.light]).
+MADE_TESTS += test_dim
+TESTS += test_dim
 # The exploring mode: the whole mind in made rooms he moves through by himself (tests/explore_rig.h), the grid and the choices
 # against truth.
 MADE_TESTS += test_explore
@@ -115,6 +118,9 @@ TESTS += test_explore
 # The neck learned from his pictures (learn/neck.h): the head's slow sweep in a made room, drawn with another neck than the model's.
 MADE_TESTS += test_neck
 TESTS += test_neck
+# The floor's echo learned from his readings (learn/floor.h): the slow nod on a made floor, heard by a sensor with another rule than the model's.
+MADE_TESTS += test_floor
+TESTS += test_floor
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.

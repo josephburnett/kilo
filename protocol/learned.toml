@@ -143,6 +143,24 @@ pan_scale = 0.789
 tilt_scale = 0.770
 late_ms = -34.0
 
+# The distance sensor looking down at a floor (its other numbers: model.toml [model.sensor]; state/view.h floor_echo, the one
+# rule of what a floor's echo is; learned by [learning] floor_learn from the readings taken while he stood with his head down
+# and nothing near):
+#   floor_answer_deg  which part of the beam's cone the reading times: degrees off its axis, + towards the floor (the cone's
+#                     near rim is + its half width), - away from it
+#   floor_late_mm     how much longer the reading is than the way along that ray from the sensor to the floor
+#   floor_under_mm    a floor's echo reads at most this much nearer than those two say ...
+#   floor_over_mm     ...and this much further (a weak echo is timed some waves late: the readings step by 4.3 mm)
+#   The readings give one curve, the reading against how steeply the beam looks down. They do not tell apart the part of
+#   the cone that answers, the sensor's own zero, and where the sensor sits in the head (its height above the floor with
+#   the head down): each moves that curve the same way over the angles recorded. So floor_late_mm holds all three, and
+#   where on the floor an echo came from is not known better than between the cone's near rim and the ray above.
+[model.sensor]
+floor_answer_deg = -9.0
+floor_late_mm = 12.6
+floor_under_mm = 2.4
+floor_over_mm = 22.5
+
 # Corrections to the model above for this robot: what a self-measurement
 # finds (`kilo model fit --apply` writes them), or what predicts the floor
 # recordings best (`kilo model score`: the values
@@ -314,6 +332,10 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "MEASUR
 "head.pan_scale" = ["the degrees the pan servo turns the head for each degree told, by the model's lens", "", "LEARNED: 370 pairs of pictures with the head told to turn (the pan told through 129 deg at most in a boot, of the 240 it goes through: beyond that the share rests on the model) in 2 boots: +0.735 to +0.844 by boot, sd 0.115; the middle over boots (python -m kilo.logs refresh over data/)"]
 "head.tilt_scale" = ["the same of the tilt servo", "", "LEARNED: 370 pairs of pictures with the head told to turn (the tilt told through 47 deg at most in a boot, of the 125 it goes through: beyond that the share rests on the model) in 2 boots: +0.769 to +0.770 by boot, sd 0.115; the middle over boots (python -m kilo.logs refresh over data/)"]
 "head.late_ms" = ["the head is where its keys tell it this much later (- sooner) than the model's servos follow", "ms", "LEARNED: 3 boots in which pictures only the head turned show a lag: -43 to -32 by boot, sd 4; the middle over boots, less the camera's own lag (python -m kilo.logs refresh over data/)"]
+"sensor.floor_answer_deg" = ["the part of the sensor's cone whose meeting with a floor the reading times: off the axis, + towards the floor", "deg", "LEARNED: 262 readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart) in 1 boots: -9.0 to -9.0 by boot, sd 2.1; the middle over boots (python -m kilo.logs refresh over data/)"]
+"sensor.floor_late_mm" = ["a floor's echo reads this much longer than the way along that ray", "mm", "LEARNED: 262 readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart) in 1 boots: +12.6 to +12.6 by boot, sd 4.1; the middle over boots (python -m kilo.logs refresh over data/)"]
+"sensor.floor_under_mm" = ["a floor's echo reads at most this much nearer than the rule", "mm", "LEARNED: 262 readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart) in 1 boots: +2.4 to +2.4 by boot; the middle over boots (python -m kilo.logs refresh over data/)"]
+"sensor.floor_over_mm" = ["...and at most this much further", "mm", "LEARNED: 262 readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart) in 1 boots: +22.5 to +22.5 by boot; the middle over boots (python -m kilo.logs refresh over data/)"]
 "travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "MEASURED: kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69), the first of which no longer counts: he had turned 65 degrees (kilo.logs.walks over data/)"]
 "travel.trot_ground_frac" = ["the trot: the same", "", "CHOSEN: assumed: one clean wall measurement of the step clock's trot went 0.71 (the tuned planner's 0.52); to measure it: trots at a wall (kilo log wall) (item 14)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "CHOSEN: assumed: one short crawl toward a wall went 1.06 over 120 mm; to measure it: crawls at a wall (kilo log wall) (item 14)"]
@@ -485,6 +507,10 @@ plays = [
 "model.head.pan_scale" = { by = "neck_learn", bodies = [2], boots = [51, 57], n = 370, what = "pairs of pictures with the head told to turn (the pan told through 129 deg at most in a boot, of the 240 it goes through: beyond that the share rests on the model)", unit = "", left_out = 0.11, nothing = 0.791 }
 "model.head.pan_tip_deg" = { by = "neck_learn", bodies = [2], boots = [51, 57], n = 370, what = "pairs of pictures with the head told to turn", unit = "deg", left_out = 4.0, nothing = 46.4 }
 "model.head.tilt_scale" = { by = "neck_learn", bodies = [2], boots = [51, 57], n = 370, what = "pairs of pictures with the head told to turn (the tilt told through 47 deg at most in a boot, of the 125 it goes through: beyond that the share rests on the model)", unit = "", left_out = 0.0009, nothing = 0.77 }
+"model.sensor.floor_answer_deg" = { by = "floor_learn", bodies = [2], boots = [58], n = 262, what = "readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart; the readings step by half a wave, as a weak echo from straight below the sensor would: where the echo comes from is not learned, item 652)", unit = "deg", nothing = 9.0 }
+"model.sensor.floor_late_mm" = { by = "floor_learn", bodies = [2], boots = [58], n = 262, what = "readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart; the readings step by half a wave, as a weak echo from straight below the sensor would: where the echo comes from is not learned, item 652)", unit = "mm", nothing = 12.6 }
+"model.sensor.floor_over_mm" = { by = "floor_learn", bodies = [2], boots = [58], n = 262, what = "readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart; the readings step by half a wave, as a weak echo from straight below the sensor would: where the echo comes from is not learned, item 652)", unit = "mm", nothing = 22.5 }
+"model.sensor.floor_under_mm" = { by = "floor_learn", bodies = [2], boots = [58], n = 262, what = "readings of a floor taken standing with the head down (the beam 49 to 60 deg below level: beyond that the rule rests on its form; the part of the cone that answers, the sensor's zero and its place in the head are not told apart; the readings step by half a wave, as a weak echo from straight below the sensor would: where the echo comes from is not learned, item 652)", unit = "mm", nothing = 2.39 }
 "model.servo_lag_ms" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52, 57, 58, 59], n = 56548, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.65, left_out_sd = 1.33, best = 30.0, leaves = 3.66, leaves_best = 3.64, says = "END" }
 "model.servo_tau_ms" = { by = "body_told", bodies = [2], boots = [37, 44, 51, 52, 57, 58, 59], n = 56548, what = "readings of an axis in his walks and plays, on the dynamics", unit = "deg", left_out = 3.65, left_out_sd = 1.33, best = 50.0, leaves = 3.66, leaves_best = 3.65, says = "END" }
 "model.sway.leg_damping_g_s" = { by = "gains_told", bodies = [1, 2], boots = [2, 3, 6, 8, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 31, 32, 34, 35, 37, 44, 51, 52, 58], n = 117394, what = "readings of an axis in a walk", unit = "deg", left_out = 1.98, left_out_sd = 0.839, best = 50400.0, leaves = 1.97, leaves_best = 1.96, says = "ITS OWN" }

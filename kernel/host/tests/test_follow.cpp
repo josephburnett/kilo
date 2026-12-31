@@ -183,7 +183,7 @@ void test_says() {
     while (seq < scene.frames() && (int64_t)scene.t_us(seq + 1) <= r.t_us) {
       seq++;
       sight::working_of(told_late(), scene.frame(seq), &w);
-      kilo::vision::points(told_late(), w, fo, replay.samples(), replay.sent(), sight::exposed(seeing.exposure_ms), pw, &p);
+      kilo::vision::points(told_late(), w, fo, replay.samples(), replay.sent(), sight::lit(told_late(), w, seeing.exposure_ms), pw, &p);
       kilo::vision::follow(told_late(), w, p, no_motion, replay.samples(), replay.reading(), replay.sent(), fw, &fo);
       if (fo.tracks.say == Say::BLURRED) smeared++, during += fo.tracks.n;
       if (seq == 14)
@@ -327,7 +327,7 @@ std::vector<Looked> looks_from(const state::Body& b, double pan, double tilt, do
       const made::Head at = run.head((int64_t)scene.t_us(seq)), was = run.head((int64_t)scene.t_us(seq) - 200000);
       if (seq < 20 || std::fabs(at.pan - pan) > 0.2 || std::fabs(at.tilt - tilt) > 0.2 || std::fabs(was.pan - pan) > 0.2 || std::fabs(was.tilt - tilt) > 0.2) continue;
       sight::working_of(b, scene.frame(seq), &w);
-      kilo::vision::points(b, w, *fo, replay.samples(), replay.sent(), sight::exposed(0), pw, &p);
+      kilo::vision::points(b, w, *fo, replay.samples(), replay.sent(), sight::lit(b, w, 0), pw, &p);
       kilo::vision::follow(b, w, p, no_motion, replay.samples(), replay.reading(), replay.sent(), fw, fo.get());
       const kilo::vision::Tracks& t = fo->tracks;
       for (unsigned k = 0; k < t.looks; k++) {

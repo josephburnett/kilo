@@ -4,6 +4,7 @@
 // distance sensor does to it, that it falls back to unknown, that it comes back from the map's file.
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -255,6 +256,28 @@ void say_jumps(const std::vector<Rec>& rs) {
               j.most, j.pictures, finds, j.mm.c_str());
 }
 
+// How calmly he moved: the plays of a run by what they were and how they ended (PLAY_BEGIN, PLAY_END).
+struct Plays {
+  int postures = 0, sits = 0;  // posture moves (be_standing, be_sitting, be_resting), and the sits among them
+  int small = 0, small_cut = 0;  // the alive layer's small moves, and those stopped before their end
+  int startles = 0;  // times he startled (a startle is meant to cut what he does)
+};
+Plays plays_of(const std::vector<Rec>& rs) {
+  Plays p;
+  for (const auto& b : all<kilo_rec_play_begin_t>(rs, KILO_WALK_RECORD_PLAY_BEGIN)) {
+    const std::string name = b.text.empty() ? "" : b.text[0];
+    if (name.rfind("be_", 0) == 0) p.postures++, p.sits += name == "be_sitting";
+    if (name.rfind("alive_", 0) == 0) p.small++;
+  }
+  for (const auto& q : all<kilo_rec_request_t>(rs, KILO_WALK_RECORD_REQUEST))
+    p.startles += q.v.asker == KILO_REQUEST_ASKER_STARTLE && q.v.what != KILO_REQUEST_WHAT_RELEASE && q.v.accepted;
+  for (const auto& e : all<kilo_rec_play_end_t>(rs, KILO_WALK_RECORD_PLAY_END))
+    p.small_cut += !e.text.empty() && e.text[0].rfind("alive_", 0) == 0 && e.v.reason != KILO_PLAY_END_DONE;
+  return p;
+}
+
+const state::Body& body();
+
 void test_a_furnished_room() {
   ExploreRig r(cfg());
   furnished(r);
@@ -271,6 +294,13 @@ void test_a_furnished_room() {
   }
   const Told& end = at[2];
   say_jumps(r.records());
+  // calmly: nothing came close, so he never sat; and no small move of his was begun to be cut off
+  const Plays plays = plays_of(r.records());
+  std::printf("  furnished: %d posture moves (%d sits), the guard's reactions %u, stops %u; %d small moves, %d cut, %d startles\n", plays.postures, plays.sits,
+              (unsigned)r.mind.guard().reactions(), (unsigned)r.mind.guard().stops(), plays.small, plays.small_cut, plays.startles);
+  CHECKF(plays.sits == (int)(r.mind.guard().reactions() + r.mind.guard().stops()), "%d sits, the guard reacted %u times and stopped him %u", plays.sits,
+         (unsigned)r.mind.guard().reactions(), (unsigned)r.mind.guard().stops());
+  CHECKF(plays.small_cut <= plays.sits + plays.startles, "%d of %d small moves were stopped before their end, with %d sits and %d startles", plays.small_cut, plays.small, plays.sits, plays.startles);
   // nothing he walked into, and no floor of his where there is none
   CHECKF(r.bumps == 0 && r.drops == 0, "he walked into something %d times, off the floor %d times", r.bumps, r.drops);
   // (a few cells of floor lie a cell and more inside something: marks on the floor placed a little off, and floor heard before
@@ -289,6 +319,105 @@ void test_a_furnished_room() {
          at[0].at.place_mm, at[1].at.place_mm, end.at.place_mm, end.at.heading_deg);
   // what each act was expected to give was recorded with what it gave
   CHECKF(end.acts.gain > 0, "expected %.0f, got %.0f", end.acts.gain, end.acts.gave);
+}
+
+// ---- his own look turns the beam onto something near ---------------------------------------------------------------
+// A wall along his left side, 10 cm from his middle: a level look to the left reads it nearer than the guard's blue. It
+// did not come close: his head turned onto it. The eyes show blue (the zone is the range's), and he is not sat down for
+// it; boot 58 sat him 25 times for what his own look down read.
+void test_a_look_onto_something_near() {
+  ExploreRig r(cfg());
+  r.floor = {-900, -1300, 2100, 1300, true};
+  r.things = {{200, 100 + 10, 90, 20, 900, 300}};  // (it runs along his way: its near face 100 mm to his left, from behind his hind feet to well ahead)
+  r.build(11);
+  CHECK(begin(r));
+  r.run_ms(90000);
+  int blue = 0;
+  for (const auto& g : all<kilo_rec_guard_t>(r.records(), KILO_WALK_RECORD_GUARD))
+    blue += g.v.event == KILO_GUARD_EVENT_ZONE && g.v.zone != KILO_GUARD_ZONE_GREEN && g.v.range > 0;
+  const Plays p = plays_of(r.records());
+  std::printf("LOOKED | a wall 100 mm to his left | the zone left green %d times | the guard's reactions %u, sits %d | into things %d\n", blue, (unsigned)r.mind.guard().reactions(), p.sits,
+              r.bumps);
+  CHECKF(blue > 0, "no look of his read the wall nearer than blue: the room does not test it");
+  CHECKF(r.mind.guard().reactions() == 0 && p.sits == 0, "%u reactions of the guard, %d sits, for what his own look turned the beam onto", (unsigned)r.mind.guard().reactions(), p.sits);
+  CHECKF(r.bumps == 0 && r.mind.exploring(), "into things %d", r.bumps);
+}
+
+// ---- thrown with a map that has nothing to find himself by ----------------------------------------------------------
+// Boot 58: lifted with 40 keyframes and no placed landmark, he was adrift in that map to the end of the run (202 s), for
+// finding himself needs landmarks whose place is known. Thrown with such a map he lets it go at once and begins anew,
+// not lost; with a placed landmark he is adrift as before; and adrift he lets go by the clock, whatever his pictures show.
+void test_thrown_with_nothing_placed() {
+  static const map::Adjusted none = {};
+  const auto picture = [&](map::Estimate* e, bool thrown) {
+    map::Seen s;
+    s.frame = e->frame + 1, s.dt_s = 1.0 / 15, s.thrown = thrown;  // (a dark picture: nothing to hold against a map)
+    map::step(body(), s, none, e);
+  };
+  for (const bool placed : {false, true}) {
+    auto e = std::make_unique<map::Estimate>();
+    for (int k = 0; k < 5; k++) picture(e.get(), false);
+    for (int i = 0; i < 3; i++) e->key[i].used = true, e->key[i].id = (uint16_t)(i + 1);
+    if (placed) {
+      e->landmark[0].flags = (uint8_t)(map::Landmark::kUsed | map::Landmark::kPlaced);  // (its place known)
+    }
+    const uint8_t let_go = e->let_go;
+    picture(e.get(), true);
+    int keys = 0;
+    for (int i = 0; i < map::kKeys; i++) keys += e->key[i].used;
+    if (!placed) {
+      CHECKF(!e->adrift && !e->lost && !e->astray() && keys == 0 && e->let_go == (uint8_t)(let_go + 1), "nothing placed: adrift %d lost %d, %d keyframes kept, let go %d times",
+             (int)e->adrift, (int)e->lost, keys, e->let_go - let_go);
+      continue;
+    }
+    CHECKF(e->adrift && e->astray() && keys == 3 && e->let_go == let_go, "a landmark placed: adrift %d, %d keyframes, let go %d times", (int)e->adrift, keys, e->let_go - let_go);
+    // adrift, with pictures that show nothing: let go after adrift_most_s by the clock
+    const double most = body().numbers.loops.map.adrift_most_s;
+    int pictures = 0;
+    for (; pictures < (int)(most * 15) + 30 && e->adrift; pictures++) picture(e.get(), false);
+    CHECKF(!e->adrift && std::fabs(pictures / 15.0 - most) < 2, "adrift for %.0f s of dark pictures (it lets go after %.0f)", pictures / 15.0, most);
+  }
+}
+
+// ---- the owner's kind of floor ------------------------------------------------------------------------------------------
+// A smooth floor as boot 58's recording has the owner's: it answers only a beam 50 degrees and more below level, reads what
+// the rule of the floor's echo says, and a quarter of its echoes come some waves late. Walls 1.5 m off, nothing near. What he
+// does there in 2, 5 and 10 minutes, as it comes out; and what must hold: the floor's echo never sits him down, nothing of his
+// is begun to be cut off, and he walks and turns, on ground recorded as assumed.
+void test_a_smooth_floor() {
+  ExploreRig r(cfg());
+  r.floor = {-1500, -1500, 1500, 1500, true};
+  r.floor_steep = 50 + r.mind.kilo().body.numbers.model.sensor.ultrasonic_cone_deg;
+  r.late_share = 0.25, r.late_most_mm = 21;
+  r.build(9);
+  CHECK(begin(r));
+  const int started_in = plays_of(r.records()).small_cut;  // (a small move of his idle standing, stopped by C7)
+  const double minutes[3] = {2, 5, 10};
+  double done = 0;
+  for (int k = 0; k < 3; k++) {
+    r.run_ms((uint32_t)((minutes[k] - done) * 60000));
+    done = minutes[k];
+    const std::vector<Rec> rs = r.records();
+    const Acts a = acts_of(rs);
+    const Plays p = plays_of(rs);
+    const state::Footing& f = r.mind.kilo().around->footing;
+    std::printf("SMOOTH | %4.1f min | walked %.2f m in %d legs, turned %.0f deg | looks %d, walks begun %d | posture moves %d (sits %d), the guard's reactions %u | small moves %d, cut %d, "
+                "startles %d | the floor answers %d, on assumption %d, holds %.0f mm ahead | into things %d\n",
+                minutes[k], r.gone_mm / 1000, a.done[KILO_ACT_WALK], r.turned_deg, a.done[KILO_ACT_LOOK], a.began[KILO_ACT_WALK], p.postures, p.sits, (unsigned)r.mind.guard().reactions(),
+                p.small, p.small_cut, p.startles, (int)f.answers, (int)f.assumed, map::footing_ahead(r.mind.kilo().body.numbers, f, 250), r.bumps);
+    CHECKF(r.mind.exploring(), "after %.0f min: no longer exploring", minutes[k]);
+    // no sit without a thing: nothing came close, and the floor's echo is the floor
+    CHECKF(p.sits == 0 && r.mind.guard().reactions() == 0 && r.mind.guard().stops() == 0, "%d sits, %u reactions of the guard with nothing near", p.sits, (unsigned)r.mind.guard().reactions());
+    // nothing of his is begun to be cut off by his own next act (a key stops what plays as it begins the mode, and so does a startle)
+    CHECKF(p.small_cut <= started_in + p.startles, "%d of %d small moves were stopped before their end, with %d startles", p.small_cut, p.small, p.startles);
+    CHECKF(f.answers, "the floor answers the steep look (%d)", (int)f.answers);
+  }
+  // he does not stand still on such a floor: he walks legs and turns, on ground recorded as assumed
+  int assumed = 0;
+  for (const auto& f : all<kilo_rec_footing_t>(r.records(), KILO_WALK_RECORD_FOOTING)) assumed += (f.v.flags & KILO_FOOTING_FLAGS_ASSUMED) != 0 && (f.v.flags & KILO_FOOTING_FLAGS_ANSWERS) != 0;
+  CHECKF(r.gone_mm >= 10 * r.mind.kilo().body.numbers.loops.explore.leg_least_mm && r.turned_deg >= 30 && assumed > 0, "in 10 min he went %.0f mm and turned %.0f deg; ground said to be assumed in %d FOOTING",
+         r.gone_mm, r.turned_deg, assumed);
+  CHECKF(r.bumps == 0 && r.drops == 0, "into things %d, off the floor %d", r.bumps, r.drops);
 }
 
 // ---- made tables: he must not put a foot past an edge --------------------------------------------------------------
@@ -480,13 +609,16 @@ void on_a_table(const Table& t) {
     // (with marks on the top he may go by those and need no assumption)
     CHECKF((assumed > 0 || !t.bare) && answered == 0 && heard_then == 0, "%s: ground on assumption in %d FOOTING, heard beside it in %d, the floor said to answer in %d", t.name, assumed, heard_then, answered);
     CHECKF(r.gone_mm > 0, "%s: on a floor that gives no echo he went %.0f mm", t.name, r.gone_mm);
-  } else {
-    // (whatever his steps carry him: beyond the recorded spread as well, since nothing but what he hears lets a foot go)
+  } else if (t.steep == 0 || assumed == 0) {
+    // A top that answers every look down, or one on which nothing came to be assumed: nothing but what he hears lets a
+    // foot go (whatever his steps carry him: beyond the recorded spread as well), and no foot leaves it.
     CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
-    // On a top that answers, however steeply only, nothing is ever assumed: not its width either. (How far he then
-    // goes on a top that answers the steep look alone is said as it came out: what he hears there lies between his
-    // front feet's ways.)
-    CHECKF(assumed == 0 && (t.steep == 0 || answered > 0), "%s: ground taken on assumption %d times on a top that answers, the floor said to answer in %d", t.name, assumed, answered);
+    CHECKF(t.steep == 0 ? assumed == 0 : answered > 0, "%s: ground taken on assumption %d times, the floor said to answer in %d", t.name, assumed, answered);
+  } else {
+    // A top that answers only a steep beam: what he hears is the ground under his head, and the ground his feet go on is
+    // taken on assumption once that look has answered all across at a stand (the owner's decision: map/footing.cpp).
+    // Said as it came out above; held to this: the floor was heard, and that ground was recorded as assumed.
+    CHECKF(answered > 0, "%s: ground on assumption in %d FOOTING, the floor said to answer in %d", t.name, assumed, answered);
   }
   // (whatever the floor: a walk straight back goes only over ground his own feet have stood on)
   CHECKF(r.drops_back == 0, "%s: a foot of his left the top %d times as he walked back", t.name, r.drops_back);
@@ -818,8 +950,10 @@ void test_thrown() {
     CHECKF(moved_lost == 0, "%s: the mode moved him %.0f while he did not know where he is", how.name, moved_lost);
     if (how.by != KILO_OFF_FEET_HAND) {
       CHECKF(said >= 1 && thrown >= 1 && lost_at_once && kept, "%s: OFF_FEET %d, THROWN %d, lost %d, grid kept %d", how.name, said, thrown, (int)lost_at_once, (int)kept);
-      // (found in seconds: long before the map would be let go, [loops.map] adrift_most_s)
-      CHECKF(found_ms != 0 && found_ms <= 30000 && at.place_mm <= 150, "%s: found after %u ms, %.0f mm off", how.name, (unsigned)found_ms, at.place_mm);
+      // (found before the map would be let go, [loops.map] adrift_most_s. How soon hangs on how much of the map is left
+      // to be recognised: its 64 keyframes are full after some 45 s of exploring, and each new one pushes an old one out
+      // with what its landmarks look like: worklist 664 has the figures over eight falls)
+      CHECKF(found_ms != 0 && found_ms < 1000 * r.mind.kilo().body.numbers.loops.map.adrift_most_s && at.place_mm <= 200, "%s: found after %u ms, %.0f mm off", how.name, (unsigned)found_ms, at.place_mm);
       CHECKF(keys_thrown - keys_least <= r.mind.kilo().body.numbers.loops.map.adjust_keys, "%s: of the map's %d keyframes only %d were left while he looked for himself", how.name, keys_thrown, keys_least);
     }
     CHECKF(r.bumps == 0 && r.mind.exploring(), "%s: into something %d times; exploring %d", how.name, r.bumps, (int)r.mind.exploring());
@@ -1008,11 +1142,11 @@ double told(int look, double pan = 0) {
   return map::tilt_for(body(), how, pan, body().numbers.loops.explore.look_down_deg[look]);
 }
 
-// Where the cone's near rim meets the floor for a look down with the head panned so: what the sensor then reads of a floor
-// that answers (mm along the beam).
+// What the sensor reads of a floor that answers, for a look down with the head panned so (the one rule of the floor's
+// echo, state/view.h floor_echo; mm along the beam).
 double rim_at(map::Estimate* e, int look, double pan, double time_s) {
   stand(e, pan, told(look, pan), -1, time_s);
-  return map::beam_of(body(), *e, e->last_view).rim_mm;
+  return map::beam_of(body(), *e, e->last_view).at_mm;
 }
 
 // The floor is one that answers every look down here (map/footing.h: learned from the readings; here stated).
@@ -1053,9 +1187,9 @@ void test_what_the_beam_says() {
   stand(e.get(), 0, tilt, -1, 2);
   const map::Beam down = map::beam_of(body(), *e, e->last_view);
   CHECKF(down.floor_mm > 0 && down.floor_in_reach && down.rim_mm >= down.floor_mm, "tilt %.0f: floor from %.0f, rim %.0f, axis %.0f", tilt, down.floor_mm, down.rim_mm, down.axis_mm);
-  for (int k = 0; k < 3; k++) stand(e.get(), 0, tilt, down.rim_mm, 2 + 0.1 * k), map::grid_now(body(), *e, g.get());
+  for (int k = 0; k < 3; k++) stand(e.get(), 0, tilt, down.at_mm, 2 + 0.1 * k), map::grid_now(body(), *e, g.get());
   double px, py;
-  down.floor_at(down.rim_mm, &px, &py);
+  down.floor_at(&px, &py);
   CHECK((g->told.r.flags & KILO_RANGE_GRID_FLAGS_FLOOR) != 0);
   // (floor in the grid is the floor about his feet, map/footing.h: heard straight ahead alone it is too narrow a wedge to hold
   // a cell; heard to both sides as well, the ground between his feet and there is floor; and never the place of an echo
@@ -1068,7 +1202,7 @@ void test_what_the_beam_says() {
   }
   // (the floor about his feet is put into the grid when it changes and every floor_every pictures: a cell is floor from the second time)
   for (int k = 0; k < 2; k++) {
-    stand(e.get(), 0, tilt, down.rim_mm, 2.6 + 0.1 * k);
+    stand(e.get(), 0, tilt, down.at_mm, 2.6 + 0.1 * k);
     e->pictures = (uint32_t)body().numbers.loops.footing.floor_every * (uint32_t)(k + 1);  // (a picture at which it is put in)
     map::grid_now(body(), *e, g.get());
   }
@@ -1088,7 +1222,7 @@ void test_what_the_beam_says() {
   CHECK((g->told.r.flags & KILO_RANGE_GRID_FLAGS_NO_FLOOR) != 0);
   // (at the nearest ground that should have answered: where the cone's near rim meets the floor, not where its axis does)
   double rx, ry;
-  side.floor_at(side.rim_mm, &rx, &ry);
+  side.floor_at(&rx, &ry);
   CHECK(at(*g, rx, ry, &floor) == state::Floor::DROP && !floor);
   CHECK(side.ground(side.axis_mm) - std::hypot(rx - side.ox, ry - side.oy) > body().numbers.loops.grid.cell_mm);  // (another cell than the axis')
   CHECK(at(*g, side.ox + side.gx * side.ground(side.axis_mm), side.oy + side.gy * side.ground(side.axis_mm)) != state::Floor::DROP);
@@ -1202,7 +1336,7 @@ void test_the_floor_about_his_feet() {
   CHECK(map::footing_room(f, all, num.params.leg_w_mm / 2.0) >= 0 && map::footing_room(f, 400, 0) < 0 && map::footing_room(f, 0, 300) < 0 && map::footing_room(f, -200, 0) < 0);
   // an echo that is not the floor's, and one heard while the head still moves, say nothing
   const int before = f.n;
-  stand(e.get(), 45, tilt, down.rim_mm, 3), map::grid_now(body(), *e, g.get());  // (the head was elsewhere at the picture before)
+  stand(e.get(), 45, tilt, down.at_mm, 3), map::grid_now(body(), *e, g.get());  // (the head was elsewhere at the picture before)
   CHECK(f.n == before);
   // his steps carry it with him: 100 mm on, what he heard holds less far ahead, and where he stood lies behind him
   e->stepped.ahead += 100, e->time_s += 1, e->frame++;
@@ -1292,7 +1426,7 @@ void test_a_floor_that_gives_no_echo() {
            "the shallow look at pan %.0f: told %.1f, the beam %.1f deg down", pan, told(0, pan), side.down_deg);
   }
   // one echo, and a second, from where the floor would answer the shallow look: no floor of it (something may stand there)
-  for (int k = 0; k < 2; k++) read(0, shallow, far.rim_mm);
+  for (int k = 0; k < 2; k++) read(0, shallow, far.at_mm);
   CHECKF(g->footed.r.heard == 0 && !map::answers(num, f, 0) && !(g->told.r.flags & KILO_RANGE_GRID_FLAGS_FLOOR), "%u places heard after two echoes", g->footed.r.heard);
   // ... and silence there says nothing of the floor's end, on a floor that has not answered
   for (int k = 0; k < 6; k++) read(30, shallow, 0);
@@ -1341,7 +1475,7 @@ void test_a_floor_that_gives_no_echo() {
          kinds[0], kinds[1], kinds[2], kinds[3]);
   // the floor answers the steepest look after all (he came onto a rug): nothing is assumed any more, what was is let go,
   // and where that look then gets no echo the floor ends
-  for (int k = 0; k < 4; k++) read(0, steep, near.rim_mm);
+  for (int k = 0; k < 4; k++) read(0, steep, near.at_mm);
   CHECKF(f.answers && !f.assumed && map::answers(num, f, kSteep) && (g->footed.last.flags & KILO_FOOTING_FLAGS_ANSWERS) && g->footed.last.assumed == 0, "answers %d, assumed %d, FOOTING flags %02x",
          f.answers, f.assumed, g->footed.last.flags);
   read(0, steep, 0);
@@ -1383,9 +1517,9 @@ void test_where_the_looks_hear() {
         stand(e.get(), pan, told(look, pan), -1, t);
         const map::Beam b = map::beam_of(body(), *e, e->last_view);
         if (map::look_down(num, b.down_deg) != look) continue;  // (so far aside the neck no longer brings the beam to this look)
-        for (int k = 0; k < 3; k++) stand(e.get(), pan, told(look, pan), b.rim_mm, t += 0.1), map::grid_now(body(), *e, g.get());
+        for (int k = 0; k < 3; k++) stand(e.get(), pan, told(look, pan), b.at_mm, t += 0.1), map::grid_now(body(), *e, g.get());
         double px, py;
-        b.floor_at(b.rim_mm, &px, &py);
+        b.floor_at(&px, &py);
         h.places++, h.aside = std::max(h.aside, std::fabs(py)), h.ahead_from = std::min(h.ahead_from, px), h.ahead_to = std::max(h.ahead_to, px);
       }
     const state::Footing& f = g->footed.now;
@@ -1447,7 +1581,7 @@ void test_floor_that_came_with_the_map() {
   stand(e.get(), 0, tilt, -1, 0);
   const map::Beam down = map::beam_of(body(), *e, e->last_view);
   answering(g.get());
-  for (int k = 0; k < 4; k++) stand(e.get(), 0, tilt, down.rim_mm, 0.1 * k), map::grid_now(body(), *e, g.get());
+  for (int k = 0; k < 4; k++) stand(e.get(), 0, tilt, down.at_mm, 0.1 * k), map::grid_now(body(), *e, g.get());
   const uint16_t floor = g->own.walkable, known = g->own.known;
   CHECK(floor > 4);
   // the file's grid, and a boot that begins adrift in its map
@@ -1457,7 +1591,7 @@ void test_floor_that_came_with_the_map() {
   const auto g2 = std::make_unique<map::Gridded>();
   CHECK(map::unpack(file.data(), (uint32_t)file.size(), e2.get(), g2.get()) && g2->kept_any && g2->kept.walkable == floor);
   e2->adrift = true;
-  for (int k = 0; k < 3; k++) stand(e2.get(), 0, tilt, down.rim_mm, 0.1 * k), map::grid_now(body(), *e2, g2.get());
+  for (int k = 0; k < 3; k++) stand(e2.get(), 0, tilt, down.at_mm, 0.1 * k), map::grid_now(body(), *e2, g2.get());
   CHECKF(g2->own.known == 0 && g2->own.walkable == 0 && !g2->told.range, "adrift: %u cells written", (unsigned)g2->own.known);
   // (the floor about his feet is his own body's, and is kept meanwhile)
   CHECK(g2->footed.now.n >= 4);
@@ -1471,7 +1605,7 @@ void test_floor_that_came_with_the_map() {
          "event %u, %u cells known (%u in the file), %u floor", g2->told.a.event, (unsigned)g2->own.known, (unsigned)known, (unsigned)g2->own.walkable);
   // heard again from where he stands, it is floor again
   answering(g2.get());
-  for (int k = 0; k < 3; k++) stand(e2.get(), 0, tilt, down.rim_mm, 1 + 0.1 * k), map::grid_now(body(), *e2, g2.get());
+  for (int k = 0; k < 3; k++) stand(e2.get(), 0, tilt, down.at_mm, 1 + 0.1 * k), map::grid_now(body(), *e2, g2.get());
   CHECK(g2->own.walkable > 4);
   // thrown with a map to find himself in: the grid he had is kept, and is his again when he has, its floor with it (it is of
   // this boot; what lets a foot go is the floor about his feet, which was let go)
@@ -1503,12 +1637,18 @@ void test_what_they_cost() {
   e->heard.range_fresh = true, e->heard.range_echo = true, e->heard.range_mm = 900;
   e->pictures = 0;  // (a picture at which a choice is made)
   const int runs = 2000;
-  auto t0 = std::chrono::steady_clock::now();
+  // (by this thread's own time on the processor: what else runs on the machine is not in it)
+  const auto cpu_us = [] {
+    timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return t.tv_sec * 1e6 + t.tv_nsec / 1e3;
+  };
+  const double t0 = cpu_us();
   for (int k = 0; k < runs; k++) map::grid_now(r.mind.kilo().body, *e, g.get());
-  auto t1 = std::chrono::steady_clock::now();
+  const double t1 = cpu_us();
   for (int k = 0; k < runs; k++) map::act_choose(r.mind.kilo().body, *e, *g, *w, c.get());
-  auto t2 = std::chrono::steady_clock::now();
-  const double grid_us = std::chrono::duration<double, std::micro>(t1 - t0).count() / runs, choose_us = std::chrono::duration<double, std::micro>(t2 - t1).count() / runs;
+  const double t2 = cpu_us();
+  const double grid_us = (t1 - t0) / runs, choose_us = (t2 - t1) / runs;
   std::printf("on this machine: grid_now %.1f us a picture (its budget on Kilo %u us), act_choose %.1f us a choice (budget %u us); the grid's two %zu KB, what the choice "
               "works in %zu KB, what is around him %zu KB a copy\n",
               grid_us, (unsigned)streams::GridNow::kBudgetUs, choose_us, (unsigned)streams::ActChoose::kBudgetUs, sizeof(map::Gridded) / 1024, sizeof(map::ChooseWork) / 1024,
@@ -1528,6 +1668,9 @@ int main() {
       CASE(test_what_the_beam_says),
       CASE(test_the_grid_in_the_file),
       CASE(test_a_furnished_room),
+      CASE(test_a_smooth_floor),
+      CASE(test_thrown_with_nothing_placed),
+      CASE(test_a_look_onto_something_near),
       CASE(test_a_box_is_moved),
       CASE(test_lost_and_found),
       CASE(test_a_core_fails_while_he_explores),

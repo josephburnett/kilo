@@ -140,7 +140,11 @@ struct Scorer {
     // Down at the floor: one look from side to side, the echo taken on the way (the floor he knows from where he stands
     // is not kept for long: this is what renews it, at every stand). What it is worth: the ground between his feet and
     // where each way would hear the floor that is not floor he knows now.
-    for (int look = 0; look < Footing::kLooks; look++) {
+    // While he does not know where he is, only after he has looked level each way: what he could find himself by stands
+    // round about him, a floor has little of it, and no foot goes anywhere until he has.
+    bool level_first = false;
+    for (int p = 0; e.astray() && p < kPans; p++) level_first = level_first || !out->looked[p][0].any;
+    for (int look = 0; look < Footing::kLooks && !level_first; look++) {
       const int t = look + 1, steep = Footing::kLooks - 1;
       const auto& fn = body.numbers.loops.footing;
       Sweep sweep;
@@ -213,9 +217,9 @@ struct Scorer {
   // The ground between his feet and where a beam that looks down would hear the floor that is not yet floor he knows from
   // where he stands (map/footing.h), in cells' lengths.
   double floor_shown(const Beam& b) const {
-    if (!b.floor_in_reach || b.rim_mm < b.floor_mm) return 0;  // (what it would hear there the range does not take for the floor)
+    if (!b.floor_in_reach || !(b.floor_mm > 0)) return 0;
     double px, py, fx, fy;
-    b.floor_at(b.rim_mm, &px, &py);
+    b.floor_at(&px, &py);
     feet_of(body.numbers, e, &fx, &fy);
     const double far = root((px - fx) * (px - fx) + (py - fy) * (py - fy)), cell = body.numbers.loops.grid.cell_mm / e.scale;
     if (!(far > 0)) return 0;

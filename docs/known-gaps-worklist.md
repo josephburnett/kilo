@@ -599,15 +599,15 @@ Where the code is not yet one path, one model and one stream.
       boot with it and one without; then decide when it runs.
 
 53. **The camera's picture is as the sensor makes it.**
-    - Gap: exposure, gain (both recorded, item 62) and white balance (not) are
-      the sensor's own, within the limits the driver writes; the colours are not corrected; the
+    - Gap: the white balance is the sensor's own and is not recorded (the exposure and the gain are the
+      mind's, items 639 to 641); the colours are not corrected; the
       time of a frame has not been compared with the body's readings.
     - Why: code that sees needs to know the light and where he was looking.
     - To close: when the first use of the pictures says what it needs.
 
 54. **A camera that hangs its bus could stop the boot.**
-    - Gap: the start uses Circle's I2C calls, which have no timeout (asking for
-      the exposure afterwards has its own, `CKiloCamera::ReadRegister`). The start looks first
+    - Gap: the start uses Circle's I2C calls, which have no timeout (reading and writing
+      the sensor's registers afterwards has its own, `CKiloCamera::Transfer`). The start looks first
       whether the lines idle high and sends nothing if they do not, but a
       line that is pulled low in the middle of a transfer would hold it.
     - Why: a camera must never keep Kilo from starting.
@@ -768,16 +768,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: those lines go, or are made from their record.
 
 62. **Which picture an exposure belongs to is not measured.**
-    - Gap: the sensor's exposure and gain are recorded (`EXPOSURE`) after the
-      frame they were asked for in, but the sensor applies what it chooses
-      some frames later (two is usual for such a sensor), and the model has no such
-      lag. Asking has not run on Kilo: it should take about 0.8 ms of the
-      5 ms it may (`[loops.sight] exposure_us`), worked out from the bus's
-      clock.
+    - Gap: the model has the sensor's lag now (`[loops.light] lag_pictures`, 2, from memory of what Linux's camera
+      stack takes for this sensor), and the loop that sets the camera holds each picture against the setting in force
+      by it. No recording says what it is: the sensor's own automatics changed the gain in trains of 6 % steps
+      every second picture (boots 51 to 59), which do not show a lag. Reading the registers took 1.02 ms of the 5 ms
+      it may (`EXPOSURE` took_us, six registers); writing eight and reading nine is not measured.
     - Why: a brighter picture cannot be told from a brighter room, nor a blur
-      put to its shutter time, while the frame is not known.
-    - To close: `took_us` and the changes in the first boot with the camera;
-      the lag that best explains the pictures' brightness, in the model.
+      put to its shutter time, while the frame is not known. A wrong lag makes the loop slower, not wild (it waits
+      for each large step to show), but puts the smear of the pictures at a change to the wrong exposure.
+    - To close: item 640.
 
 63. **The reduced picture's size is not set from what was measured.**
     - Gap: the reduced picture's 80x60 was chosen from the card's speed on its bench, not with pictures going to it. (The
@@ -1845,14 +1844,16 @@ Where the code is not yet one path, one model and one stream.
       picture; what the gyro's turn leaves (its `turn_x`, `turn_y`: the lens's scale and the camera's delay, both
       unmeasured); and how many pictures are said smeared.
 
-473. **His camera gathers light for 16 ms, and what he sees while he trots is smeared past following.**
-    - Gap: the sensor sets its own exposure and indoors sits at its longest, 15.94 ms (boot 52, every picture). A turn of
-      56 degrees a second smears the picture 5 px in that time, `follow`'s bound, and 22 a second 2 px, `points`'. In boot 51's walks
-      half the gyro's readings are under 11 degrees a second and nine in ten under 33; in boot 52's trot half are over 48.
-      On made pictures a steady smear of 5 px still leaves 96 % of tracks right to half a pixel; past it nothing is followed.
+473. **What he sees while he trots has not been seen with the mind setting the camera.**
+    - Gap: the sensor's own automatics sat at 14.76 ms indoors (boots 51 to 59, every picture; 15.94 by the line time
+      the driver gave). A turn of 60 degrees a second smears the picture 5 px in that time, `follow`'s bound. In boot
+      51's walks half the gyro's readings are under 11 degrees a second and nine in ten under 33; in boot 52's trot
+      half are over 48. The mind now cuts the exposure to what the fastest turn of the last half second allows and
+      raises the gain for it (`[loops.light]`): on made walks no picture is smeared past the bound, and a dim room's
+      pictures are then dark and noisy. Not run on Kilo.
     - Why: where he most needs to know how he moves, he sees least.
-    - To close: the owner's decision (shorter exposure and more gain, so more noise; or tracks only between the trot's
-      beats), then the exposure set by the mind and a sight session in a trot.
+    - To close: a sight session in a trot with the loop on: the share of pictures said BLURRED and DARK, the tracks a
+      picture, `SIGHT_LIGHT`'s exposure and level while he goes.
 
 475. **A track that leaves the picture is a new one when it comes back.**
     - Gap: he rocks, the picture swings by some tens of pixels, and the tracks at its edge end; the same corners begin new
@@ -1902,11 +1903,11 @@ Where the code is not yet one path, one model and one stream.
       both kinds.
 
 481. **When a picture is too dark for points is chosen.**
-    - Gap: `[model.points]` dark_level, a mean brightness of 12 of 255, with nothing of his own behind it. In dim light
-      the sensor raises its gain first (1.3 to 15.5 in boot 52), so the noise grows long before the picture is dark.
+    - Gap: a picture is too dark when its levels spread over less than `[model.points]` dark_spread times the sensor's
+      noise, and a corner needs corner_noise times what that noise alone scores (item 643): both by the model's noise
+      at the gain in force, which is measured at one gain only (item 642).
     - Why: corners of noise begin tracks that die at once.
-    - To close: the noise of two whole frames taken while he is still, against `EXPOSURE`'s gain; `corner_min` set
-      from it.
+    - To close: items 642 and 643.
 
 485. **The estimator's own numbers are chosen on made rooms.**
     - Gap: every number of `[loops.map]` (how far off a track may be, when a keyframe is taken, how unsure a step leaves him, when a
@@ -2343,8 +2344,9 @@ Where the code is not yet one path, one model and one stream.
       floor and on a table's top.
 
 576. **The share of the blur bound a look turns at is chosen.**
-    - Gap: `[loops.explore] look_blur_share` 0.75 of `vision::follow_dps`: 42 deg/s at the 15.94 ms the sensor gathered light for
-      in boot 57. Whether points then live through a look on Kilo is not seen; the neck's tipped axis rolls the picture as well.
+    - Gap: `[loops.explore] look_blur_share` 0.75 of `vision::follow_dps` of what the camera's loop says a picture needs
+      while he turns (`SIGHT_LIGHT` needs): 45 deg/s in a lit room (it was 42 by the line time the driver gave), down to 11 in
+      a dim one. Whether points then live through a look on Kilo is not seen; the neck's tipped axis rolls the picture as well.
       The chooser still costs a look at the head's own 120 deg/s.
     - To close: a run with sight: the share of pictures said BLURRED and of tracks that live through each look; the look's rate
       handed to the chooser.
@@ -2672,17 +2674,18 @@ Where the code is not yet one path, one model and one stream.
       up to 7 cm (frozen model) or 10 cm (live) from his middle and 8 to 14 cm ahead: with it the floor holds both
       front feet 65 to 73 mm on, a leg of 33 to 36 mm. On the made tops that answer a beam from 45 degrees, square to
       him, he went 0.03 to 0.84 m in 4 to 8 minutes on the live model and 0 to 0.80 m on the frozen one, with no foot
-      off; on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. Which beams
-      his floors answer nobody has measured (616), so which of these his wood floor is is not known.
+      off; on every made top that answers only from 60 degrees he went 0 mm on both models: he stands and looks. The owner's
+      wood floor is such a floor: in boot 58 it answered beams 50 to 62 degrees below level and none flatter. So on it
+      the ground his feet go on is taken on assumption (item 655).
     - To close: the three looks' readings on his floors (`RANGE_GRID_RESIDUAL` at each, `FOOTING` ANSWERS). If a floor
       of his answers only the steepest look: a sensor that looks down beside his feet, or the owner's decision what he
       should do there (stand, as now, or walk on assumption as on a silent floor).
 
 631. **Where the floor he knows is short he walks slower than any recorded walk.**
-    - Gap: a leg's speed is the fastest at which the floor he knows holds the least leg, down to 8 mm/s (strides of 8 mm:
-      `[loops.walk]` stride_min_mm). The share of his feet's push that he goes (`[model.travel]`), and how far it may be
-      off (`[loops.map]` share_off_most), are from walks at 58 mm/s and faster; what strides of 8 to 20 mm carry him is
-      not recorded, and with a servo's slack he may not move at all. A step's length, the stop's own way and the least
+    - Gap: a leg's speed is the fastest at which the floor he knows holds the least leg, down to 17 mm/s (strides of
+      16 mm: `[loops.explore]` stride_least_mm; it was 8, and boot 58's five walks at 9 to 18 mm a push showed that the
+      short ones do not carry him: item 656). The share of his feet's push that he goes (`[model.travel]`), and how far
+      it may be off (`[loops.map]` share_off_most), are from walks at 58 mm/s and faster. A step's length, the stop's own way and the least
       leg are taken in proportion to the speed (`map/footing.h` at_speed), which the walk's timing gives for the stride
       and nothing measured gives for the stop.
     - To close: `STEP_RESIDUAL` over legs of the exploring mode at these speeds on Kilo; the stop's way from where a
@@ -2698,25 +2701,24 @@ Where the code is not yet one path, one model and one stream.
     - To close: `pip install rerun-sdk` on the server, `--serve` once, and `ss -ltn` while it runs.
 
 633. **Whether a real floor's first echo comes from the cone's near rim is not measured.**
-    - Gap: an echo says "floor, a foot may go there" only within `[loops.grid]` floor_off_pct (10 %) of where the cone's
-      near rim meets the floor he stands on (`state/view.h` `FloorEcho::own`). That is where a made floor answers from.
-      The cone's width is a chosen number (item 455), and a real sensor hears less well off its axis: if his floors answer
-      from nearer the axis, every such echo is neither floor nor silence, and he stands and looks where he could walk.
-      That is the safe way to be wrong, and it would show in the first recording.
-    - To close: `RANGE_GRID_RESIDUAL` at each of the three looks on a floor that answers (a rug): the reading against the
-      rim's distance; then the cone, or the share, from that.
+    - Gap: it does not read as the rim's distance on the one floor recorded: the owner's wood floor read 101 to 119 mm
+      where the rim meets it at 65 to 72 (boot 58). What a floor reads is now learned (`[model.sensor]` floor_*,
+      `learn/floor.h`), and an echo says "floor, a foot may go there" within the recorded spread of that rule. Where
+      the echo comes from is still not measured: item 652. A floor that answers flatter beams (a rug) has not been
+      recorded at all: item 653.
+    - To close: items 652 and 653.
 
-634. **A step down of less than about 8 mm reads as his floor.**
+634. **A step down of up to about 2 cm reads as his floor.**
     - Gap: ground lower than his feet answers from further off by its depth over the sine of the beam's angle. Within
-      floor_off_pct of the sensor's height (65 to 76 mm up at the three looks: 7 to 8 mm) that is inside what the reading
-      and the beam's angle may be off, and is taken for his floor. Steps of 20 and 40 mm are not: on the made tops with
+      the learned window (`[model.sensor]` floor_over_mm: 22 mm of reading on his wood floor, which a step down of some
+      2 cm comes to at the steep look) that is inside what his own floor's echo spreads over, and is taken for his floor. Steps of 20 and 40 mm are not: on the made tops with
       such a step all round no foot went down it (both models, the three kinds of top that answer).
     - To close: nothing with this sensor; a door sill of that height he walks over or down.
 
 635. **A thing that answers from exactly as far as his floor would is still floor.**
     - Gap: a wall, a rail or a hand beyond an edge answers from another distance than the floor's and is no longer taken
       for floor (made tops with a wall 30 to 100 mm and a rail or a hand 20 to 90 mm beyond the edge ahead: no foot off,
-      both models). One reading that happens to lie within floor_off_pct of the rim's distance still counts as the
+      both models). One reading that happens to lie within the learned window about what his floor reads still counts as the
       floor's echo, and three in a row at one look make that look answered. A floor's echo stays as far off while he
       walks, a thing's comes nearer by his steps: nothing holds the reading against his steps yet.
     - To close: the residual of each floor echo against the one before it and his steps between, as a stage; an echo
@@ -2755,3 +2757,287 @@ Where the code is not yet one path, one model and one stream.
     - To close: the first boot recorded by this build with an hour of sleep: `python -m kilo.logs refresh`, each learning
       stage's rows against the boots before; `kilo.logs stages` told which stretches were kept thin (the block's
       `skipped`) so that it does not hold them against the recorded beliefs; then the log's status lines as records.
+
+639. **The mind setting the camera has not run on Kilo.**
+    - Gap: the mind writes the sensor's exposure, gain and frame length and switches its automatics off
+      (`kernel/mind/camera/sensor.h`, `vision/light.h`). On Kilo only reading has run, of the exposure and the gain. The
+      switch (0x3503) and the frame's length (0x380E/F) are taken from the third-party driver's code, which writes them
+      at the start; the mind has never written a register of this sensor, nor read those two. Whether a write in the
+      middle of a frame is taken whole, and whether the sensor's white balance or anything else of its own goes on
+      changing the picture's brightness with the automatics off, is not known.
+    - Why: a register that is not what the code takes it for gives a black or a white picture, or a picture rate that
+      stands still.
+    - To close: the first boot with it: `EXPOSURE_SET` all SET with the frame's length read back as 2099, 4198 or
+      8396 and by hand 3; `EXPOSURE` equal to what `EXPOSE` asked; `SIGHT_LIGHT`'s brightness near 90 in a lit room;
+      the frames' times (`FRAME`) 61.7, 123.4 and 246.8 ms apart as the frame's length says; `EXPOSURE_SET` took_us
+      under 5000. A GAVE_UP in it says which of these failed (`python -m kilo.logs sight`).
+
+640. **The sensor's lag is from memory.**
+    - Gap: `[loops.light] lag_pictures` 2: a setting written after picture n is taken to be in force from picture n + 3 on.
+      From memory of what Linux's camera stack takes for this sensor (two frames for exposure, gain and frame length
+      alike), checked against nothing. The exposure, the gain and the frame's length may each have their own.
+    - Why: with the lag wrong by one the smear of the pictures at each change is put to the wrong exposure, and a
+      picture exposed long while he already turns is taken for sharp, or a sharp one for smeared.
+    - To close: `LIGHT_RESIDUAL` lag of the first boot in which the mind sets the camera (`python -m kilo.logs sight`
+      counts the steps by the pictures they took to show); the number into the model; then a learning stage that keeps
+      it (item 648).
+
+641. **The numbers of the camera's loop are chosen.**
+    - Gap: every number of `[loops.light]`: the brightness steered to (90), the brightness a picture needs while he
+      turns (30), how much of a picture may clip (5 %), the dead band, the step, when a longer frame is worth it and how
+      long it may be (four times), how long he must be still for it (a second and a half). Chosen on a made room and sensor
+      (`kernel/host/tests/test_light.cpp`); the two levels from boots 57 and 59 under the sensor's own automatics (38
+      points a picture at a level of 74; 14 at 20 to 30, 28 at 30 to 50).
+    - Why: the trade between light, smear and how often a picture comes decides how much he sees.
+    - To close: a run in a dim room and one in a lit one with the loop on: points a picture against `SIGHT_LIGHT`'s
+      level and exposure, standing, looking and walking; the pictures said BLURRED at the start of each look.
+
+642. **The sensor's noise is measured at one gain.**
+    - Gap: `[model.camera]` noise_read and noise_shot are from pairs of still working pictures at a gain of 15.5 (boots
+      57 and 58, through the picture store); that the noise goes with the gain as the model has it is taken. The gain
+      above 15.5 (the register takes up to 63.9) is not used: what it does to a picture has not been seen. `points`
+      holds a corner against the model's noise times how the noise measured on Kilo has stood to it (`SIGHT_LIGHT`
+      noise, `LIGHT_RESIDUAL`), within a factor of four, so a wrong model is caught there for now.
+    - Why: the bound that keeps corners of noise out, and the one for "too dark", stand on it.
+    - To close: `SIGHT_LIGHT`'s noise against its gain and level over a run in which the loop used many gains; the two
+      numbers fitted from it by a learning stage (item 648); a short run at gains of 16 to 32 to see whether they give
+      more than noise.
+
+643. **How strong a corner must be in a dim picture is chosen.**
+    - Gap: `[model.points]` corner_spread (128: the spread of levels from which the full bound holds), corner_noise
+      (ten times the noise's own score) and dark_spread (eight times the noise). On boot 58's 565 working pictures
+      (level 10, gain 15.5; every square asked, no tracks) the old absolute bounds gave 2.4 points a picture and called
+      393 too dark; these give 16.3 and call 2 too dark. Of a picture's points 28 % are found again within 1.5 px a
+      second later with the gyro still (36 % of the old bound's few; his head may have turned between the two, which
+      the pictures a second apart cannot tell). With corner_noise 5 it is 23.5 points and 25 %, with 3, 28.3 and 23 %:
+      what the lower bounds add is found again half as often.
+    - Why: too low and tracks begin on noise and die; too high and a dim room gives nothing, as in boot 58.
+    - To close: `python -m kilo.logs corners` on a sight session in a dim room: points a picture and the share found
+      again, for corner_noise of 5, 10 and 20; pictures with the lens covered (they must give none).
+
+644. **A line's time is worked out, not read.**
+    - Gap: `[model.camera]` line_us 29.397: a picture every 61.704 ms (every boot) over the 2099 lines the start writes as
+      the frame's length. The third-party driver's own clocking has a line at 31.749 us, which would be a picture every
+      66.64 ms: one of the two is off by 8 %, and the frame's length has never been read back. If the sensor held another
+      length than 2099, the line's time, every exposure in ms and rows_ms would be off by as much. Recordings before
+      format 41 carry the driver's figure in `EXPOSURE` line_ns: their exposures read 15.94 ms where 14.76 is meant, and a
+      replay of them takes the smear 8 % long.
+    - Why: the smear of a picture and the row a point was read at both go by it.
+    - To close: `EXPOSURE_SET` frame_lines of the first boot (2099: the line's time stands); then the frames' times at
+      twice and four times the length, which give it again.
+
+645. **The frame's own length comes back late when he begins to move.**
+    - Gap: still in the dark for a second and a half (`slow_after_ms`, longer than a look rests) the frame is two or
+      four times as long (123 or 247 ms). When he or his head begins to
+      move the worker asks for the frame's own length between two pictures (`vision::light_moves`), but the frame
+      under way ends first and the sensor is `lag_pictures` late: by the model up to 0.37 s (twice) or 0.74 s (four
+      times) of pictures exposed too long for the turn. `points` says them BLURRED; `follow` drops a track not seen
+      in more than `lost_pictures` in a row, so the tracks of the still picture do not live into the move.
+    - Why: a move after a pause in a dim room begins with no points followed.
+    - To close: the run of item 641: BLURRED pictures and tracks dropped at the first move after each pause; then
+      either the mode asks for the frame's own length before it moves (the request path knows the move is coming),
+      or slow_most 2.
+
+646. **Lamps that flicker with the mains are not in the model.**
+    - Gap: the loop takes any exposure. One that is not a whole number of the lamp's half periods (10 ms at 50 Hz, 8.3
+      at 60) gives bands across the picture that move from one picture to the next, since the rows are read one after
+      another. The sensor's own automatics had 14.76 ms, which is neither, so whatever bands there are were there
+      before. Not looked for in the recorded pictures.
+    - Why: bands that move are followed as if they were the room, and read as noise between two still pictures.
+    - To close: the row means of two still working pictures under the room's lamps (through the picture store): a
+      stripe pattern that shifts; if there is one, exposures in whole half periods when the light allows.
+
+647. **What is counted in pictures takes longer while the frame is long.**
+    - Gap: with the frame two or four times as long a picture comes every 123 or 247 ms, only while he is still. Counted
+      in pictures, and so slower then: `[model.follow]` lost_pictures, `[loops.map]` lost_pictures, stray_pictures and
+      key_gap, `[loops.grid]` floor_every, `[loops.explore]` choose_every (a choice every 1.5 s where it was 0.37),
+      `[loops.light]` settle_pictures. `follow` marks a track as moving otherwise than the turn by `own_px` a picture,
+      whatever the time between two. Taken by the time: the estimator's steps, `self_motion`'s and `follow`'s turn,
+      `follow`'s prediction of what a track does beyond the turn, the stages' deadline, the smear. The deadline was
+      a fifteenth of a second after a picture, 5 ms later than the next one really comes (61.7 ms): with the true
+      time `map_adjust`, whose budget is 30 ms, would have been left out in 258 more of its 3543 runs of boot 58
+      (`where_now` and `grid_now` in one more each), by the recorded times of its runs.
+    - Why: a mode that waits for so many pictures waits four times as long in the dark.
+    - To close: each of them as a time, or shown harmless, by whoever owns it.
+
+648. **Nothing learns the camera's numbers from the recordings.**
+    - Gap: the loop measures the sensor's lag (`LIGHT_RESIDUAL` lag) and its noise (`SIGHT_LIGHT` noise) on Kilo, and
+      `python -m kilo.logs sight` prints both; no row of `[learning]` takes them over the boots and tells or sets
+      `[loops.light] lag_pictures`, `[model.camera]` noise_read, noise_shot, black_level and line_us.
+    - Why: a number a person must copy from a report goes stale.
+    - To close: two learning stages over `SIGHT_LIGHT`, `LIGHT_RESIDUAL`, `EXPOSE` and `FRAME`, in the form of
+      `neck_turns` and `neck_learn`, once a boot with the loop on is in `data/`.
+
+649. **The loop's replay over a recording is whole only in a sight session.**
+    - Gap: the stage `light` runs again over a recording's whole working pictures (`kilo.logs stages`), and what it
+      measures of a picture is held one to one against `SIGHT_LIGHT`. What it asks goes by the pictures before as
+      well, and outside a sight session a recording keeps one working picture a second: the asks are counted, not
+      held. A working picture's last part is also recorded some passes after the registers were read again, so the
+      replay hands the stage registers a picture or two newer than he had. The writes to the sensor (`EXPOSURE_SET`)
+      are hardware and cannot be made again.
+    - Why: a loop that cannot be played again cannot be tuned on what he recorded.
+    - To close: the level, the turn and the registers of every picture are in `SIGHT_LIGHT` and `EXPOSURE`: the act
+      alone made again from those records, picture by picture, and held against `EXPOSE`.
+
+650. **A lamp or a window in the picture darkens the room around it.**
+    - Gap: the loop holds the level that 5 % of the picture are brighter than under 235 (`clip_pct`, `bright_most`). In
+      boot 57's lit room the brightest hundredth was clipped in more than half the pictures at a mean of 71 under the
+      sensor's own automatics, which look at the mean alone. How much of a picture his lamps and windows take is not
+      measured; where it is more than 5 % the loop will hold the room darker than the automatics did.
+    - Why: the points are in the room, not in the lamp.
+    - To close: `SIGHT_LIGHT`'s level, bright level and clipped share over a lit run with the loop on, and the points a
+      picture against boot 57's 38.
+
+651. **What the floor reads is learned from one boot, and the stage's own numbers are chosen.**
+    - Gap: `[model.sensor]` floor_answer_deg, floor_late_mm, floor_under_mm and floor_over_mm are from boot 58 alone: 262
+      readings in 19 looks down, standing, the beam 49 to 62 degrees below level (`python -m kilo.logs floor`). No other
+      boot has a reading taken standing with the head down and the floor answering (boots 31 to 52 read 54 to 63 mm at
+      that beam, but lying: the board says the standing posture while he still lies, and the stage now goes by what it
+      put out for his legs, `JOINTS`). So no boot is left out to hold the numbers against, and they are written from one
+      boot (`[loops.floor]` boots_min 1; the rest of `[loops.floor]` chosen by hand on that boot and on made nods,
+      `kernel/host/tests/test_floor.cpp`). The window's near side is 2.4 mm, under the 4.3 mm the readings step by.
+    - To close: the slow nod (`kilo measure nod --host`) on the wood floor in two more boots, nothing within a metre;
+      then boots_min back to `[loops.evidence]`'s, and the spread of each number with one boot left out.
+
+652. **Where on a smooth floor the echo comes from is not known.**
+    - Gap: the readings give the reading against the beam's angle, one curve. The part of the cone that answers, the
+      sensor's own zero and its place in the head move that curve alike over the 13 degrees recorded, so the fit's
+      -9 degrees and 12.6 mm stand for all three together (their fits go together by +0.99). The readings come in steps
+      of 4.3 mm (half a wave), up to five steps late: a weak echo. A smooth floor throws the beam away and can answer
+      only from straight below the sensor, through the beam's skirt, 28 to 40 degrees off its axis: that would read as
+      his height and some waves more, grow as the beam goes flatter, and stop near 40 degrees off, which is what was
+      recorded. Lying (the sensor some 31 mm up) it read 63 to 75 mm, which every form fits. The place taken as heard
+      is where the cone's near rim meets the floor, 2 to 4 cm ahead of the point below the sensor: if the echo is from
+      straight below, that much ground is taken as heard that was not. It holds no walk either way (item 630).
+    - To close: the slow nod three times in one run (`data/plan.toml` slow_nod): on the bare floor, with a folded
+      towel on the floor from 12 cm ahead of his front feet on, and from 8 cm on. `python -m kilo.logs floor FILE` lists
+      each look down by itself: if the floor's echo stays in all three it comes from under his head; if it goes with the
+      towel at 12 cm it comes from ahead, where the fitted ray meets the floor; if only at 8 cm, from the cone's near rim.
+
+653. **The floor's rule is recorded over 13 degrees of beam, on one kind of floor.**
+    - Gap: beams of 49 to 62 degrees below level, the wood floor. The two flatter looks down (21 and 40 degrees) and a
+      floor that answers them (a rug) were never recorded: there the rule rests on its form, and it reads far (some 35 cm
+      at the shallow look where the cone's near rim meets the floor at 13). The made floors answer as the rule says, on
+      both models: where the near rim meets them, with the rule's reading; whether a rug does nobody knows. The window is as wide at every angle as it was at the steep one.
+    - To close: the slow nod on a rug, and on the wood floor: `python -m kilo.logs floor` gives the reading at every
+      angle; if the two floors read by different rules, the rule needs the floor's kind.
+
+654. **The floor's echo lying is not held against the rule.**
+    - Gap: lying, the sensor is some 31 mm up and reads 63 to 75 mm (boots 57, 59); the learned rule gives 56. It is a
+      second height, which would help tell the echo's lateness from its angle, and the stage leaves it out: it takes
+      his height as standing (`cross/checks.h` height_at) and counts only readings taken standing.
+    - To close: his height by the posture he is in (`engine/posture.h` posture_moment for REST), in `height_at` and so in
+      the guard's rule too (today every reading is the floor's while he lies, item 637), then the lying readings as rows
+      of the same stage.
+
+655. **On a smooth floor he walks and turns on assumed ground, with one check under his head.**
+    - Gap: the owner's wood floor answers only the steep look (item 630), and what that look hears lies under his head,
+      in a strip narrower than his feet stand: by hearing alone it holds no walk and no turn. By the owner's decision
+      he does not stand still there: at each stand, once the steep look has been held from side to side and the floor
+      answered it all the way (its echo in half the readings or more, none or one from beyond in a tenth at most:
+      `[loops.footing]` answer_share, end_share), the ground 15 cm about his feet is taken on assumption, recorded as
+      assumed (`FOOTING` ASSUMED with ANSWERS), and he walks a leg of some 8 cm, his head level so that the distance
+      guard sees ahead, or turns, and looks again. Where the steep look gets no echo under his head, nothing is assumed
+      at that stand. What this does and does not protect: an edge that crosses the strip under his head, 7 to 9 cm
+      ahead of his shoulders, is heard at the stand before it; an edge beside him, behind him, or along his way
+      outside that strip is not, and a turn's swing is never heard. On the made tops that answer only steeply the
+      feet that went off are counted in the tests' output (`kernel/host/tests/test_explore.cpp`, `on_a_table`).
+      end_share is chosen from one boot's readings.
+    - To close: the first runs on the wood floor: `FOOTING` (assumed, answers) against where he went; a table with a
+      smooth top, with the owner beside it: where his feet were when the steep look first lost its echo.
+
+656. **The shortest stride that carries him rests on five walks of one cycle.**
+    - Gap: `[loops.explore]` stride_least_mm 16: boot 58's walks pushed 8.9, 8.9, 13.0, 13.8 and 17.9 mm and went 2, 0,
+      6, 10 and 15 by the distance sensor on a wall 3.9 m ahead. Each was one cycle, with sits and stands between two
+      of them. `STEP_RESIDUAL` says nothing: no stretch had sight.
+    - To close: from 60 cm straight at a wall, head level: ten of the shortest steps, then ten at the walk's own stride
+      (`kilo.logs wall`).
+
+657. **The head's one owner: what has not run on him, and who never lets go.**
+    - Gap: a posture move no longer drives the pan and the tilt; the head is asked to the posture's own place by
+      `SET_HEAD` at the rate of his looks (`request/request.h` head_rest). Lying down, his head therefore reaches the
+      floor after his body does (0.7 s at 120 deg/s, 2 s while sight is in use), where it went down with the first
+      stage; the move was judged on the model with the head where it was. Not run on Kilo. A look of the laptop's or of
+      the measuring sweep stays in force until another look replaces it; the board's own posture changes (the
+      calibration pose, waking from limp) still move the head at the board's pace.
+    - To close: `JOINTS` of the head through the stands, sits and lie-downs of the next run: no more than the look's
+      rate in any second; whether he lies level with the head coming down late.
+
+658. **What his own look turns the beam onto is not what came close: judged by the beam's turn alone.**
+    - Gap: in the exploring mode a blue or red zone entered while his own look has just turned the beam (more than
+      `[loops.range]` own_sweep_deg in the window an approach is judged over, `perception/approach.h` beam_deg) gets no
+      look at it, no sit and no backing off (`guard/guard.h` GuardHost::looked_at). A hand that comes close in the same half second is taken for
+      what he looked at, until it comes into the red zone or the zone clears and is entered again.
+    - To close: `GUARD` records of the next runs: every blue entry left alone for this reason against the pictures.
+
+659. **The rear-up leans the same way every time and loads one servo past what it holds.**
+    - Gap: boot 59: five rear-ups by key A1, four stopped by the watch (roll 4.2 to 9.2 degrees off, always the same
+      way), two tumbles with three hard landings (462 deg/s, 3.4 g), two get-ups at the first try. The right hind
+      shoulder was asked 1.43 kg cm where a servo holds 0.90; the check let each play begin as a first try.
+    - To close: the centre of mass to his right as the recordings bound it (`[model.correction]` com_dy_mm), then the
+      rear-up's plan again; the owner's decision whether the key refuses until a try has held.
+
+660. **Thrown with nothing placed he begins anew, and adrift he waits by the clock.**
+    - Gap: after a lift or a fall with no placed landmark in his map he lets the map go at once and goes on by his steps
+      and the gyro (`map/estimate.cpp` thrown_off); adrift for `[loops.map]` adrift_most_s he lets the map go whatever
+      his pictures showed, where it counted only pictures that could be held against it. So a map from the card is let
+      go after two minutes in a dark room, where it would have been kept until there was light.
+    - To close: the first boot that starts with a map on the card in a dim room: whether two minutes were too few.
+
+661. **He startles once or twice in ten minutes with nothing near.**
+    - Gap: on the made smooth floor with walls 1.5 m off, nothing moving, he startled twice in ten minutes on the frozen
+      model and once on the live one (`kernel/host/tests/test_explore.cpp`, `test_a_smooth_floor`), each time cutting a
+      small move of a pause. Not followed up. The approach is judged over the ranges of a short window and counts the
+      beam's turn only from the first range in it (`perception/approach.cpp`): a range that appears after his head has
+      moved, beside one from where it was, may read as something closing fast.
+    - To close: the `APPROACH` records about those two startles; then the beam's turn over the whole window
+      (`Approach::beam_deg`, which the guard's rule already goes by) in place of the turn since the first range.
+
+662. **What is counted in pictures runs slower while the frame is long, and the head's sweep is as fast in the dark.**
+    - Gap: the mind now sets a longer frame in a dim room at rest (the camera's loop), and a look goes at the rate the
+      light allows (13 deg/s in a room as dim as boot 58's, 45 in a lit one). Counted in pictures, and so slower then:
+      a choice every `[loops.explore]` choose_every pictures, the floor about his feet said every `[loops.footing]`
+      floor_every, and `[loops.map]` lost_pictures, stray_pictures and key_gap. `[loops.explore]` look_dwell_s 0.7 s
+      is over a second of waiting at a long frame. The measuring sweep and the nod go at fixed rates
+      (`[loops.measure]`), whatever the exposure. The exploring mode's own waits scale with the look's rate (a look's
+      timeout is its way over that rate), and the made rooms ran at the dim rate; nothing was run at the lit one's.
+    - To close: those counts as times; the sweep's rate from the exposure in force; the made furnished room once
+      with a lit room's exposure.
+
+663. **On assumed ground his legs are 3 cm long.**
+    - Gap: on the made floor that answers as the owner's does he went 1.1 m in 40 legs in ten minutes, on both models:
+      under 3 cm of true way a leg, one leg every 15 seconds, with a steep look from side to side before each. The
+      ground assumed is 15 cm about his feet (`[loops.footing]` assumed_mm); a step's length, the share his steps may
+      carry him further, the stop's own way and the share of his push that he goes come off it. That is not what a
+      person calls walking. A longer leg needs evidence further on: his head held steeply down as he walks, the leg
+      going on while the floor under his head keeps answering and ending where it stops, with the distance guard blind
+      to what stands ahead for as long (the steep beam meets the floor 10 cm on).
+    - To close: that leg, in `behaviour/explore.cpp` and `map/footing.cpp` (the assumption carried on by the echo under
+      his head as he goes), with the made rooms' walls and tops; or the owner's word that assumed_mm may be larger.
+
+664. **After a fall he may take most of a minute to find himself.**
+     - Gap: eight made falls after 100 s of exploring, on the real neck: found after 2 to 48 s, 4 to 170 mm off; on the
+       frozen model 1 to 33 s. The build before took about a second in all of them. He stands and looks meanwhile; sight
+       moves him nowhere until he is found.
+     - Why: his map's 64 keyframes are full after some 45 s. From then on each new one pushes an old one out, and the
+       landmarks begun from it go with what they look like: of 632 landmarks he could be found by at 32 s, 292 are left
+       at 100 s (1020 and 564 before: he looked and walked less, so the map wore out later). Where he falls, few of
+       those left are in view.
+     - To close: the map's storage for more than one room (items 488, 519, 629), where a keyframe is kept for what only
+       it can recognise.
+
+665. **An echo that is not quite his floor's makes the middle look count as silent.**
+     - Gap: ground is assumed on a smooth floor only when the middle look had no echo of his own floor
+       (`map/footing.cpp` between_heard); an echo from where a floor could answer, but outside the learned window, does
+       not count as one. A top that answers from another distance than the floor the window was learned on is then taken
+       for smooth.
+     - Why: he would assume ground on a table he could have heard. Counting every such echo may leave him standing still
+       on a smooth floor instead: which it is on real floors nobody knows.
+     - To close: the slow nod (`kilo measure nod`) on two floors and a table: what the middle look reads on each.
+
+666. **The guard's furthest floor echo at a shallow angle rests on angles never recorded.**
+     - Gap: the floor's echo is learned from one boot with the beam 49 to 60 degrees down. With the head only a little
+       down the guard takes readings out to about 45 cm for the floor, where it was about 20.
+     - Why: a thing 20 to 45 cm off is seen late while his head is on its way up. The near limit, where he stops, is as
+       it was, and with the head level nothing changed.
+     - To close: the slow nod's readings between level and 49 degrees.
