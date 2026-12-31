@@ -106,38 +106,44 @@ Commit the line, rebuild and install the kernel. The private key stays in
 
 ## Put a new build on the card, by hand
 
-On the server, in a shell. It takes about five minutes.
+In a shell on the server, or on the laptop once it is set up ("A fresh
+machine" above). It takes about five minutes.
 
-1. Switch Kilo off, take the card out, put it in the server's reader.
+1. Switch Kilo off, take the card out, put it in the computer's reader.
 2. Run:
 
    ```sh
    cd ~/kilo
    git checkout main && git pull
-   tools/card.sh
+   tools/card.sh          # on the server
+   tools/card.sh write    # on the laptop
    ```
 
-3. Wait for the last line: **"The card is unmounted: you can take it out."**
-   Just above it stands `Written: build ...`. If it says anything else, see
-   below; nothing is deleted from the card unless it is safely copied first.
+3. Wait for the last two lines: **"WRITTEN: build ... is on the card."** and
+   **"The card is unmounted: you can take it out."** If the first says NOT
+   written, he still has the build he had: see below. Nothing is deleted
+   from the card unless it is safely copied first.
 4. Put the card in Kilo, lay him flat, switch him on. His eyes stay dark for
    some seconds, may go steady white while the board is programmed, then turn
    green. He lies limp until a key is pressed.
 
-The script moves his recordings into `data/`, leaves his map on the card,
-builds this checkout's two programs, writes them, reads them back and
-unmounts. `tools/card.sh status` only looks; `tools/card.sh fetch` only moves
-the recordings.
+The script finds the card by its name, moves his recordings into `data/`,
+leaves his map on the card, builds this checkout's two programs, writes them,
+reads them back and unmounts. `write` leaves the recordings on the card: what
+shows the owner's home is kept only on the computer that copies them, and that
+should be the server. `tools/card.sh status` only looks; `tools/card.sh fetch`
+only moves the recordings.
 
 What can go wrong:
 
 | It says or does | Do this |
 |---|---|
-| `No card: is it in the reader?` | Take the card out and in again, wait five seconds, run it again. `lsblk -o NAME,LABEL` shows `BOOTFS` when the server sees it. |
-| `can't find LABEL=...` | The card's name differs from the line in `/etc/fstab`. `lsblk -o NAME,LABEL` shows its name; put that after `LABEL=` in the line with `/mnt/kilo-card`. |
-| `STILL MOUNTED` | Something has a file on it open: close it, then `umount /mnt/kilo-card`. |
+| `No card: is it in the reader?` | Take the card out and in again, wait five seconds, run it again. `lsblk -o NAME,LABEL` shows `BOOTFS` when the computer sees it. |
+| `No Python at ...` or a compiler is missing | This computer is not set up: "A fresh machine", above. |
+| `The card would not mount` | On the server: the card's name differs from the line in `/etc/fstab`. `lsblk -o NAME,LABEL` shows its name; put that after `LABEL=` in the line with `/mnt/kilo-card`. |
+| `STILL MOUNTED` | Something has a file on it open: close it, then the command the line gives. |
 | the build stops with an error | The card still has the build it had. `git status` shows whether files were changed; a clean `main` builds. |
-| green eyes, but no key works and he is not on the network | He stopped at the start. Bring the card back, `mount /mnt/kilo-card`, move `kilomap/map.kmap` somewhere else, `umount /mnt/kilo-card`, try him again, and keep the file: it shows the fault. |
+| green eyes, but no key works and he is not on the network | He stopped at the start. Bring the card back, open it, move `kilomap/map.kmap` off it to somewhere outside the repository, eject the card, try him again, and keep the file: it shows the fault. |
 | three purple flashes at a start | The battery is too low to program the board. Charge him and switch him on again. |
 
 To go back to an older build: `git checkout COMMIT`, `tools/card.sh`, then
