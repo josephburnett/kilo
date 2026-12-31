@@ -1,5 +1,8 @@
 # Setup: build, test, write the card
 
+`make` alone, at the top of the repository, lists the commands a person needs
+and does nothing. What follows says more about each.
+
 Everything here runs on a Debian machine (or Debian in WSL). Nothing here
 needs Kilo switched on.
 
@@ -115,11 +118,11 @@ machine" above). It takes about five minutes.
    ```sh
    cd ~/kilo
    git checkout main && git pull
-   tools/card.sh move-recordings write-build    # on the server
-   tools/card.sh write-build                    # on the laptop
+   make move-recordings write-build    # on the server
+   make write-build                    # on the laptop
    ```
 
-3. Wait for the last two lines: **"WRITTEN: build ... is on the card."** and
+3. Wait until it is back at the prompt, and look for the last two lines: **"WRITTEN: build ... is on the card."** and
    **"The card is unmounted: you can take it out."** If the first says NOT
    written, he still has the build he had: see below. Nothing is deleted
    from the card unless it is safely copied first.
@@ -127,13 +130,13 @@ machine" above). It takes about five minutes.
    some seconds, may go steady white while the board is programmed, then turn
    green. He lies limp until a key is pressed.
 
-Both find the card by its name, build this checkout's two programs, write
-them, read them back and unmount. `write-build` leaves his recordings on the
-card. `move-recordings` copies them into `data/` and then deletes them from
-the card: only on the server, because what shows the owner's home is kept
-only on the computer that copies them. His map always stays on the card.
-`tools/card.sh show` only looks, and `tools/card.sh` alone prints the
-commands and does nothing.
+`write-build` finds the card by its name, builds this checkout's two programs,
+writes them, reads them back and unmounts; his recordings stay on the card.
+`move-recordings` copies them into `data/` and then deletes them from the
+card: only on the server, because what shows the owner's home is kept only on
+the computer that copies them. His map always stays on the card. Given
+together, the recordings come first, and the build is written only when that
+went well. `make show-card` only looks. The work is in `tools/card.sh`.
 
 What can go wrong:
 
@@ -147,14 +150,14 @@ What can go wrong:
 | green eyes, but no key works and he is not on the network | He stopped at the start. Bring the card back, open it, move `kilomap/map.kmap` off it to somewhere outside the repository, eject the card, try him again, and keep the file: it shows the fault. |
 | three purple flashes at a start | The battery is too low to program the board. Charge him and switch him on again. |
 
-To go back to an older build: `git checkout COMMIT`, `tools/card.sh write-build`,
-then `git checkout main`. No older program is kept on the card.
+To go back to an older build: `git checkout COMMIT`, `make write-build`, then
+`git checkout main`. No older program is kept on the card.
 
 Afterwards, whenever there is time: `git add data && git commit` keeps the
 recordings, and what they teach is worked out by (ten minutes and more)
 
 ```sh
-PYTHONPATH=mind .venv/bin/python -m kilo.logs refresh
+make learn
 ```
 
 ## The SD card
@@ -227,10 +230,7 @@ To enlarge the partition of a card in use, in Windows:
 4. Write the card as a new one: `make -C kernel boot`, then
    `tools/card-via-windows.sh write`.
 
-Eject the card before pulling it out. In WSL the reader belongs to Windows:
-`make mount` mounts drive `E:` at `/mnt/e` (`DRIVE=F` for another letter)
-and `make unmount` releases it; `tools/card-via-windows.sh` does the same
-jobs through PowerShell when the mount is not available.
+Eject the card before pulling it out.
 
 ## Over the network
 
