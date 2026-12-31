@@ -115,7 +115,7 @@ machine" above). It takes about five minutes.
    ```sh
    cd ~/kilo
    git checkout main && git pull
-   tools/card.sh          # on the server
+   tools/card.sh all      # on the server
    tools/card.sh write    # on the laptop
    ```
 
@@ -127,12 +127,13 @@ machine" above). It takes about five minutes.
    some seconds, may go steady white while the board is programmed, then turn
    green. He lies limp until a key is pressed.
 
-The script finds the card by its name, moves his recordings into `data/`,
-leaves his map on the card, builds this checkout's two programs, writes them,
-reads them back and unmounts. `write` leaves the recordings on the card: what
-shows the owner's home is kept only on the computer that copies them, and that
-should be the server. `tools/card.sh status` only looks; `tools/card.sh fetch`
-only moves the recordings.
+Both find the card by its name, build this checkout's two programs, write
+them, read them back and unmount. `write` leaves his recordings on the card.
+`all` first moves them off it into `data/`: only on the server, because what
+shows the owner's home is kept only on the computer that copies them. His map
+always stays on the card. `tools/card.sh status` only looks,
+`tools/card.sh fetch` only moves the recordings (the server), and
+`tools/card.sh` alone prints this list and does nothing.
 
 What can go wrong:
 
@@ -146,8 +147,8 @@ What can go wrong:
 | green eyes, but no key works and he is not on the network | He stopped at the start. Bring the card back, open it, move `kilomap/map.kmap` off it to somewhere outside the repository, eject the card, try him again, and keep the file: it shows the fault. |
 | three purple flashes at a start | The battery is too low to program the board. Charge him and switch him on again. |
 
-To go back to an older build: `git checkout COMMIT`, `tools/card.sh`, then
-`git checkout main`. No older program is kept on the card.
+To go back to an older build: `git checkout COMMIT`, `tools/card.sh write`,
+then `git checkout main`. No older program is kept on the card.
 
 Afterwards, whenever there is time: `git add data && git commit` keeps the
 recordings, and what they teach is worked out by (ten minutes and more)

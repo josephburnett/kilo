@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # card.sh: Kilo's SD card in this computer's reader (Linux: the server or the laptop), start to finish.
 #
-#   tools/card.sh            move his recordings into data/, write this checkout's build, unmount
-#   tools/card.sh write      only write the build: his recordings stay on the card for the server
-#   tools/card.sh fetch      only move the recordings
+#   tools/card.sh write      write this checkout's build. His recordings stay on the card. (the laptop)
+#   tools/card.sh all        MOVE his recordings off the card into data/, then write the build. (the server)
+#   tools/card.sh fetch      only MOVE the recordings off the card. (the server)
 #   tools/card.sh status     what the card holds; nothing is changed
+#   tools/card.sh            this help; nothing is changed
+#
+# Each ends by unmounting the card.
 #
 # A recording is deleted from the card only when data/ has that boot and the fetch reported no trouble. His map
 # (kilomap/) stays on the card. What the recordings teach is worked out another time: python -m kilo.logs refresh.
@@ -19,8 +22,11 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CARD="${CARD:-}"
 DATA="${DATA:-$REPO/data}"
-WHAT="${1:-all}"
-case "$WHAT" in all | write | fetch | status) ;; *) sed -n '2,17p' "$0"; exit 2 ;; esac
+WHAT="${1:-}"
+case "$WHAT" in
+    all | write | fetch | status) ;;
+    *) sed -n '2,/^set /{/^set /!s/^# \{0,1\}//p}' "$0"; [ -z "$WHAT" ] || echo "No such command: $WHAT"; exit 2 ;;
+esac
 cd "$REPO"
 PYTHON="${PYTHON:-$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/.venv/bin/python}"
 [ -x "$PYTHON" ] || { echo "No Python at $PYTHON: this computer is not set up yet (docs/setup.md, \"A fresh machine\"). Nothing was changed."; exit 1; }

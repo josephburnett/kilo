@@ -502,6 +502,12 @@ def test_the_server_s_script_moves_the_recordings_off_the_card(tmp_path, monkeyp
     def script(what: str) -> subprocess.CompletedProcess:
         return subprocess.run(["bash", str(REPO / "tools" / "card.sh"), what], env=env, capture_output=True, text=True)
 
+    # Without a command, or with one it does not know, it prints its help and touches nothing.
+    before = {f.name: f.read_bytes() for f in (card / "kilorec").iterdir()}
+    for what in ("", "wirte"):
+        r = script(what)
+        assert r.returncode == 2 and "tools/card.sh write" in r.stdout and "set -euo" not in r.stdout
+    assert {f.name: f.read_bytes() for f in (card / "kilorec").iterdir()} == before and not list(data.iterdir()) and not (tmp_path / "unmounted").exists()
     r = script("fetch")
     assert r.returncode == 0, r.stdout + r.stderr
     assert (data / "rec-card-b4.krec").is_file() and (data / "rec-card-b5.krec").is_file()
