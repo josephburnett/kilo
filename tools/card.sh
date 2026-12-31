@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # card.sh: Kilo's SD card in this computer's reader (Linux: the server or the laptop), start to finish.
 #
-#   tools/card.sh write      write this checkout's build. His recordings stay on the card. (the laptop)
-#   tools/card.sh all        MOVE his recordings off the card into data/, then write the build. (the server)
-#   tools/card.sh fetch      only MOVE the recordings off the card. (the server)
-#   tools/card.sh status     what the card holds; nothing is changed
-#   tools/card.sh            this help; nothing is changed
+#   tools/card.sh write-build                    put this checkout's build on the card; his recordings stay on it
+#   tools/card.sh move-recordings                copy his recordings into data/, then DELETE them from the card
+#   tools/card.sh move-recordings write-build    both, the recordings first
+#   tools/card.sh show                           what the card holds; nothing is changed
+#   tools/card.sh                                this help; nothing is changed
 #
-# Each ends by unmounting the card.
+# On the laptop: write-build. On the server: move-recordings write-build. Each ends by unmounting the card.
 #
 # A recording is deleted from the card only when data/ has that boot and the fetch reported no trouble. His map
 # (kilomap/) stays on the card. What the recordings teach is worked out another time: python -m kilo.logs refresh.
 # What of a recording his room could be drawn from is kept in ~/kilo-logs of the computer that fetches it, and only
-# there: so fetch on the server, and use `write` elsewhere.
+# there: so move them on the server only.
 #
 # The card is found by its name (BOOTFS), wherever the desktop has mounted it; else it is mounted by /etc/fstab's line
 # for /mnt/kilo-card, or by udisksctl. CARD=DIR: it is mounted there. DATA=DIR: the recordings folder (default data/).
@@ -22,11 +22,17 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CARD="${CARD:-}"
 DATA="${DATA:-$REPO/data}"
-WHAT="${1:-}"
-case "$WHAT" in
-    all | write | fetch | status) ;;
-    *) sed -n '2,/^set /{/^set /!s/^# \{0,1\}//p}' "$0"; [ -z "$WHAT" ] || echo "No such command: $WHAT"; exit 2 ;;
-esac
+help() { sed -n '2,/^set /{/^set /!s/^# \{0,1\}//p}' "$0"; [ $# -eq 0 ] || printf '\n%s\n' "$*"; exit 2; }
+[ $# -gt 0 ] || help
+move='' write='' show=''
+for word in "$@"; do
+    case "$word" in
+        move-recordings) move=1 ;;
+        write-build) write=1 ;;
+        show) show=1 ;;
+        *) help "No such command: $word. Nothing was changed." ;;
+    esac
+done
 cd "$REPO"
 PYTHON="${PYTHON:-$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/.venv/bin/python}"
 [ -x "$PYTHON" ] || { echo "No Python at $PYTHON: this computer is not set up yet (docs/setup.md, \"A fresh machine\"). Nothing was changed."; exit 1; }
@@ -67,13 +73,13 @@ fi
 mounted=1
 [ -f "$CARD/kernel7.img" ] || no_card "$CARD does not look like Kilo's card (no kernel7.img)."
 
-if [ "$WHAT" = status ]; then
+if [ -n "$show" ]; then
     kilo_card --status --lines 5
     result="Nothing was changed."
     exit 0
 fi
 
-if [ "$WHAT" != write ]; then
+if [ -n "$move" ]; then
     echo "== his recordings"
     kilo_card --fetch --learn-later
     for boot in $(find "$CARD/kilorec" -name 'b[0-9]*-s*.krc' -printf '%f\n' | sed 's/-s.*//' | sort -u); do
@@ -90,7 +96,7 @@ if [ "$WHAT" != write ]; then
     result="The recordings were moved. No build was written."
 fi
 
-if [ "$WHAT" != fetch ]; then
+if [ -n "$write" ]; then
     echo "== the build"
     [ -z "$(git status --porcelain --untracked-files=no -- ':!data')" ] || echo "note: this checkout has changes that are not committed; the card gets them"
     result='Something went wrong: read the lines above. The build was NOT written.'

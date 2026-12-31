@@ -479,7 +479,7 @@ def test_fetch_layout_and_analysis(tmp_path, capsys):
 
 
 def test_the_server_s_script_moves_the_recordings_off_the_card(tmp_path, monkeypatch):
-    """tools/card.sh fetch: a boot leaves the card once data/ has it, his map and the boot count stay, and a boot that
+    """tools/card.sh move-recordings: a boot leaves the card once data/ has it, his map and the boot count stay, and a boot that
     could not be fetched whole stays with everything else. The mounting is a stand-in; the rest is the script."""
     here = tmp_path / "bin"
     here.mkdir()
@@ -499,16 +499,16 @@ def test_the_server_s_script_moves_the_recordings_off_the_card(tmp_path, monkeyp
     data = DATA[0]
     env = {**os.environ, "CARD": str(card), "DATA": str(data), "PYTHON": sys.executable, "KILO_CARD_FLAGS": "--force-dir"}
 
-    def script(what: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["bash", str(REPO / "tools" / "card.sh"), what], env=env, capture_output=True, text=True)
+    def script(*what: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(REPO / "tools" / "card.sh"), *what], env=env, capture_output=True, text=True)
 
     # Without a command, or with one it does not know, it prints its help and touches nothing.
     before = {f.name: f.read_bytes() for f in (card / "kilorec").iterdir()}
-    for what in ("", "wirte"):
-        r = script(what)
-        assert r.returncode == 2 and "tools/card.sh write" in r.stdout and "set -euo" not in r.stdout
+    for what in ((), ("wirte-build",), ("move-recordings", "wirte-build")):
+        r = script(*what)
+        assert r.returncode == 2 and "tools/card.sh write-build" in r.stdout and "set -euo" not in r.stdout
     assert {f.name: f.read_bytes() for f in (card / "kilorec").iterdir()} == before and not list(data.iterdir()) and not (tmp_path / "unmounted").exists()
-    r = script("fetch")
+    r = script("move-recordings")
     assert r.returncode == 0, r.stdout + r.stderr
     assert (data / "rec-card-b4.krec").is_file() and (data / "rec-card-b5.krec").is_file()
     left = {f.name for f in (card / "kilorec").iterdir()}
@@ -520,7 +520,7 @@ def test_the_server_s_script_moves_the_recordings_off_the_card(tmp_path, monkeyp
     other, _ = trick_records(run_id=7)
     (card / "kilorec" / "b00005-s0000000.krc").write_bytes(blocks(other, boot=5))
     (card / "kilorec" / "b00005.log").write_text("2000 I another\n")
-    r = script("fetch")
+    r = script("move-recordings")
     assert r.returncode != 0 and (card / "kilorec" / "b00005-s0000000.krc").is_file(), r.stdout + r.stderr
     # (it says so last, and that no build is on the card)
     assert "NOT written" in r.stdout.splitlines()[-2], r.stdout

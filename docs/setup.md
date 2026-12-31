@@ -115,8 +115,8 @@ machine" above). It takes about five minutes.
    ```sh
    cd ~/kilo
    git checkout main && git pull
-   tools/card.sh all      # on the server
-   tools/card.sh write    # on the laptop
+   tools/card.sh move-recordings write-build    # on the server
+   tools/card.sh write-build                    # on the laptop
    ```
 
 3. Wait for the last two lines: **"WRITTEN: build ... is on the card."** and
@@ -128,12 +128,12 @@ machine" above). It takes about five minutes.
    green. He lies limp until a key is pressed.
 
 Both find the card by its name, build this checkout's two programs, write
-them, read them back and unmount. `write` leaves his recordings on the card.
-`all` first moves them off it into `data/`: only on the server, because what
-shows the owner's home is kept only on the computer that copies them. His map
-always stays on the card. `tools/card.sh status` only looks,
-`tools/card.sh fetch` only moves the recordings (the server), and
-`tools/card.sh` alone prints this list and does nothing.
+them, read them back and unmount. `write-build` leaves his recordings on the
+card. `move-recordings` copies them into `data/` and then deletes them from
+the card: only on the server, because what shows the owner's home is kept
+only on the computer that copies them. His map always stays on the card.
+`tools/card.sh show` only looks, and `tools/card.sh` alone prints the
+commands and does nothing.
 
 What can go wrong:
 
@@ -147,7 +147,7 @@ What can go wrong:
 | green eyes, but no key works and he is not on the network | He stopped at the start. Bring the card back, open it, move `kilomap/map.kmap` off it to somewhere outside the repository, eject the card, try him again, and keep the file: it shows the fault. |
 | three purple flashes at a start | The battery is too low to program the board. Charge him and switch him on again. |
 
-To go back to an older build: `git checkout COMMIT`, `tools/card.sh write`,
+To go back to an older build: `git checkout COMMIT`, `tools/card.sh write-build`,
 then `git checkout main`. No older program is kept on the card.
 
 Afterwards, whenever there is time: `git add data && git commit` keeps the
