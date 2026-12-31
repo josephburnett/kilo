@@ -91,6 +91,9 @@ struct Footed {
   uint16_t sounded[Footing::kLooks] = {}, echoed[Footing::kLooks] = {};
   // ... and how many came from where a floor could answer from at all (Sounding::near): a floor is silent only when none did
   uint16_t neared[Footing::kLooks] = {};
+  // Since a hand last had him, of the looks between the shallowest and the steepest: whether each has been held from side
+  // to side at one stand (assume_readings readings), and whether one of them had the floor's echo over as many
+  bool between_tried = false, between_heard = false;
   uint32_t lifted = 0;           // Estimate::Heard::lifted as the last picture had it
   uint32_t mode_began = 0;       // ... and Estimate::Heard::mode_began
   bool astray = false;           // ... and whether he then knew where he is (Estimate::astray)

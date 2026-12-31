@@ -3014,3 +3014,14 @@ Where the code is not yet one path, one model and one stream.
       to what stands ahead for as long (the steep beam meets the floor 10 cm on).
     - To close: that leg, in `behaviour/explore.cpp` and `map/footing.cpp` (the assumption carried on by the echo under
       his head as he goes), with the made rooms' walls and tops; or the owner's word that assumed_mm may be larger.
+
+664. **After a fall he may take most of a minute to find himself.**
+     - Gap: eight made falls after 100 s of exploring, on the real neck: found after 2 to 48 s, 4 to 170 mm off; on the
+       frozen model 1 to 33 s. The build before took about a second in all of them. He stands and looks meanwhile; sight
+       moves him nowhere until he is found.
+     - Why: his map's 64 keyframes are full after some 45 s. From then on each new one pushes an old one out, and the
+       landmarks begun from it go with what they look like: of 632 landmarks he could be found by at 32 s, 292 are left
+       at 100 s (1020 and 564 before: he looked and walked less, so the map wore out later). Where he falls, few of
+       those left are in view.
+     - To close: the map's storage for more than one room (items 488, 519, 629), where a keyframe is kept for what only
+       it can recognise.

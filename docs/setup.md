@@ -104,6 +104,52 @@ kilo key show >> kernel/keys/authorized_keys
 Commit the line, rebuild and install the kernel. The private key stays in
 `~/.config/kilo/host_key`.
 
+## Put a new build on the card, by hand
+
+On the server, in a shell. It takes about five minutes.
+
+1. Switch Kilo off, take the card out, put it in the server's reader.
+2. Run:
+
+   ```sh
+   cd ~/kilo
+   git checkout main && git pull
+   tools/card.sh
+   ```
+
+3. Wait for the last line: **"The card is unmounted: you can take it out."**
+   Just above it stands `Written: build ...`. If it says anything else, see
+   below; nothing is deleted from the card unless it is safely copied first.
+4. Put the card in Kilo, lay him flat, switch him on. His eyes stay dark for
+   some seconds, may go steady white while the board is programmed, then turn
+   green. He lies limp until a key is pressed.
+
+The script moves his recordings into `data/`, leaves his map on the card,
+builds this checkout's two programs, writes them, reads them back and
+unmounts. `tools/card.sh status` only looks; `tools/card.sh fetch` only moves
+the recordings.
+
+What can go wrong:
+
+| It says or does | Do this |
+|---|---|
+| `No card: is it in the reader?` | Take the card out and in again, wait five seconds, run it again. `lsblk -o NAME,LABEL` shows `BOOTFS` when the server sees it. |
+| `can't find LABEL=...` | The card's name differs from the line in `/etc/fstab`. `lsblk -o NAME,LABEL` shows its name; put that after `LABEL=` in the line with `/mnt/kilo-card`. |
+| `STILL MOUNTED` | Something has a file on it open: close it, then `umount /mnt/kilo-card`. |
+| the build stops with an error | The card still has the build it had. `git status` shows whether files were changed; a clean `main` builds. |
+| green eyes, but no key works and he is not on the network | He stopped at the start. Bring the card back, `mount /mnt/kilo-card`, move `kilomap/map.kmap` somewhere else, `umount /mnt/kilo-card`, try him again, and keep the file: it shows the fault. |
+| three purple flashes at a start | The battery is too low to program the board. Charge him and switch him on again. |
+
+To go back to an older build: `git checkout COMMIT`, `tools/card.sh`, then
+`git checkout main`. No older program is kept on the card.
+
+Afterwards, whenever there is time: `git add data && git commit` keeps the
+recordings, and what they teach is worked out by (ten minutes and more)
+
+```sh
+PYTHONPATH=mind .venv/bin/python -m kilo.logs refresh
+```
+
 ## The SD card
 
 The Pi boots `kernel7.img` from a FAT card. The card also holds the board's

@@ -39,7 +39,10 @@ def others(data: bytes) -> list[tuple]:
     """Every record that is not of the camera, of a line of text or a block's own first (where the blocks begin depends on
     how much is recorded): when, what kind, its bytes."""
     r = recording.Recording(data)
-    return [(i["t_us"], i["kind"], i["msg"], i["seq"], r.bytes[i["at"]:i["at"] + i["len"]])
+    # (a SET_HEAD without its rate: the head goes where his posture has it at the rate of his looks, and that rate goes by
+    # the camera's exposure while sight is in use: the one thing of his body's keys that the camera changes)
+    rate = P.SetHead.SIZE - 2
+    return [(i["t_us"], i["kind"], i["msg"], i["seq"], r.bytes[i["at"]:i["at"] + (rate if i["kind"] == K.TX and i["msg"] == P.MsgId.SET_HEAD else i["len"])])
             for i in r.items if i["kind"] not in (*OF_SIGHT, K.START)]
 
 

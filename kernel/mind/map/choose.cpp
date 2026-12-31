@@ -140,7 +140,11 @@ struct Scorer {
     // Down at the floor: one look from side to side, the echo taken on the way (the floor he knows from where he stands
     // is not kept for long: this is what renews it, at every stand). What it is worth: the ground between his feet and
     // where each way would hear the floor that is not floor he knows now.
-    for (int look = 0; look < Footing::kLooks; look++) {
+    // While he does not know where he is, only after he has looked level each way: what he could find himself by stands
+    // round about him, a floor has little of it, and no foot goes anywhere until he has.
+    bool level_first = false;
+    for (int p = 0; e.astray() && p < kPans; p++) level_first = level_first || !out->looked[p][0].any;
+    for (int look = 0; look < Footing::kLooks && !level_first; look++) {
       const int t = look + 1, steep = Footing::kLooks - 1;
       const auto& fn = body.numbers.loops.footing;
       Sweep sweep;

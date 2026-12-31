@@ -115,6 +115,14 @@ def _core_fault(r: dict[str, Any]) -> str:
     return f"{core} has FAILED ({how}, in {stage}): nothing runs on it until the next start; all else goes on"
 
 
+def _exposure_set(r: dict[str, Any]) -> str | None:
+    """What came of setting the camera's exposure: said when it did not go as asked (each picture's is in EXPOSURE)."""
+    return {"REFUSED": f"camera: the sensor did not answer the exposure asked ({r['tries']} writes so far)",
+            "DIFFERS": f"camera: the sensor read back another exposure than asked ({r['tries']} writes so far)",
+            "GAVE_UP": "camera: the mind has given up setting the exposure: the sensor chooses it until the next start",
+            "OWN_LEFT": "camera: the sensor chooses the exposure"}.get(r["result"])
+
+
 def _act(r: dict[str, Any]) -> str:
     """What the exploring mode did (kernel/mind/behaviour/explore.h)."""
     what = low(r["act"])
@@ -239,7 +247,7 @@ def _event(r: dict[str, Any]) -> str | None:
 WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
     "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "HARD_LANDING": _landing, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
-    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file, "ACT": _act, "OFF_FEET": _off_feet, "CORE_FAULT": _core_fault,
+    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file, "ACT": _act, "OFF_FEET": _off_feet, "CORE_FAULT": _core_fault, "EXPOSURE_SET": _exposure_set,
     "START": lambda r: None,
     "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
     "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),

@@ -434,6 +434,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     out->lifted = e.heard.lifted;
     for (int k = 0; k < Footing::kLooks; k++) f.heard_share[k] = 0, f.looked[k] = false, f.looked_at[k] = 0;
     f.answers = f.silent = f.wide = f.smooth = false;
+    out->between_tried = out->between_heard = false;
   }
   const bool stepped = ahead != 0 || d_fabs(turned) >= n.still_deg * kRad;
   if (stepped) {
@@ -462,6 +463,10 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     if (!f.wide && echo.any && echo.look == 0 && sure) f.wide = true, f.smooth = false;
     // ... and smooth where that look, held from side to side at this stand, has had not one echo of the floor.
     if (!f.wide && echo.look == 0 && out->sounded[0] >= n.assume_readings && out->echoed[0] == 0) f.smooth = true;
+    if (echo.look > 0 && echo.look < kSteep) {
+      out->between_tried = out->between_tried || out->sounded[echo.look] >= n.assume_readings;
+      out->between_heard = out->between_heard || (echo.any && sure);
+    }
   }
   for (int i = 0; i < f.n;) {
     if (age(f, f.spot[i]) <= n.carry_most_mm) {
@@ -511,9 +516,12 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     // side to side at this stand and the floor answered it all the way: its echo in at least answer_share of the
     // readings, and no echo of it, or one from beyond, in no more than end_share of them. Where more of them got
     // none, the floor ends under his head: nothing is assumed at this stand, and he does not go past it.
+    // And only where the look between the two has been tried and has never had the floor's echo: a floor that answers
+    // that one is no smooth one, and a shallow look that heard nothing there looked past its end, over an edge or a
+    // corner he was set down before. On such a floor he goes by what he hears alone.
     const double looked = out->sounded[kSteep], beyond = looked - out->neared[kSteep];
     const bool never = !f.answers && out->neared[kSteep] == 0;
-    const bool below = heard_near(f) && out->echoed[kSteep] >= n.answer_share * looked && beyond <= n.end_share * looked;
+    const bool below = heard_near(f) && out->between_tried && !out->between_heard && out->echoed[kSteep] >= n.answer_share * looked && beyond <= n.end_share * looked;
     if ((never || below) && !stepped && stands(body, e) && out->sounded[kSteep] >= n.assume_readings && out->assumed_at != f.carried) {
       const double about = n.assumed_mm, back = num.params.leg_lb_mm + about, half = num.params.leg_w_mm / 2.0 + about;
       const double corner[4][2] = {{about, half}, {about, -half}, {-back, half}, {-back, -half}};

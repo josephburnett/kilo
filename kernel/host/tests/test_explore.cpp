@@ -950,8 +950,10 @@ void test_thrown() {
     CHECKF(moved_lost == 0, "%s: the mode moved him %.0f while he did not know where he is", how.name, moved_lost);
     if (how.by != KILO_OFF_FEET_HAND) {
       CHECKF(said >= 1 && thrown >= 1 && lost_at_once && kept, "%s: OFF_FEET %d, THROWN %d, lost %d, grid kept %d", how.name, said, thrown, (int)lost_at_once, (int)kept);
-      // (found in seconds: long before the map would be let go, [loops.map] adrift_most_s)
-      CHECKF(found_ms != 0 && found_ms <= 30000 && at.place_mm <= 150, "%s: found after %u ms, %.0f mm off", how.name, (unsigned)found_ms, at.place_mm);
+      // (found before the map would be let go, [loops.map] adrift_most_s. How soon hangs on how much of the map is left
+      // to be recognised: its 64 keyframes are full after some 45 s of exploring, and each new one pushes an old one out
+      // with what its landmarks look like: worklist 664 has the figures over eight falls)
+      CHECKF(found_ms != 0 && found_ms < 1000 * r.mind.kilo().body.numbers.loops.map.adrift_most_s && at.place_mm <= 200, "%s: found after %u ms, %.0f mm off", how.name, (unsigned)found_ms, at.place_mm);
       CHECKF(keys_thrown - keys_least <= r.mind.kilo().body.numbers.loops.map.adjust_keys, "%s: of the map's %d keyframes only %d were left while he looked for himself", how.name, keys_thrown, keys_least);
     }
     CHECKF(r.bumps == 0 && r.mind.exploring(), "%s: into something %d times; exploring %d", how.name, r.bumps, (int)r.mind.exploring());

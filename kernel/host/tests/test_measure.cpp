@@ -567,10 +567,16 @@ void test_head_sweep_in_the_mind() {
   Rig r(cfg());
   r.start();
   r.stand();
+  // (the head is held where his posture has it, said again while it stands: what must not change is where it is asked)
+  const auto asked = [&] {
+    const Goal* g = r.mind.link().goal(KILO_MSG_SET_HEAD);
+    return g != nullptr ? std::string((const char*)g->payload, g->len) : std::string();
+  };
+  const std::string before = asked();
   const size_t heads = r.body.count(KILO_MSG_SET_HEAD);
   const char* why = r.mind.laptop_trick("head_sweep");
   r.run_ms(300);
-  CHECKF(why != nullptr && !r.mind.sweeping() && r.body.count(KILO_MSG_SET_HEAD) == heads, "no camera: %s", why ? why : "begun");
+  CHECKF(why != nullptr && !r.mind.sweeping() && asked() == before, "no camera: %s", why ? why : "begun");
   CHECK(r.mind.sweep_look({20, -10, 15, 1}));
   r.run_ms(200);
   const auto sent = r.body.of(KILO_MSG_SET_HEAD);

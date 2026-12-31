@@ -11,8 +11,10 @@ kernel/host/tests/test_flash.cpp; both together in kernel/host/test.sh."""
 from __future__ import annotations
 
 import json
+import os
 import random
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,7 @@ from built import MAGIC
 from test_flight import T0, blocks, log, trick_records
 
 MARK = P.HOST_UPDATE_MARKER.encode()
+REPO = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
@@ -473,6 +476,45 @@ def test_fetch_layout_and_analysis(tmp_path, capsys):
     assert d["had"] == [4] and not d["written"]
     assert {p.name: p.read_bytes() for p in out_dir.iterdir()} == before and len(before) == 4  # and index.json
     assert json.loads(before["index.json"])["boots"][0]["fetched_by"] == "card"
+
+
+def test_the_server_s_script_moves_the_recordings_off_the_card(tmp_path, monkeypatch):
+    """tools/card.sh fetch: a boot leaves the card once data/ has it, his map and the boot count stay, and a boot that
+    could not be fetched whole stays with everything else. The mounting is a stand-in; the rest is the script."""
+    here = tmp_path / "bin"
+    here.mkdir()
+    for name, does in (("mountpoint", "exit 0"), ("umount", f'echo "$1" >> {tmp_path}/unmounted'), ("sync", "exit 0")):
+        (here / name).write_text(f"#!/bin/sh\n{does}\n")
+        (here / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{here}:{os.environ['PATH']}")
+    card = make_card(tmp_path)
+    (card / "kilorec").mkdir()
+    (card / "kilomap").mkdir()
+    (card / "kilomap" / "map.kmap").write_bytes(b"his map")
+    records, _ = trick_records(run_id=3)
+    for boot in (4, 5):
+        (card / "kilorec" / f"b{boot:05d}-s0000000.krc").write_bytes(blocks(records, boot=boot))
+        (card / "kilorec" / f"b{boot:05d}.log").write_text("1000 I hello\n")
+    (card / "kilorec" / "b00005.known").write_text("")  # the marker of a boot that is on the card too
+    data = DATA[0]
+    env = {**os.environ, "CARD": str(card), "DATA": str(data), "PYTHON": sys.executable, "KILO_CARD_FLAGS": "--force-dir"}
+
+    def script(what: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(REPO / "tools" / "card.sh"), what], env=env, capture_output=True, text=True)
+
+    r = script("fetch")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (data / "rec-card-b4.krec").is_file() and (data / "rec-card-b5.krec").is_file()
+    left = {f.name for f in (card / "kilorec").iterdir()}
+    assert "b00005.known" in left and not any(n.endswith((".krc", ".log")) for n in left)
+    assert (card / "kilomap" / "map.kmap").read_bytes() == b"his map"
+    assert (tmp_path / "unmounted").read_text().split() == [str(card)]
+    # Another recording under a number data/ has already: nothing is deleted.
+    other, _ = trick_records(run_id=7)
+    (card / "kilorec" / "b00005-s0000000.krc").write_bytes(blocks(other, boot=5))
+    (card / "kilorec" / "b00005.log").write_text("2000 I another\n")
+    r = script("fetch")
+    assert r.returncode != 0 and (card / "kilorec" / "b00005-s0000000.krc").is_file(), r.stdout + r.stderr
 
 
 def test_fetch_and_status_refuse_a_foreign_folder(tmp_path, capsys):
