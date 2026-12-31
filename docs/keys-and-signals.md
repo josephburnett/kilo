@@ -132,8 +132,13 @@ always notices. Wherever the floor he knows ahead is short he walks slower, and 
 A floor that gives his sensor no echo at all, however he looks, he walks on anyway, on assumption: after one steep look
 from side to side that hears nothing he takes the ground 15 cm about his feet as floor, walks a leg of some 8 cm or
 turns, and looks again. On such a floor nothing holds him at an edge: he would walk off a table whose top gives no
-echo. The recording says each time that the ground was assumed and not heard. Once the floor under him has answered a
-steep look he no longer assumes anything, until a hand has lifted him or his servos were off.
+echo. The recording says each time that the ground was assumed and not heard.
+
+**A smooth hard floor or table top is the same.** It answers only the steepest look, and that echo is of the ground
+under his own head: it says nothing of the ground beside, behind or a step ahead of him. When the two flatter looks
+have heard nothing he walks and turns there on assumption too. He stops where the ground under his head ends, and
+nothing else holds him at an edge. In made runs a foot went off such a table in about one run of three. Only on a top
+that answers his flatter looks does he go by what he hears alone. On a table, keep a hand right at him.
 
 He turns on the spot only where the floor he knows holds all four feet through the turn; a turn may be less than he
 wanted. On a floor he knows by hearing alone that is seldom: his sensor cannot hear the ground where his hind feet

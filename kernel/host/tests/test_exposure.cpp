@@ -141,6 +141,8 @@ void test_pictures_that_do_not_answer() {
          "%zu sets", sets.size());
   int deaf = 0;
   for (const auto& l : left) deaf = std::max(deaf, (int)l.v.deaf);
+  // (the frame is its own length again: his pictures would come at a half or a quarter of the rate for the rest of the boot)
+  CHECKF(sets.back().v.frame_lines == s.body.numbers.model.camera.frame_lines, "given back with a frame of %u lines", (unsigned)sets.back().v.frame_lines);
   CHECKF(deaf >= s.body.numbers.loops.light.deaf_changes && s.worker->control() == KILO_EXPOSE_RESULT_GAVE_UP, "%d not answered", deaf);
   const uint32_t writes = s.camera.writes;
   s.frames(20);

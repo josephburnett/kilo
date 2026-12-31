@@ -129,7 +129,7 @@ void Worker::set_camera(uint32_t seq, uint32_t left_us) {
   if (control_ == KILO_EXPOSE_RESULT_SET && set.control == 0) control_ = KILO_EXPOSE_RESULT_OWN_LEFT;
   if (control_ == KILO_EXPOSE_RESULT_SET && (fails_in_row_ >= (uint32_t)set.tries || light_.deaf >= (uint32_t)set.deaf_changes)) giving_up_ = true;
   bool gave_up = false;
-  if (giving_up_ && (registers_.by_hand == 0 || camera::sensor::own(camera_, &left_us)))
+  if (giving_up_ && (registers_.by_hand == 0 || camera::sensor::own(camera_, (uint32_t)numbers_.model.camera.frame_lines, &left_us)))
     giving_up_ = false, gave_up = true, control_ = KILO_EXPOSE_RESULT_GAVE_UP, said_own_ = false;
   const bool write = control_ == KILO_EXPOSE_RESULT_SET && !giving_up_ && registers_.lines_q4 != 0 && light_.ask.lines_q4 != 0 &&
                      !camera::sensor::same(light_.ask, registers_);

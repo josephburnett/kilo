@@ -250,9 +250,12 @@ void Mind::attach_camera(camera::Camera& c) {
 void Mind::behaviour_mode(uint8_t asker) { req_.mode(KILO_ACTIVITY_BEHAVIOUR, behaviour_active(), asker); }
 
 double Mind::look_dps() const {
-  const double own = KILO_HEAD_SPEED_DPS;
-  const uint32_t gathered = exposed_ != nullptr ? exposed_->gathered_us() : 0;
-  return gathered == 0 ? own : d_min(own, kilo_.body.numbers.loops.explore.look_blur_share * vision::follow_dps(kilo_.body, gathered));
+  // While sight is in use, as fast as the light his pictures need lets points be followed. Else what light there is has no
+  // say in how he moves (in a dim room his head would take many seconds to come up, and the distance sensor is on it): the
+  // same calm rate always, a look's in a lit room.
+  const auto& loops = kilo_.body.numbers.loops;
+  const uint32_t gathered = kilo_.now.sight.in_use() && exposed_ != nullptr ? exposed_->gathered_us() : 0;
+  return d_min(KILO_HEAD_SPEED_DPS, loops.explore.look_blur_share * vision::follow_dps(kilo_.body, gathered != 0 ? gathered : (uint32_t)(loops.light.turn_least_ms * 1000)));
 }
 
 void Mind::attach_vision(vision::Worker& v, bool own_core) {

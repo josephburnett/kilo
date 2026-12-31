@@ -509,12 +509,15 @@ def test_the_server_s_script_moves_the_recordings_off_the_card(tmp_path, monkeyp
     assert "b00005.known" in left and not any(n.endswith((".krc", ".log")) for n in left)
     assert (card / "kilomap" / "map.kmap").read_bytes() == b"his map"
     assert (tmp_path / "unmounted").read_text().split() == [str(card)]
+    assert "No build was written" in r.stdout and r.stdout.rstrip().endswith("you can take it out.")
     # Another recording under a number data/ has already: nothing is deleted.
     other, _ = trick_records(run_id=7)
     (card / "kilorec" / "b00005-s0000000.krc").write_bytes(blocks(other, boot=5))
     (card / "kilorec" / "b00005.log").write_text("2000 I another\n")
     r = script("fetch")
     assert r.returncode != 0 and (card / "kilorec" / "b00005-s0000000.krc").is_file(), r.stdout + r.stderr
+    # (it says so last, and that no build is on the card)
+    assert "NOT written" in r.stdout.splitlines()[-2], r.stdout
 
 
 def test_fetch_and_status_refuse_a_foreign_folder(tmp_path, capsys):

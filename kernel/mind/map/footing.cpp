@@ -451,7 +451,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
       out->sounded[echo.look]++, out->echoed[echo.look] = (uint16_t)(out->echoed[echo.look] + echo.any), out->neared[echo.look] = (uint16_t)(out->neared[echo.look] + echo.near);
     // It does answer: the steepest look has its echo (little else can stand where that is expected), or a shallower one
     // has had it over as many readings at one stand as a silent floor is assumed after (nothing that stands is so wide).
-    // Nothing is assumed of it any more.
+    // What was assumed of it is let go; what may still be assumed of a smooth one is below.
     const bool sure = echo.look == kSteep ? answers(num, f, kSteep) : out->echoed[echo.look] >= n.assume_readings;
     if (!f.answers && echo.any && sure) {
       f.answers = true;

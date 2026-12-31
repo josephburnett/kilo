@@ -3025,3 +3025,19 @@ Where the code is not yet one path, one model and one stream.
        those left are in view.
      - To close: the map's storage for more than one room (items 488, 519, 629), where a keyframe is kept for what only
        it can recognise.
+
+665. **An echo that is not quite his floor's makes the middle look count as silent.**
+     - Gap: ground is assumed on a smooth floor only when the middle look had no echo of his own floor
+       (`map/footing.cpp` between_heard); an echo from where a floor could answer, but outside the learned window, does
+       not count as one. A top that answers from another distance than the floor the window was learned on is then taken
+       for smooth.
+     - Why: he would assume ground on a table he could have heard. Counting every such echo may leave him standing still
+       on a smooth floor instead: which it is on real floors nobody knows.
+     - To close: the slow nod (`kilo measure nod`) on two floors and a table: what the middle look reads on each.
+
+666. **The guard's furthest floor echo at a shallow angle rests on angles never recorded.**
+     - Gap: the floor's echo is learned from one boot with the beam 49 to 60 degrees down. With the head only a little
+       down the guard takes readings out to about 45 cm for the floor, where it was about 20.
+     - Why: a thing 20 to 45 cm off is seen late while his head is on its way up. The near limit, where he stops, is as
+       it was, and with the head level nothing changed.
+     - To close: the slow nod's readings between level and 49 degrees.

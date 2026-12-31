@@ -69,9 +69,10 @@ uint8_t set(Camera& bus, const Setting& ask, const Exposure& now, uint32_t* left
   return ok ? KILO_EXPOSE_RESULT_SET : KILO_EXPOSE_RESULT_REFUSED;
 }
 
-bool own(Camera& bus, uint32_t* left_us) {
+bool own(Camera& bus, uint32_t frame_lines, uint32_t* left_us) {
   uint32_t now = 0;
-  return read_n(bus, kOwn, 1, left_us, &now) && write_n(bus, kOwn, 1, now & ~(uint32_t)(kExposureByHand | kGainByHand), left_us);
+  return write_n(bus, kFrameLines, 2, frame_lines, left_us) && read_n(bus, kOwn, 1, left_us, &now) &&
+         write_n(bus, kOwn, 1, now & ~(uint32_t)(kExposureByHand | kGainByHand), left_us);
 }
 
 }  // namespace sensor

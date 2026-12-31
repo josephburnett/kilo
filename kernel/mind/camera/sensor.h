@@ -43,7 +43,7 @@ bool read(Camera& bus, uint16_t line_ns, uint32_t* left_us, Exposure* out);
 // judges (same()).
 uint8_t set(Camera& bus, const Setting& ask, const Exposure& now, uint32_t* left_us);
 // The sensor's own automatics on again.
-bool own(Camera& bus, uint32_t* left_us);
+bool own(Camera& bus, uint32_t frame_lines, uint32_t* left_us);  // (and its frame frame_lines long again)
 // What a setting comes to in the registers: whole lines, within the frame, the gain within what it has.
 Setting taken(const Setting& ask);
 inline bool same(const Setting& ask, const Exposure& read) {
