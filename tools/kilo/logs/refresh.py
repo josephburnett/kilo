@@ -6,8 +6,9 @@ recordings folder (default its data/), brought up to date in one step after ever
 2. **what each boot shows** (``DIR/learned.json``) and **what the model learns from all of them** (protocol/learned.toml):
    the stages of ``[learning]`` in protocol/streams.toml, run by kilo.logs.learning, with what each learned number rests on and
    what it leaves of a boot it was not learned from (``[evidence]``). The tables (the battery, what he has been shown to do)
-   are written each time. A single number that the recordings put elsewhere, further than its tolerance and from
-   ``[loops.evidence]`` ``boots_min`` boots or more, is told, and written with ``--write``. The battery table is refused when the
+   are written each time, and so is what a learned number is said to come from (``[model.about]``). A single number that the
+   recordings put elsewhere, further than its tolerance and from ``[loops.evidence]`` ``boots_min`` boots or more, is told, and
+   written with ``--write``. The battery table is refused when the
    recordings are behind it (a new card or pack: ``kilo log battery --card-reset`` or ``--new-pack``); an estimate that leaves
    more of the boots left out than when it was last written is told and refused (``--accept NUMBER`` takes it).
 
@@ -246,10 +247,20 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         res.stale.append("the battery table, its bounds or the limits in protocol/learned.toml are not what the recordings give")
         res.lines += [*_battery_lines(old, d.learned), *_limit_lines(old, d.learned)] or ["learned.toml: its layout changed"]
     new, written = d.learned, []
-    bodies = learning.Kept.read(d.kept).bodies
+    bodies, abouts = learning.Kept.read(d.kept).bodies, kilo_spec.load(new)["model"]["about"]
     for o in d.shows:
         rule = learning.ruled(o.row(bodies), None, o)
-        if not rule.differs or o.refused:
+        if o.refused:
+            continue
+        if not rule.differs:
+            # (the number stands; what it is said to come from is a tool's text as [evidence] is, and goes with the recordings)
+            about = o.number.removeprefix("model.")
+            if o.sets and o.value is not None and rule.enough and abouts.get(about, ("", "", ""))[2].startswith("LEARNED:"):
+                worded = about_set(new, about, o.source())
+                if worded != new:
+                    res.stale.append(f"what [model.about] says {about} comes from is not what the recordings show")
+                    res.lines.append(f"{o.number}: where it comes from: {o.source()}")
+                    new = worded
             continue
         line = _show_line(o)
         if not rule.enough:

@@ -149,6 +149,30 @@ def test_the_refresh_writes_a_single_number_only_with_write_and_then_has_nothing
     assert not res.stale and not res.wrote and learned.read_text() == text
 
 
+def test_what_a_learned_number_is_said_to_come_from_goes_with_the_recordings(tmp_path, monkeypatch):
+    """The recordings say the number the spec has, of other boots than its text names: the text is stale, and is written like
+    the evidence; the number stays as it was. A number that a person set keeps that person's text."""
+    learned_, by_hand = "walk_yaw_dps", "walk_ground_frac"
+    was = kilo_spec.load()["model"]["about"]
+    assert was[f"travel.{learned_}"][2].startswith("LEARNED:") and not was[f"travel.{by_hand}"][2].startswith("LEARNED:")
+
+    def shows(text):
+        out = []
+        for key in (learned_, by_hand):
+            told = float(toml_get(text, "model.travel", key))
+            out.append(_turn(key, told, {"36": told, "37": told}, text, 0.2, n=77))
+        return out
+    res, learned = _refreshed(tmp_path, monkeypatch, shows, write=False)
+    assert any(f"travel.{learned_}" in s for s in res.stale) and not any(by_hand in s for s in res.stale)
+    res, _ = _refreshed(tmp_path, monkeypatch, shows)
+    text = learned.read_text()
+    about = kilo_spec.load(text)["model"]["about"]
+    assert about[f"travel.{learned_}"][2] == f"LEARNED: {shows(text)[0].source()}" and about[f"travel.{by_hand}"] == was[f"travel.{by_hand}"]
+    assert toml_get(text, "model.travel", learned_) == toml_get(kilo_spec.LEARNED.read_text(), "model.travel", learned_)
+    res, _ = _refreshed(tmp_path, monkeypatch, shows)
+    assert not res.stale and learned.read_text() == text
+
+
 def test_a_number_that_leaves_more_of_a_boot_left_out_is_told_and_not_written(tmp_path, monkeypatch):
     """Two boots that agree, then a third far off them: the mean moved, and it tells a boot left out worse than when it was
     written. It is kept as it was until somebody takes it."""
