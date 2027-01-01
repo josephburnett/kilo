@@ -1,0 +1,49 @@
+kilo-body-result 1
+outcome: flashed
+image: build f8e523d3 size 26508 crc32 53bb82ef
+error: NONE
+why: flashed build f8e523d3; the body's HELLO after it reports build f8e523d3 reset FLASHED
+body before: build f256cb4e
+body after: build f8e523d3 reset FLASHED
+battery: 8300 mV at rest
+mind: build f8e523d3, 9320 ms after the link came up
+log:
+  0.704 I SD: FAT partition mounted in 538 ms (card 537 ms; the main loop waited)
+  0.718 I boot flash check: the body runs build f256cb4e, the card has build f8e523d3 (26508 bytes), battery 8300 mV at rest: flashing
+  0.718 I emmc: Found a valid version 4.xx SD card
+  0.721 I event WATCHDOG arg=0 epoch=7
+  0.724 I camera: the first frame at 0.918 s, 72 ms after its start: 640x480, seq 11
+  0.726 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+  0.742 I event LINK_RESTORED arg=0 epoch=7
+  0.773 I card: kilorec/ has 7 files (100569 KB) of earlier boots; this is boot 61
+  0.773 I card: room for 16384 MB of recordings; 0% of it is boots nobody has fetched (after boot 59)
+  0.868 I flash: build f8e523d3, 26508 bytes, 208 pages; the body ran f256cb4e
+  0.869 D flash: resetting (attempt 1)
+  1.070 D flash: syncing (attempt 1)
+  1.121 W PL011 line errors: break 2 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1614 of 2047
+  1.475 I flash: optiboot in sync 506 ms after release (attempt 1)
+  1.480 D flash: programming (attempt 1)
+  5.657 I flash: programmed 208 pages in 4181 ms
+  5.657 D flash: verifying (attempt 1)
+  8.850 I flash: verified 208 pages, 7374 ms in all
+  8.903 I link disconnected
+  8.903 I link connected
+  8.903 D flash: booting (attempt 1)
+  8.903 I body lost (no telemetry for 300 ms)
+  8.955 D PARAM_GET seq=85: no answer, retry 1
+  9.006 D PARAM_GET seq=86: no answer, retry 2
+  9.056 D PARAM_GET seq=87: no answer, retry 3
+  9.107 W PARAM_GET: no answer after 4 tries
+  9.107 W board ask: PARAM_GET param=6 answered=0 status=OK
+  9.122 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 1614 of 2047
+  9.157 D PARAM_GET seq=90: no answer, retry 1
+  9.208 D PARAM_GET seq=91: no answer, retry 2
+  9.259 D PARAM_GET seq=92: no answer, retry 3
+  9.310 W PARAM_GET: no answer after 4 tries
+  9.310 W board ask: PARAM_GET param=7 answered=0 status=OK
+  9.361 D PARAM_GET seq=95: no answer, retry 1
+  9.411 D PARAM_GET seq=96: no answer, retry 2
+  9.425 W body rebooted: new HELLO (reset cause FLASHED)
+  9.425 I HELLO proto 3.9 build f8e523d3 reset FLASHED caps 0x1f epoch 6
+  9.426 I flash: done in 8557 ms: HELLO build f8e523d3 reset FLASHED
+  9.426 I body flashed from the SD card (boot): build f8e523d3, HELLO build f8e523d3 reset FLASHED
