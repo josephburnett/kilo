@@ -327,6 +327,10 @@ struct Estimate {
 
 // The share of his feet's push he goes when nothing says which gait pushes: the middle of the model's.
 double model_share(const ModelNumbers& n);
+// Whether his feet can push him so: a share of their push no further off the model's than [loops.map] gate_sd deviations
+// of it. A map whose size says otherwise (Estimate::share) is not that long, whoever said so: no source may set it
+// there, and a file that has it is not loaded.
+bool share_holds(const ModelNumbers& n, double share);
 
 // One picture. The numbers are the body's ([loops.map]; the lens, [model.camera]).
 void step(const state::Body& body, const Seen& seen, const Adjusted& adjusted, Estimate* e);

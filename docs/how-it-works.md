@@ -1256,7 +1256,11 @@ same on Kilo and over a recording. Its state is where he is and the map.
   millimetres" (his steps at the model's share), and one more number says
   how long a map millimetre is. Only what knows a real length sets it: the
   camera's height over landmarks on the floor, and the distance sensor
-  along its beam. Everything said in real millimetres carries that
+  along its beam. The sensor says it only while he knows where he is, and
+  only of landmarks of the map he is in: lost, what the beam meets is not
+  what the map has before him. And nobody may set a size that would have
+  his feet push him a share no floor gives (`share_holds`); a saved map of
+  such a size is not loaded. Everything said in real millimetres carries that
   number's uncertainty. Nothing tells the estimator which gait pushes him,
   so it begins from the middle of the gaits' shares; how far a push
   carries him in the map is learned from each stretch between two

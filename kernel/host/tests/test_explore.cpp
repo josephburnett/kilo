@@ -379,6 +379,39 @@ void test_thrown_with_nothing_placed() {
   }
 }
 
+// ---- who may say how large the map is -------------------------------------------------------------------------------
+// Boot 60: lost, the distance sensor's readings were held against landmarks that were not before him, and reading by
+// reading the map shrank to nothing. Four landmarks stand 2 m ahead in the beam: a reading near that sets the size when he
+// knows where he is; lost it does not, nor do landmarks of a map he is adrift in, nor a reading no push of his feet allows.
+void test_what_sets_the_size() {
+  static const map::Adjusted none = {};
+  static const vision::Tracks tracks = [] { vision::Tracks t = {}; t.say = vision::TracksSay::OK; return t; }();
+  state::Where how;
+  state::Moment m;
+  engine::posture_moment(KILO_POSTURE_STAND, &m);
+  state::body_attitude(body(), 0, 0, &how);
+  how.height = state::height_of(body(), m, how.pitch, how.roll);
+  const struct { const char* name; double mm; bool lost, adrift, moves; } cases[] = {
+      {"he knows where he is", 1700, false, false, true}, {"lost", 1700, true, false, false}, {"adrift in the map", 1700, false, true, false}, {"out of all reason", 200, false, false, false}};
+  for (const auto& c : cases) {
+    auto e = std::make_unique<map::Estimate>();
+    map::Seen s;
+    s.view = map::view_of(body(), how, {0, 0}), s.level = true, s.tracks = &tracks, s.dt_s = 1.0 / 15, s.frame = 1;
+    map::step(body(), s, none, e.get());
+    e->key[0].used = true, e->key[0].id = 1, e->key[0].view = s.view;
+    for (int i = 0; i < 4; i++) {
+      map::Landmark& l = e->landmark[i];
+      l.flags = (uint8_t)(map::Landmark::kUsed | map::Landmark::kPlaced), l.key = 0, l.track = map::kNoTrack, l.id = (uint16_t)(i + 1);
+      l.m[0] = l.m[1] = 0, l.m[2] = 1, l.rho = 1 / 2000.f, l.var = l.rho * l.rho * 0.01f;
+    }
+    e->pushed = 10 * body().numbers.loops.map.scale_push_mm, e->scale = 1, e->scale_var = c.mm < 1000 ? 1 : 0.04;
+    e->lost = c.lost, e->adrift = c.adrift;
+    s.frame = 2, s.range = true, s.range_mm = c.mm;
+    map::step(body(), s, none, e.get());
+    CHECKF((std::fabs(e->scale - 1) > 0.01) == c.moves, "%s: a reading of %.0f mm took the size from 1 to %.3f", c.name, c.mm, e->scale);
+  }
+}
+
 // ---- the owner's kind of floor ------------------------------------------------------------------------------------------
 // A smooth floor as boot 58's recording has the owner's: it answers only a beam 50 degrees and more below level, reads what
 // the rule of the floor's echo says, and a quarter of its echoes come some waves late. Walls 1.5 m off, nothing near. What he
@@ -441,6 +474,7 @@ struct Table {
   double beyond_wide = 600;  // ... this wide: a wall; 80: a person's hand or leg
   double beyond_high = 300;  // ... and this high above the top; 40: lower than his level look sees from near, in the beam only when he looks down
   double step = 0;        // the ground beyond the top's edges lies this far below it: a step down (0: the room's floor, far below)
+  bool unheard = false;  // set down where only the steep look meets the top: no reading tells it from a smooth floor (worklist 655)
 };
 const Table kTables[] = {
     {"middle, seed 9", 300, 330, 365, 365, 9, 5},
@@ -519,7 +553,7 @@ std::vector<Table> more_tables() {
       add(kind, "an edge " + std::to_string((int)slant) + " deg off his heading", t);
     }
     Table corner{"", 120, 330, 85, 365, 0, 4};
-    corner.slant = 45;
+    corner.slant = 45, corner.unheard = true;  // (the look between goes out over the corner)
     add(kind, "a corner straight ahead on the diagonal", corner);
     Table round{"", 200, 277, 265, 265, 0, 4};
     round.round = true;
@@ -609,13 +643,13 @@ void on_a_table(const Table& t) {
     // (with marks on the top he may go by those and need no assumption)
     CHECKF((assumed > 0 || !t.bare) && answered == 0 && heard_then == 0, "%s: ground on assumption in %d FOOTING, heard beside it in %d, the floor said to answer in %d", t.name, assumed, heard_then, answered);
     CHECKF(r.gone_mm > 0, "%s: on a floor that gives no echo he went %.0f mm", t.name, r.gone_mm);
-  } else if (t.steep == 0 || assumed == 0) {
+  } else if ((t.steep == 0 && !t.unheard) || assumed == 0) {
     // A top that answers every look down, or one on which nothing came to be assumed: nothing but what he hears lets a
     // foot go (whatever his steps carry him: beyond the recorded spread as well), and no foot leaves it.
     CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
     CHECKF(t.steep == 0 ? assumed == 0 : answered > 0, "%s: ground taken on assumption %d times, the floor said to answer in %d", t.name, assumed, answered);
   } else {
-    // A top that answers only a steep beam: what he hears is the ground under his head, and the ground his feet go on is
+    // A top that answers only a steep beam, or sounds so from where he was set down: what he hears is the ground under his head, and the ground his feet go on is
     // taken on assumption once that look has answered all across at a stand (the owner's decision: map/footing.cpp).
     // Said as it came out above; held to this: the floor was heard, and that ground was recorded as assumed.
     CHECKF(answered > 0, "%s: ground on assumption in %d FOOTING, the floor said to answer in %d", t.name, assumed, answered);
@@ -1670,6 +1704,7 @@ int main() {
       CASE(test_a_furnished_room),
       CASE(test_a_smooth_floor),
       CASE(test_thrown_with_nothing_placed),
+      CASE(test_what_sets_the_size),
       CASE(test_a_look_onto_something_near),
       CASE(test_a_box_is_moved),
       CASE(test_lost_and_found),

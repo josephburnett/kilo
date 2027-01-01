@@ -198,7 +198,7 @@ void scale_told(const ModelNumbers& n, Estimate* e, double z, double var, double
   // Until his steps have carried him some way the map's size is the camera's own swing on the neck, which is known
   // in real mm, and by as much as the scale is wrong that swing is taken wrong: the map would follow the scale it
   // is asked for. So nothing tells the scale before then.
-  if (e->pushed < n.loops.map.scale_push_mm) return;
+  if (e->pushed < n.loops.map.scale_push_mm || !share_holds(n, e->gain * z)) return;
   e->scale_from = from;
   least *= e->scale;
   if (e->scale_var <= least * least) return;
@@ -268,7 +268,8 @@ void range_against_map(const ModelNumbers& n, const Seen& s, const Camera& cam, 
   int in_beam = 0;
   for (int i = 0; i < kLandmarks; i++) {
     const Landmark& l = e->landmark[i];
-    if (!l.placed()) continue;
+    // (of the map he looks for himself in nothing says where it lies from him: only the piece he has made since counts)
+    if (!l.placed() || e->key[l.key].adrift != e->adrift) continue;
     const Camera& a = keys[l.key];
     float d[3];
     mul(a.R, l.m, d);
@@ -652,6 +653,8 @@ double model_share(const ModelNumbers& n) {
   const auto& t = n.model.travel;
   return (t.walk_ground_frac + t.trot_ground_frac + t.crawl_ground_frac) / 3;
 }
+
+bool share_holds(const ModelNumbers& n, double share) { return d_fabs(share - model_share(n)) <= n.loops.map.gate_sd * n.loops.map.share_sd; }
 
 Camera camera_at(double x, double y, double th, const View& v, double scale) {
   Camera c;
@@ -1057,7 +1060,8 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
     let_go = true;
   }
 
-  if (s.range && view) range_against_map(n, s, cam, keys, e);
+  // (lost, what the beam meets is not what the map has before the place he holds himself to be at)
+  if (s.range && view && !e->lost) range_against_map(n, s, cam, keys, e);
 
   // ---- a keyframe, when he has gone or turned enough or too little of the picture is in the map ----
   bool take = false;

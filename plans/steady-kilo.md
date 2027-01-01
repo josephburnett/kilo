@@ -4,6 +4,7 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
+- **Detour, first:** he explores without a step, because he thinks he is lost whenever his head turns (known-gaps 671). Then an independent review, and a build for Kilo.
 - **Now:** stage 2, the honest simulator. First find what it leaves out of his walking rock, then add the sensor's delay and noise.
 - **Then:** the recovery test, the same small known lean on Kilo and in the simulator, which the first gains (stage 3) are chosen on.
 - **Needed from you:** weighing him, the walks on free floor and the pushes, all in Todoist, for stage 4. They can happen any time.

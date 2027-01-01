@@ -328,6 +328,16 @@ void test_the_map_across_a_restart() {
   CHECK(!map::unpack(bent.data(), (uint32_t)bent.size(), e.get(), nullptr) && !e->loaded.any);
   const auto worker = std::make_unique<Mapped>(body());
   CHECK(!worker->begin_with(other.data(), (uint32_t)other.size()));
+  // nor one whose size cannot be: as boot 60 left on the card, shrunk to nothing, whole otherwise
+  const double none_long = 0.0001;
+  std::vector<uint8_t> shrunk = map;
+  std::memcpy(&shrunk[30], &none_long, sizeof none_long);
+  CHECK(map::unpack(shrunk.data(), (uint32_t)shrunk.size(), e.get(), nullptr) && e->loaded.scale == none_long);
+  FakeClock clock;
+  const auto takes = std::make_unique<map::Worker>(clock, body());
+  takes->begin(shrunk.data(), (uint32_t)shrunk.size());
+  takes->step();
+  CHECKF(takes->began() == KILO_MAP_FILE_EVENT_DAMAGED && takes->holds().keys == 0, "a shrunk map: event %d, %d keyframes", (int)takes->began(), (int)takes->holds().keys);
 }
 
 }  // namespace

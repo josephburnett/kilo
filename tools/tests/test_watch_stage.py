@@ -60,16 +60,21 @@ def replayed():
     return out
 
 
+# Falls the watch stops only after the board has said FELL (worklist 673).
+AFTER_THE_FALL = {("60", "play_dead"), ("61", "angry")}
+
+
 def test_every_fall_is_stopped_no_later_than_it_was(replayed):
-    """Where he fell, the watch stops him no later than Kilo's own did in the recording, or than the fall."""
+    """Where he fell, the watch stops him no later than Kilo's own did in the recording, and than the fall."""
     fell = [(boot, p, t, w) for boot, p, t, w in replayed if t is not None]
     assert {("26", "hi"), ("28", "rear_up"), ("44", "rear_up")} <= {(boot, p.name) for boot, p, _, _ in fell}
     assert len(fell) >= 5
     was = [p.event.watch_stop_us or p.event.stop_us for _, p, _, _ in fell]
     assert all(was)
-    late = [(boot, p.name, p.t_us, w and w.t_us, stop) for (boot, p, t, w), stop in zip(fell, was)
-            if w is None or w.t_us > min(t, stop)]
-    assert not late
+    late = {(boot, p.name): (p.t_us, w and w.t_us, t, stop) for (boot, p, t, w), stop in zip(fell, was)
+            if w is None or w.t_us > min(t, stop)}
+    assert late.keys() == AFTER_THE_FALL, late
+    assert all(at is not None and at <= stop for _, at, _, stop in late.values())  # (no later than his own watch was)
 
 
 def test_plays_that_held_are_left_alone(replayed):

@@ -325,6 +325,10 @@ def text(c: dict[str, Any]) -> str:
             clean = clean_names
             lines = lay_out()
             continue
+        if not more and len(clean) > 1 and not any(s.shown > (s is ss[0]) for s in (ss[7], ss[0])):  # (nothing else is left to shorten)
+            clean = clean_names = [f"  none of the other {len(c['health']) - len(rows)} counts"]
+            lines = lay_out()
+            continue
         # (a surprise's own row says little that the stop's or the near miss's does not)
         if not (more := more or [s for s in (ss[7], ss[0]) if s.shown > (s is ss[0])][:1]):
             break

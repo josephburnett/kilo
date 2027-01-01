@@ -72,6 +72,15 @@ bool Worker::pack(uint64_t now_us) {
   return true;
 }
 
+// The card's file into the estimate. False: it says what cannot be (its numbers point outside the map, or the map is of a
+// size his feet cannot have pushed him over), and there is no map.
+bool Worker::take_file() {
+  if (!unpack(file_, begin_n_, &estimate_, &gridded_)) return false;
+  if (share_holds(numbers_, estimate_.loaded.gain * estimate_.loaded.scale)) return true;
+  renew(&estimate_), renew(&gridded_);
+  return false;
+}
+
 bool Worker::work(bool closed) {
   const auto& sight = numbers_.loops.sight;
   const uint64_t now = clock_.now_us(), kept = (uint64_t)sight.body_keep_ms * 1000u, wait = (uint64_t)sight.body_wait_ms * 1000u;
@@ -84,7 +93,7 @@ bool Worker::work(bool closed) {
     Stored s = stored(file_, begin_n_);
     if (begin_n_ == 0) s.event = none_;
     if (s.event == KILO_MAP_FILE_EVENT_LOADED && s.landmarks == 0) s.event = KILO_MAP_FILE_EVENT_NONE;  // (no landmark placed: no map)
-    if (s.event == KILO_MAP_FILE_EVENT_LOADED && !unpack(file_, begin_n_, &estimate_, &gridded_)) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
+    if (s.event == KILO_MAP_FILE_EVENT_LOADED && !take_file()) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
     notes_.put(KILO_WALK_RECORD_MAP_FILE, kilo_rec_map_file_t{s.event, s.version, s.keys, s.landmarks, s.bytes, s.crc});
     begun_ = true;
     count();
@@ -107,7 +116,7 @@ bool Worker::work(bool closed) {
       const Estimate::Heard heard = estimate_.heard;  // (what the body said last is no part of the map)
       grid_clear(estimate_.frame, &gridded_);
       if (gridded_.told.at) notes_.put(KILO_WALK_RECORD_GRID_AT, gridded_.told.a);
-      if (!unpack(file_, begin_n_, &estimate_, &gridded_)) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
+      if (!take_file()) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
       estimate_.heard = heard;
       adjusted_.serial = 0, adjusted_.adjusted = adjusted_.found = adjusted_.again = false;
       chosen_ = Chosen();

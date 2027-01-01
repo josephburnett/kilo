@@ -1969,7 +1969,9 @@ Where the code is not yet one path, one model and one stream.
       4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong. On boot 57 it read -0.48, and that was the
       neck, not the lens: with a neck tipped 48 degrees a pan moves the picture sideways by 0.57 of what an upright one would.
       Until the neck's numbers are in the model (item 595) that residual says nothing of the lens.
-    - Why: the focal length is the maker's number (item 72); 5% off is likely.
+    - Why: the focal length was the maker's number (item 72). The model now has what the turning head's pictures say, 6 % shorter.
+      The neck's shares are worked out with the lens held, and boots 56 to 59 keep the shares of the old one until a refresh
+      where their `TRACKS` are kept (the server) makes them anew.
     - To close: with the neck learned, the neck's fit by points over a slow sweep (`kilo.logs neck`, "the lens free"), held
       against the estimator run over the same recording with other focal lengths (`kilo.logs scores`' way); the one both agree
       on into `model.camera.focal`, the one number of the lens there is.
@@ -2145,10 +2147,12 @@ Where the code is not yet one path, one model and one stream.
       (`Mind::Body::walk`): one rule, two callers, neither a refused REQUEST.
     - To close: the guard's word inside `Requests::start_walk`.
 
-522. **The exploring mode has not run on Kilo.**
-    - Gap: `grid_now` took 6 us and `act_choose` 100 us on the server (budgets 3000 and 8000 us); on the Pi's core neither is
-      measured. What is around him is copied whole each picture (57 KB). C7 on Kilo starts a mode that walks.
-    - To close: the first exploring run: `TIMING` of both, `ACT`, `RANGE_GRID_RESIDUAL`.
+522. **The exploring mode has taken no step on Kilo.**
+    - Gap: in boots 60 and 61 all 53 of its acts were FIND: lost in 98 % of his pictures. The map's size had shrunk to nothing
+      (readings held against landmarks while he was lost), which is mended and has not run on Kilo; item 671 is what is left of it.
+      On the Pi `grid_now` takes 0.2 ms as a rule and `act_choose` 0.17; the worst were 159 and 14 ms (budgets 3 and 8),
+      all at one moment of a map without size. A walk of its own, with `ACT` and `RANGE_GRID_RESIDUAL` of it, is in no recording.
+    - To close: an exploring run on the mended build: `TIMING` of both, `ACT`, `RANGE_GRID_RESIDUAL`.
 
 523. **The made rooms he explores give the estimator tracks from the truth, not pictures.**
     - Gap: `tests/explore_rig.h` puts points of the room where the true lens has them; no picture is drawn and the front half
@@ -2943,6 +2947,9 @@ Where the code is not yet one path, one model and one stream.
       outside that strip is not, and a turn's swing is never heard. On the made tops that answer only steeply the
       feet that went off are counted in the tests' output (`kernel/host/tests/test_explore.cpp`, `on_a_table`).
       end_share is chosen from one boot's readings.
+    - A table's corner is such a floor to him: set down 85 mm before it on the diagonal, the steep look has its echo and the look
+      between goes out over the corner and has none, whatever the top. On the made top he then takes ground on assumption, and
+      with the live model's neck and lens a foot went 19 mm over the edge as he turned.
     - To close: the first runs on the wood floor: `FOOTING` (assumed, answers) against where he went; a table with a
       smooth top, with the owner beside it: where his feet were when the steep look first lost its echo.
 
@@ -3070,3 +3077,24 @@ Where the code is not yet one path, one model and one stream.
        their 2 deg band.
      - To close: the same small lean asked of him and of the dynamics, with the balance on, and the two answers held
        against each other; then the pushes by hand (`pushed_standing` in the plan).
+
+671. **His head turning, he is lost: what he knows lands further off than is allowed for.**
+     - Gap: boot 61 gone over again with the map's size mended: some 350 landmarks placed, and he is lost in some 70 to 80 % of
+       the pictures, though his feet had not moved. In 27 of the 29 times he is lost the landmarks are in the picture and land 20 to
+       90 px from their place as the head turns. `seen_px` (0.6) allows a track 2 px; held to 4 px, 2 % of the tracks miss where
+       43 % did, and he is lost half as much. The neck's numbers alone (`pan_scale`, `tilt_scale`, `late_ms`) do not mend it.
+     - Not shown: whether he is where he then says. A wide gate also hides a place that is wrong.
+     - To close: how far off the head's own turn leaves a landmark, measured from these boots and given to the gate as the view's
+       one uncertainty (all of a picture shares it), not as each track's own; then his place and heading over boot 61, where he
+       stood still, as the check, with `test_map`'s made runs.
+
+672. **Propped on his nose he has no way up.**
+     - Gap: after the angry trick in boot 61 he was on end, nose down 63 degrees, and every way to a stand was refused ("no step
+       leads from there"): he went limp and a hand put him down. The righting knows his back and his sides.
+     - To close: a way down from on end, made on the model, or going limp and then the righting from how he comes to lie.
+
+673. **Two falls are stopped only once he has fallen.**
+     - Gap: in boot 60's play_dead and boot 61's angry trick the watch's stop comes after the board's FELL. The angry trick is
+       expected nose down about 30 degrees there, so its room was still wide when he went over.
+     - To close: what the watch held against the model in the second before each, and whether the model's own pose could hold
+       at all; the two then leave `AFTER_THE_FALL` (`tools/tests/test_watch_stage.py`).

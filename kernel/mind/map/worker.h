@@ -95,6 +95,7 @@ class Worker : public stream::Worker {
   void tell(const Estimate::Told& told);
   void count();
   bool pack(uint64_t now_us);
+  bool take_file();
   AdjustWork adjust_work_;
   Gridded gridded_;
   Chosen chosen_;

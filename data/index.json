@@ -6961,6 +6961,459 @@
    "laptop_clock": null,
    "notes": "",
    "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b60.log": 181174,
+    "rec-card-b60.krec": 10797760,
+    "run-b60-105s-trick-17.krec": 86636,
+    "run-b60-112s-trick-18.krec": 73375,
+    "run-b60-117s-trick-19.krec": 117626,
+    "run-b60-121s-trick-20.krec": 132142,
+    "run-b60-130s-trick-21.krec": 74645,
+    "run-b60-132s-trick-22.krec": 127207,
+    "run-b60-137s-trick-23.krec": 107793,
+    "run-b60-140s-trick-24.krec": 70996,
+    "run-b60-147s-trick-25.krec": 175879,
+    "run-b60-16s-trick-3.krec": 85761,
+    "run-b60-171s-trick-26.krec": 80714,
+    "run-b60-172s-walk-27.krec": 153748,
+    "run-b60-176s-trick-28.krec": 92123,
+    "run-b60-190s-trick-29.krec": 129249,
+    "run-b60-196s-trick-30.krec": 115274,
+    "run-b60-203s-trick-31.krec": 80909,
+    "run-b60-20s-trick-4.krec": 78390,
+    "run-b60-214s-trick-32.krec": 81919,
+    "run-b60-217s-trick-33.krec": 79175,
+    "run-b60-22s-trick-5.krec": 156261,
+    "run-b60-247s-trick-34.krec": 72447,
+    "run-b60-28s-trick-6.krec": 75113,
+    "run-b60-292s-trick-35.krec": 73380,
+    "run-b60-294s-walk-36.krec": 353382,
+    "run-b60-314s-walk-37.krec": 902761,
+    "run-b60-31s-trick-7.krec": 75270,
+    "run-b60-33s-trick-8.krec": 154451,
+    "run-b60-349s-walk-38.krec": 337245,
+    "run-b60-359s-walk-39.krec": 175479,
+    "run-b60-363s-trick-40.krec": 93375,
+    "run-b60-365s-trick-41.krec": 85346,
+    "run-b60-372s-trick-42.krec": 87190,
+    "run-b60-377s-trick-43.krec": 69781,
+    "run-b60-380s-trick-44.krec": 74824,
+    "run-b60-382s-trick-45.krec": 140118,
+    "run-b60-388s-trick-46.krec": 74343,
+    "run-b60-395s-trick-47.krec": 74799,
+    "run-b60-397s-trick-48.krec": 148152,
+    "run-b60-39s-trick-9.krec": 86000,
+    "run-b60-409s-trick-49.krec": 85429,
+    "run-b60-413s-trick-50.krec": 86415,
+    "run-b60-41s-trick-10.krec": 87608,
+    "run-b60-42s-walk-11.krec": 447329,
+    "run-b60-458s-trick-51.krec": 72415,
+    "run-b60-461s-trick-52.krec": 100266,
+    "run-b60-519s-trick-53.krec": 82743,
+    "run-b60-557s-trick-54.krec": 84944,
+    "run-b60-561s-trick-55.krec": 83518,
+    "run-b60-566s-trick-56.krec": 81252,
+    "run-b60-579s-trick-57.krec": 80415,
+    "run-b60-57s-walk-12.krec": 169243,
+    "run-b60-581s-trick-58.krec": 78554,
+    "run-b60-589s-trick-59.krec": 77793,
+    "run-b60-595s-trick-60.krec": 80592,
+    "run-b60-605s-trick-61.krec": 81591,
+    "run-b60-60s-trick-13.krec": 169938,
+    "run-b60-640s-trick-62.krec": 73943,
+    "run-b60-6s-trick-1.krec": 71063,
+    "run-b60-74s-trick-14.krec": 86078,
+    "run-b60-85s-walk-15.krec": 142042,
+    "run-b60-8s-walk-2.krec": 237098,
+    "run-b60-91s-trick-16.krec": 180577
+   },
+   "boot": 60,
+   "mind_build": "f256cb4e",
+   "options": [
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "f256cb4e",
+     "protocol": "3.9"
+    }
+   ],
+   "protocol": "3.9",
+   "started": null,
+   "started_from": null,
+   "duration_s": 643.8,
+   "battery_mv": {
+    "first": 8329,
+    "last": 8169
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7550,
+     "filtered_mv": 8159,
+     "at_s": 65.95,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 643.82,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8176,
+     "filtered_mv": 8169,
+     "last_move": "be_resting at 639.8 s",
+     "update": false
+    }
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 14,
+     "ended": {
+      "DONE": 14
+     }
+    },
+    {
+     "move": "trot forward",
+     "kind": "walk",
+     "plays": 2,
+     "ended": {
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "be_sitting",
+     "kind": "trick",
+     "plays": 16,
+     "ended": {
+      "DONE": 15,
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "alive_sit",
+     "kind": "trick",
+     "plays": 28,
+     "ended": {
+      "STOPPED": 11,
+      "DONE": 17
+     }
+    },
+    {
+     "move": "rear_up",
+     "kind": "trick",
+     "plays": 3,
+     "ended": {
+      "STOPPED": 3
+     }
+    },
+    {
+     "move": "trot right",
+     "kind": "walk",
+     "plays": 2,
+     "ended": {
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "pop",
+     "kind": "trick",
+     "plays": 4,
+     "ended": {
+      "DONE": 4
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 13,
+     "ended": {
+      "STOPPED": 11,
+      "DONE": 2
+     }
+    },
+    {
+     "move": "hi",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "PREEMPTED": 1
+     }
+    },
+    {
+     "move": "handshake",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "scratch",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "come_here",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "kick",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "high_five",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "walk back",
+     "kind": "walk",
+     "plays": 2,
+     "ended": {
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 4,
+     "ended": {
+      "DONE": 4
+     }
+    },
+    {
+     "move": "crawl forward",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "crawl left",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "walk forward",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "play_dead",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "PREEMPTED": 1
+     }
+    },
+    {
+     "move": "nod",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "pee_sit",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "PREEMPTED": 1
+     }
+    },
+    {
+     "move": "hug",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    }
+   ],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2027-01-01T05:49:13Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "card-b61-body-result.txt": 2871,
+    "card-b61-body.json": 137,
+    "kilo-card-b61.log": 30165,
+    "rec-card-b61.krec": 6355005,
+    "run-b61-16s-trick-1.krec": 84657,
+    "run-b61-301s-trick-2.krec": 199659,
+    "run-b61-316s-trick-3.krec": 87471,
+    "run-b61-349s-trick-4.krec": 75508
+   },
+   "boot": 61,
+   "mind_build": "f8e523d3",
+   "options": [
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "f256cb4e",
+     "protocol": "3.9"
+    },
+    {
+     "build": "f8e523d3",
+     "protocol": "3.9"
+    }
+   ],
+   "protocol": "3.9",
+   "started": null,
+   "started_from": null,
+   "duration_s": 353.2,
+   "battery_mv": {
+    "first": 8300,
+    "last": 8149
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7621,
+     "filtered_mv": 8124,
+     "at_s": 308.27,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 353.19,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8196,
+     "filtered_mv": 8149,
+     "last_move": "be_resting at 349.1 s",
+     "update": false
+    }
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 31,
+     "ended": {
+      "DONE": 29,
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "angry",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    }
+   ],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2027-01-01T05:49:13Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": [
+    {
+     "file": "observations/b61-explored-without-a-step.md",
+     "bytes": 612,
+     "source": "the owner, in conversation after the runs",
+     "play": "the exploring mode (C7), in this boot and twice in boot 60; the angry trick of its random draw"
+    }
+   ]
   }
  ],
  "sets": [

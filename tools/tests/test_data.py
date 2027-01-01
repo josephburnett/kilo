@@ -128,6 +128,7 @@ def test_the_refresh_writes_a_single_number_only_with_write_and_then_has_nothing
     finds nothing."""
     base = float(toml_get(kilo_spec.LEARNED.read_text(), "model.travel", "walk_yaw_dps"))
     row = learning.evidence()["model.travel.walk_yaw_dps"]
+    held = toml_get(kilo_spec.LEARNED.read_text(), "model.travel", "crawl_turn_yaw_dps")
 
     def shows(text):
         return [_turn("walk_yaw_dps", base + 0.34, {"30": base, "31": base + 0.68}, text, 0.48),
@@ -141,7 +142,7 @@ def test_the_refresh_writes_a_single_number_only_with_write_and_then_has_nothing
     text = learned.read_text()
     assert toml_get(text, "model.travel", "walk_yaw_dps") == f"{base + 0.34:.1f}"
     assert f'9 straight stretches in 2 boots: {base:+.1f} to {base + 0.68:+.1f} by boot, sd 0.5' in text
-    assert toml_get(text, "model.travel", "crawl_turn_yaw_dps") == "0.0"
+    assert toml_get(text, "model.travel", "crawl_turn_yaw_dps") == held
     e = learning.evidence(text)["model.travel.walk_yaw_dps"]
     assert (e["boots"], e["bodies"], e["n"]) == ([30, 31], [1], 9) and e["left_out"] == pytest.approx(0.68, abs=0.01)
     res, _ = _refreshed(tmp_path, monkeypatch, shows, write_model=True)

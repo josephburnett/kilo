@@ -2139,7 +2139,7 @@ ultrasonic_cone_deg = 15.0
 #   hidden_*         his face: the lower left corner, below a straight edge from the left side to the bottom. Nothing of the
 #                    room is seen there
 [model.camera]
-focal = 1.0045
+focal = 0.94
 centre = [0.5, 0.5]
 distortion = [0.0, 0.0]
 place_mm = [15.0, -18.0, 45.0]
@@ -2382,7 +2382,7 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "CHOSEN: estimate; to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
 "sensor.ultrasonic_place_mm" = ["the distance sensor's front from the neck: ahead, left, up", "mm", "CHOSEN: as far ahead as the outline's nose, which the walks at a wall are read with (learn/wall.cpp), level with the shoulder axles (88 mm up as he stands, where ultrasonic_height_mm has 80, taken low); to measure it: a ruler from the neck to the sensor (item 455)"]
 "sensor.ultrasonic_cone_deg" = ["how far off its axis the sensor still hears an echo", "deg", "CHOSEN: the usual reach of its kind; to measure it: a box moved into the beam from the side at a known distance until it reads (item 455)"]
-"camera.focal" = ["the lens's length, as a share of the picture's width", "", "GIVEN: 3.60 mm (its maker) over 640 pixels of 5.6 um, four of the sensor's (its driver's mode): 52.9 deg across; to be measured: item 72"]
+"camera.focal" = ["the lens's length, as a share of the picture's width", "", "MEASURED: roughly, by what the pictures the turning head made say of it, fitted with the neck (boots 58, 60, 61: 1352 pairs, sd 0.05 by boot; learn/neck.h). Its maker's 3.60 mm over 640 pixels of 5.6 um is 1.0045. To settle it: items 72, 492"]
 "camera.centre" = ["where the lens's axis meets the picture: shares of its width and height", "", "CHOSEN: the middle; to measure it: what landmarks miss by over the picture, a head move seen at its edges (item 72)"]
 "camera.distortion" = ["how far past a straight lens a ray lands: k1 of r^2, k2 of r^4", "", "CHOSEN: none; to measure it: what landmarks miss by towards the picture's corners (item 72)"]
 "camera.place_mm" = ["the lens from the neck: ahead, left, up", "mm", "CHOSEN: beside his right ear, where the owner says it looks out; to measure it: a ruler from the neck to the lens; near landmarks as he pans (item 72)"]
