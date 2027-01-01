@@ -17,8 +17,9 @@ test('the pane shows the goal and the steps of the plan', async ($, on) => {
     props: { title: 'Kilo', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
   })
   expect((await ui.find({ type: 'Text', text: /The goal itself/ }))?.text).toBe('The goal itself.')
-  expect((await ui.find({ type: 'Text', text: /first/ }))?.text).toBe('✓ first')
-  expect((await ui.find({ type: 'Text', text: /second/ }))?.text).toBe('▶ second')
+  expect((await ui.find({ type: 'Text', text: /first/ }))?.text).toBe('first')
+  expect((await ui.find({ type: 'Text', text: /second/ }))?.text).toBe('second')
+  expect((await ui.find({ type: 'Text', text: /▶/ }))?.text).toBe('▶')
   expect(Boolean(await ui.find({ type: 'Text', text: /third/ }))).toBe(true)
   expect(Boolean(await ui.find({ type: 'Text', text: /not shown/ }))).toBe(false)
   await ui.unmount()

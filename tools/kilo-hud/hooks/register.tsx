@@ -31,7 +31,8 @@ const plan = atom({ plugin: 'kilo-hud', key: 'plan' } as const, [] as PlanLine[]
   shape: 'plan-1',
 })
 
-const MARK = { done: '✓', now: '▶', next: '·' } as const
+const MARK = { done: '✓', now: '▶', next: '○' } as const
+const COLOR = { done: 'success', now: 'claude', next: 'inactive' } as const
 
 const section = (text: string, title: string): string[] =>
   (text.split(/^## /m).find(part => part.startsWith(title)) ?? '').split('\n').slice(1)
@@ -79,11 +80,10 @@ const ago = (now: number, then: number): string => {
   return `${Math.round(seconds / 60)} min ago`
 }
 
-const isUpdateReady = (state: Hud): boolean =>
-  state.isFound &&
-  state.mindBuild !== '' &&
-  state.repoHead !== '' &&
-  state.mindBuild !== state.repoHead
+const isBehind = (state: Hud): boolean =>
+  state.mindBuild !== '' && state.repoHead !== '' && state.mindBuild !== state.repoHead
+
+const isUpdateReady = (state: Hud): boolean => state.isFound && isBehind(state)
 
 const oneLine = (state: Hud): string => {
   if (!state.isFound) {
@@ -318,65 +318,59 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Progress, Text } = $.ui.resolve(e)
     const state = await read($, hud)
     const lines = await read($, plan)
     const now = await $.clock.now()
-    const said =
-      state.owner === 'unknown'
-        ? 'nothing yet (/kilo up or /kilo down)'
-        : `${state.owner === 'up' ? 'on, cable in' : 'off or unplugged'} (${ago(now, state.ownerAt)})`
+    const said = (name: string): string => lines.find(line => line.name === name)?.text ?? ''
+    const steps = lines.filter(line => line.kind === 'done' || line.kind === 'now' || line.kind === 'next')
+    const main = steps.filter(line => !line.isSub)
+    const done = main.filter(line => line.kind === 'done').length
+    const needed = said('Needed from you')
+    const isAsked = needed !== '' && !/^nothing/i.test(needed)
+    const isStale = isBehind(state)
 
     return (
-      <Box flexDirection="column">
-        {lines
-          .filter(line => line.kind === 'goal' || line.kind === 'named')
-          .map(line => (
-            <Box flexDirection="column" marginBottom={1}>
-              <Text bold>{line.name}</Text>
-              <Text>{line.text}</Text>
-            </Box>
-          ))}
-        {lines
-          .filter(line => line.kind !== 'goal' && line.kind !== 'named')
-          .map(line => (
-            <Text bold={line.kind === 'now'} dimColor={line.kind === 'done'}>
-              {line.isSub ? '   ' : ''}
-              {MARK[line.kind as keyof typeof MARK]} {line.text}
-            </Text>
-          ))}
-        <Text> </Text>
-        <Text bold>{state.isFound ? 'ON THE NETWORK' : 'NOT ON THE NETWORK'}</Text>
-        <Text dimColor>looked {ago(now, state.checkedAt)}, every 20 s</Text>
-        <Text> </Text>
-        <Text>You said: {said}</Text>
-        <Text>Address: {state.address || '?'}{state.isFound ? '' : ' (last seen)'}</Text>
-        <Text> </Text>
-        <Text bold>Mind (the Pi)</Text>
-        <Text>on Kilo: {state.mindBuild || '?'}</Text>
-        <Text>in the repository: {state.repoHead || '?'}</Text>
-        <Text>
-          {state.mindBuild === '' || state.repoHead === ''
-            ? 'update: unknown'
-            : state.mindBuild === state.repoHead
-              ? 'up to date'
-              : 'UPDATE READY to install'}
-        </Text>
-        <Text> </Text>
-        <Text bold>Last full reading</Text>
-        {state.statusAt === 0 ? (
-          <Text dimColor>none yet (/kilo refresh)</Text>
-        ) : (
-          <Box flexDirection="column">
-            <Text>mode: {state.mode || '?'}</Text>
-            <Text>battery: {state.batteryMv > 0 ? `${state.batteryMv} mV` : '?'}</Text>
-            <Text>body: {state.firmware || '?'}</Text>
-            <Text dimColor>read {ago(now, state.statusAt)}</Text>
+      <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column">
+          <Text bold color="suggestion">GOAL</Text>
+          <Text>{said('Goal')}</Text>
+        </Box>
+        <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1}>
+          <Text bold color="claude">WORKING ON NOW</Text>
+          <Text>{said('Now')}</Text>
+          <Text dimColor>{said('How it fits')}</Text>
+        </Box>
+        <Box flexDirection="column">
+          <Text bold color="suggestion">PLAN</Text>
+          {main.length > 0 && <Progress label="Big steps" value={done} max={main.length} valueText={`${done} of ${main.length} done`} color="success" />}
+          {steps.map(line => {
+            const kind = line.kind as keyof typeof MARK
+
+            return (
+              <Box paddingLeft={line.isSub ? 3 : 0} gap={1}>
+                <Text bold={kind === 'now'} color={COLOR[kind]}>{MARK[kind]}</Text>
+                <Text bold={kind === 'now'} dimColor={kind === 'done'}>{line.text}</Text>
+              </Box>
+            )
+          })}
+        </Box>
+        <Box flexDirection="column" borderStyle="round" borderColor={isAsked ? 'warning' : 'inactive'} paddingX={1}>
+          <Text bold color={isAsked ? 'warning' : 'success'}>FROM YOU</Text>
+          <Text>{needed}</Text>
+        </Box>
+        <Box flexDirection="column">
+          <Box gap={1}>
+            <Text color={state.isFound ? 'success' : 'inactive'}>●</Text>
+            <Text bold>{state.isFound ? 'Kilo is on the network' : 'Kilo is not on the network'}</Text>
           </Box>
-        )}
-        {state.statusError !== '' && <Text dimColor>status: {state.statusError}</Text>}
-        <Text> </Text>
-        <Text dimColor>/kilo up · /kilo down · /kilo refresh · /kilo close</Text>
+          {state.isFound && <Text>{state.address}{state.mode === '' ? '' : ` · ${state.mode}`}{state.batteryMv > 0 ? ` · ${(state.batteryMv / 1000).toFixed(2)} V` : ''}</Text>}
+          {state.isFound && state.mindBuild !== '' && (
+            <Text color={isStale ? 'warning' : 'success'}>{isStale ? `his build ${state.mindBuild} is not the newest code, ${state.repoHead}` : 'his build is the newest code'}</Text>
+          )}
+          {state.statusError !== '' && <Text color="error">{state.statusError}</Text>}
+          <Text dimColor>looked {ago(now, state.checkedAt)} · /kilo up · /kilo down · /kilo close</Text>
+        </Box>
       </Box>
     )
   })
