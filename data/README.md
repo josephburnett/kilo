@@ -7,8 +7,8 @@ today.
 
 ## Capturing
 
-On the server only: what shows the owner's home stays on the computer that
-fetches it. Pull first. Then fetch, before any update:
+On either computer: what shows the owner's home stays on the one that
+fetches it, outside the repository. Pull first. Then fetch, before any update:
 
 - With his SD card in the reader: `make move-recordings`, which also takes
   them off the card; then `make learn`.

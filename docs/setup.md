@@ -118,8 +118,7 @@ machine" above). It takes about five minutes.
    ```sh
    cd ~/kilo
    git checkout main && git pull
-   make move-recordings write-build    # on the server
-   make write-build                    # on the laptop
+   make move-recordings write-build
    ```
 
 3. Wait until it is back at the prompt, and look for the last two lines: **"WRITTEN: build ... is on the card."** and
@@ -133,8 +132,8 @@ machine" above). It takes about five minutes.
 `write-build` finds the card by its name, builds this checkout's two programs,
 writes them, reads them back and unmounts; his recordings stay on the card.
 `move-recordings` copies them into `data/` and then deletes them from the
-card: only on the server, because what shows the owner's home is kept only on
-the computer that copies them. His map always stays on the card. Given
+card. What shows the owner's home is kept only on the computer that copies
+them, in `~/kilo-logs`. His map always stays on the card. Given
 together, the recordings come first, and the build is written only when that
 went well. `make show-card` only looks. The work is in `tools/card.sh`.
 
@@ -219,7 +218,7 @@ the write is what tells Kilo which boots are fetched, and a card fetched
 only over the network fills up for him.
 
 To enlarge the partition of a card in use: move the recordings off it first
-(`make move-recordings`, on the server) and check that it names no boot it
+(`make move-recordings`) and check that it names no boot it
 could not copy, because the next step erases everything, his map too. Make one
 32 GB FAT32 partition labelled `BOOTFS` with any partition tool, then write
 it as the new, empty card it is, by the two commands above

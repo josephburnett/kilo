@@ -7,12 +7,12 @@
 #   tools/card.sh show                           what the card holds; nothing is changed
 #   tools/card.sh                                this help; nothing is changed
 #
-# On the laptop: write-build. On the server: move-recordings write-build. Each ends by unmounting the card.
+# Each ends by unmounting the card.
 #
 # A recording is deleted from the card only when data/ has that boot and the fetch reported no trouble. His map
 # (kilomap/) stays on the card. What the recordings teach is worked out another time: python -m kilo.logs refresh.
 # What of a recording his room could be drawn from is kept in ~/kilo-logs of the computer that fetches it, and only
-# there: so move them on the server only.
+# there.
 #
 # The card is found by its name (BOOTFS), wherever the desktop has mounted it; else it is mounted by /etc/fstab's line
 # for /mnt/kilo-card, or by udisksctl. CARD=DIR: it is mounted there. DATA=DIR: the recordings folder (default data/).

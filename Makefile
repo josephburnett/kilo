@@ -24,7 +24,7 @@ help:  ## this list; nothing is changed
 ##@ Kilo's card, in this computer's reader
 write-build:  ## put this checkout's build on the card; his recordings stay on it
 	@tools/card.sh write-build
-move-recordings:  ## copy his recordings into data/, then DELETE them from the card (the server)
+move-recordings:  ## copy his recordings into data/, then DELETE them from the card
 	@tools/card.sh move-recordings
 show-card:  ## what the card holds; nothing is changed
 	@tools/card.sh show
