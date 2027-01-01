@@ -1,0 +1,150 @@
+--- a/kernel/mind/map/estimate.cpp
++++ b/kernel/mind/map/estimate.cpp
+@@ -366,7 +366,7 @@
+     f.frame = a.found_frame, f.key = e->key[a.key_slot].id, f.alike = a.alike, f.held = a.held;
+     f.was_x = s32(e->x * e->scale * 10), f.was_y = s32(e->y * e->scale * 10), f.was_heading = s16(e->th / kRad * 100);
+     f.x = s32(a.x * e->scale * 10), f.y = s32(a.y * e->scale * 10), f.heading = s16(a.th / kRad * 100);
+-    f.lost = e->astray();
++    f.lost = e->seeking();
+     e->told.found = true;
+     // The piece of map he made while adrift hangs on a place that was never in the map: it is let go, and what he sees
+     // from here on is added to the map he was given, from where he is in it.
+@@ -497,7 +497,6 @@
+   e->lost = map, e->unheld = map ? (uint32_t)k.lost_pictures : 0;
+   e->stretch = Estimate::Stretch();
+   e->stretch.flags = KILO_MAP_RESIDUAL_FLAGS_LOST;
+-  e->P[0][0] += k.tossed_mm * k.tossed_mm, e->P[1][1] += k.tossed_mm * k.tossed_mm, e->P[2][2] += kPi * kPi;
+ }
+ 
+ // The stretch since the last keyframe, as its two residuals: his steps against sight, the gyro against sight.
+@@ -700,6 +699,15 @@
+   return true;
+ }
+ 
++// How far up or down a landmark first seen from camera `a` may land in camera `c`, px^2: the neck's doubt (neck_deg2_deg)
++// over the angle between the two ways of looking.
++float views_apart(const ModelNumbers& n, const Camera& a, const Camera& c) {
++  const auto& k = n.loops.map;
++  const float same = a.R[0][2] * c.R[0][2] + a.R[1][2] * c.R[1][2] + a.R[2][2] * c.R[2][2];
++  const double deg = d_min(d_sqrt(d_max(2 * (1 - (double)same), 0)) / kRad, k.view_apart_deg), px = kRad * n.model.camera.focal * kWide;
++  return (float)(k.view_sd_deg * deg * px * px);
++}
++
+ void Estimate::world(double* x_mm, double* y_mm, double cov[3][3]) const {
+   *x_mm = x * scale, *y_mm = y * scale;
+   in_world(*this, cov);
+@@ -749,6 +757,12 @@
+   const bool thrown = s.thrown && !e->thrown_now;
+   const uint8_t let_go_before = e->let_go;
+   if (thrown) thrown_off(n, e);
++  // (the piece he makes from here on begins where he comes to rest: in it that place is known exactly, as at a start. How
++  // far off he is in the map he had is what being adrift in it says, and a doubt of that size here would keep every
++  // landmark he sees from ever getting a distance)
++  if (s.thrown)
++    for (int i = 0; i < 3; i++)
++      for (int j = 0; j < Estimate::kStates; j++) e->P[i][j] = e->P[j][i] = 0;
+   e->thrown_now = s.thrown;
+ 
+   // ---- the picture against the map ----
+@@ -802,6 +816,12 @@
+       wide += (u - pu) * tu + (v - pv) * tv, wide2 += tu * tu + tv * tv;
+     }
+   }
++  // The neck turns the camera by about what it was told: how far off that leaves the way he looks sight then says.
++  if (view && e->last_level) {
++    double same = 0;
++    for (int i = 0; i < 3; i++) same += (double)s.view.A[i][2] * e->last_view.A[i][2];
++    e->P[2][2] += k.view_sd_deg * d_sqrt(d_max(2 * (1 - same), 0)) / kRad * kRad * kRad;
++  }
+   e->last_n = t.n, e->last_looks = s.looks != nullptr, e->last_level = view, e->last_view = s.view;
+   for (int i = 0; i < t.n; i++) {
+     const float u = t.of[i].x / 16.0f, v = t.of[i].y / 16.0f;
+@@ -827,6 +847,8 @@
+   for (int i = 0; i < kKeys; i++)
+     if (e->key[i].used) keys[i] = camera_at(e->key[i].x, e->key[i].y, e->key[i].th, e->key[i].view, e->scale);
+   Camera cam = camera_at(e->x, e->y, e->th, s.view, e->scale);
++  float apart[kKeys];
++  for (int i = 0; i < kKeys; i++) apart[i] = e->key[i].used ? views_apart(n, keys[i], cam) : 0;
+   const bool turning = s.dt_s > 0 && d_fabs(s.turned_rad) > k.drift_turn_dps * kRad * s.dt_s;
+   if (turning) e->stretch.turned = true;
+   const float noise = (float)(k.seen_px * k.seen_px), gate = (float)(k.gate_sd * k.gate_sd), base = (float)(k.depth_base_sd * k.depth_base_sd);
+@@ -861,7 +883,8 @@
+         // far a step of his moves one whose distance is not known hangs on that distance too: it helps to find
+         // where he is, but he is held to know his place no better for it. So the covariance is worked out as if such
+         // a landmark told his heading only, with what his place may do to it as noise (Rc); the answer with all of it.
+-        float R[3] = {noise + l.var * h.Jr[0] * h.Jr[0], l.var * h.Jr[0] * h.Jr[1], noise + l.var * h.Jr[1] * h.Jr[1]};
++        const float seen = noise + apart[l.key];
++        float R[3] = {noise + l.var * h.Jr[0] * h.Jr[0], l.var * h.Jr[0] * h.Jr[1], seen + l.var * h.Jr[1] * h.Jr[1]};
+         if (!l.placed()) {  // (every way, not along that line alone: the line itself is only as good as his place)
+           const float any = kUnknown * l.rho * l.rho * (h.Jr[0] * h.Jr[0] + h.Jr[1] * h.Jr[1]);
+           R[0] += any, R[2] += any;
+@@ -951,7 +974,8 @@
+       if (h.in && landing(body, keys[l.key], cam, l.m, l.rho, &pu, &pv, h.Jc, nullptr, h.Jr)) {
+         h.ru = h.u - pu, h.rv = h.v - pv;
+         // its distance, as a filter of one number: his own place's uncertainty is noise to it
+-        float S[3] = {noise + l.var * h.Jr[0] * h.Jr[0], l.var * h.Jr[0] * h.Jr[1], noise + l.var * h.Jr[1] * h.Jr[1]}, Si[3];
++        const float seen = noise + apart[l.key];
++        float S[3] = {noise + l.var * h.Jr[0] * h.Jr[0], l.var * h.Jr[0] * h.Jr[1], seen + l.var * h.Jr[1] * h.Jr[1]}, Si[3];
+         for (int a = 0; a < 3; a++)
+           for (int b = 0; b < 3; b++) {
+             const float p = (float)e->P[a][b];
+@@ -1025,10 +1049,10 @@
+   // ---- lost, or not; which keyframe he hangs on ----
+   // Lost once too few landmarks hold for lost_pictures; no longer once enough placed ones do: those of the map he
+   // had, when he finds himself in it again (FOUND), or those of the piece he has made since.
+-  // A picture counts only against a map that has landmarks: with none placed there is nothing to be lost in, and he is where
+-  // his steps have him from where he began.
++  // A picture counts only against a map that has landmarks (adrift: the piece he makes): with none placed there is nothing
++  // to be lost in, and he is where his steps have him from where he began.
+   bool mapped = false;
+-  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed();
++  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed() && e->key[e->landmark[i].key].adrift == e->adrift;
+   e->unheld = !mapped || in >= k.held_min ? 0 : e->unheld + 1;
+   if (e->unheld >= (uint32_t)k.lost_pictures) e->lost = true;
+   if (!mapped) e->lost = false;
+@@ -1049,6 +1073,8 @@
+   bool let_go = e->let_go != let_go_before;  // (thrown with nothing placed: thrown_off)
+   // (by the clock, whatever the pictures show: in a dark room none can be held against it, and he would wait for good)
+   e->adrift_s = e->adrift && !s.thrown ? e->adrift_s + s.dt_s : 0;
++  e->sought_s = !e->adrift || s.thrown ? 0 : e->sought_s + (view ? s.dt_s : 0);
++  e->sought = e->sought_s >= k.adrift_seek_s;
+   if (e->adrift && e->adrift_s >= k.adrift_most_s) {
+     for (int i = 0; i < kKeys; i++) {
+       if (!e->key[i].used) continue;
+--- a/protocol/model.toml
++++ b/protocol/model.toml
+@@ -1341,6 +1341,8 @@
+ # floor and the distance sensor say how long one really is.
+ [loops.map]
+ seen_px = 0.6                  # px of the working picture: how far off its place a track is (one standard deviation)
++view_sd_deg = 0.03              # deg: which way the camera looks is known to this, from one way of looking to another: what the neck's turn, his attitude and the lens leave unknown, shared by all he saw from there
++view_apart_deg = 12.0           # deg: ... all of it between two pictures that look this far apart, less between nearer ones, which are wrong alike
+ seen_like = 20                 # at most this many tracks count as saying something each of its own: what all of a picture's share (the lens, the attitude) does not average away
+ gate_sd = 3.5                  # a track this many standard deviations off where its landmark should land is not the landmark: a wrong match, or a thing that moved
+ soft_sd = 1.5                  # from here on a track counts for less (Huber)
+@@ -1386,6 +1388,7 @@
+ range_min = 3                  # landmarks in the beam that must lie at one distance (to range_sd_pct) for the reading to say how large the map is
+ look_bits = 48                 # of the 256 bits of a look this many may differ for two to be the same thing ...
+ look_lead_bits = 16            # ... and the next best must differ by this many more
++adrift_seek_s = 15.0            # s: adrift, he looks round this long, by pictures that show something, before he goes by the piece of map he makes: a look each way takes some ten. CHOSEN
+ adrift_most_s = 120.0          # s: adrift in a map he began with (the card's) or had before something threw him for this long, by the clock, he lets it go and the piece he has made since is his map. CHOSEN (item 569)
+ no_card_s = 5.0                # s: no card for this long since it was first asked for: he begins without one, with no map (a card that comes later has its map read then). CHOSEN: longer than the card takes to answer after the power comes on
+ save_every_s = 30               # s: the map goes onto the card when a keyframe was taken, no more often than this (and when he goes limp or into maintenance)
+@@ -2139,7 +2142,7 @@
+ #   hidden_*         his face: the lower left corner, below a straight edge from the left side to the bottom. Nothing of the
+ #                    room is seen there
+ [model.camera]
+-focal = 0.94
++focal = 1.0045
+ centre = [0.5, 0.5]
+ distortion = [0.0, 0.0]
+ place_mm = [15.0, -18.0, 45.0]
+@@ -2382,7 +2385,7 @@
+ "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "CHOSEN: estimate; to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
+ "sensor.ultrasonic_place_mm" = ["the distance sensor's front from the neck: ahead, left, up", "mm", "CHOSEN: as far ahead as the outline's nose, which the walks at a wall are read with (learn/wall.cpp), level with the shoulder axles (88 mm up as he stands, where ultrasonic_height_mm has 80, taken low); to measure it: a ruler from the neck to the sensor (item 455)"]
+ "sensor.ultrasonic_cone_deg" = ["how far off its axis the sensor still hears an echo", "deg", "CHOSEN: the usual reach of its kind; to measure it: a box moved into the beam from the side at a known distance until it reads (item 455)"]
+-"camera.focal" = ["the lens's length, as a share of the picture's width", "", "MEASURED: roughly, by what the pictures the turning head made say of it, fitted with the neck (boots 58, 60, 61: 1352 pairs, sd 0.05 by boot; learn/neck.h). Its maker's 3.60 mm over 640 pixels of 5.6 um is 1.0045. To settle it: items 72, 492"]
++"camera.focal" = ["the lens's length, as a share of the picture's width", "", "GIVEN: 3.60 mm (its maker) over 640 pixels of 5.6 um, four of the sensor's (its driver's mode): 52.9 deg across; to be measured: item 72"]
+ "camera.centre" = ["where the lens's axis meets the picture: shares of its width and height", "", "CHOSEN: the middle; to measure it: what landmarks miss by over the picture, a head move seen at its edges (item 72)"]
+ "camera.distortion" = ["how far past a straight lens a ray lands: k1 of r^2, k2 of r^4", "", "CHOSEN: none; to measure it: what landmarks miss by towards the picture's corners (item 72)"]
+ "camera.place_mm" = ["the lens from the neck: ahead, left, up", "mm", "CHOSEN: beside his right ear, where the owner says it looks out; to measure it: a ruler from the neck to the lens; near landmarks as he pans (item 72)"]
