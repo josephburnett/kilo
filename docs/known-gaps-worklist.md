@@ -3152,13 +3152,16 @@ Where the code is not yet one path, one model and one stream.
      - To close: where the thing lies from him is known better than where either lies in the map: the room kept from what he
        sees from where he stands now by what that is unsure of, not by his place's.
 
-676. **Lifted to another room, one keyframe of it may stay in the map he had.**
-     - Gap: 60 made lifts into another room: in 5 one keyframe of the new room stays in the old one's map until that is let go. Lost with
-       nothing of it in view for `adrift_seek_s` he goes by a piece of his own, as when thrown, and what he took since sight lost him
-       is dropped; this one he took before he was lost, and what it began held him for a picture, so it counts as from before.
-     - Ruled out: counting him lost from the last picture tied by landmarks to all before it. None stays then (0 of 60), but where the
-       floor answers steeply only or never he explores a fifth to two fifths as far, since a fast look round breaks that tie too.
-     - To close: what of a break is explained by his own head's turn (item 671), so that only the rest counts as one.
+676. **Carried to another room, what he sees there may still go into the map he had.**
+     - Gap: kept level, and he not turned: in 3 of 20 made carries the landmarks he begins in the new room hold him before he has missed
+       those he had for `lost_pictures`; he is never lost, nothing says he is elsewhere, and both rooms are one map (6 to 47 keyframes
+       in two minutes). In the other 17 he goes by a piece of his own, most within 15 s. Rocked in the hand on the way, one
+       keyframe of the new room stays in the old map in 5 of 60, taken in the moment before he was lost.
+     - Ruled out: counting what he has taken from the last picture tied by landmarks to all before it. It takes the one keyframe
+       out (0 of 60) and none of the 3 in 20, and where the floor answers steeply only or never he explores a fifth to two fifths
+       as far, since a fast look round breaks that tie too.
+     - To close: that all he followed is gone from one picture to the next while his head hardly turned is a reading nothing takes.
+       With his own head's turn explained (item 671) it would say he was moved.
 
 677. **Slid by a hand as he walks, he goes on over floor he knew before.**
      - Gap: his steps carry the floor he knows along, and sight is asked only where he stands. In made rooms, slid by 50 mm in the middle of

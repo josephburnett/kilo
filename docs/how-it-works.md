@@ -1293,7 +1293,8 @@ same on Kilo and over a recording. Its state is where he is and the map.
   nothing from before holds, he can only be elsewhere (a hand carried him
   level into another room, and nothing of his body said it): he is then
   adrift in that map as if thrown, by the same path, and what he took
-  into it since sight lost him is dropped from it.
+  into it since sight lost him is dropped from it. It rests on his being lost:
+  when what he begins there holds him at once, nothing says it.
 - Thrown. A fall, a hand that lifts him, a trick and a get-up move him in
   ways his steps do not explain. The mind says so from what he is and who
   has his body (`OFF_FEET`: one more stream the estimator takes), and from
