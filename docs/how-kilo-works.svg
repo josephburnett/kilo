@@ -1,0 +1,395 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1940 1275" role="img" aria-labelledby="title">
+<title id="title">How Kilo works: his sensors feed the board and the mind, which work out where he is and what he wants; each move is planned, checked, balanced and sent to his servos, and recordings improve the model</title>
+<style>
+text{fill:#13242e;font-family:Overpass,"Segoe UI",Helvetica,Arial,sans-serif}
+.panel{fill:none;stroke:#9fb9c2;stroke-width:2}.b rect{fill:#fff;stroke:#9fb9c2;stroke-width:1.5}
+.bt{font-size:17px;font-weight:600}.bd{font-size:15px}.zt{font-size:19px;font-weight:700}.pt{font-size:17px;font-weight:700}
+.e path{fill:none;stroke-width:3.5}.e text{font-size:15px;font-weight:600}
+.read path{stroke:#0a5f8c}.act path{stroke:#c20d6b}.learn path{stroke:#8f4613;stroke-dasharray:9 6}
+.read text{fill:#0a5f8c}.act text{fill:#c20d6b}.learn text{fill:#8f4613}
+</style>
+<rect width="1940" height="1275" fill="#bfe3ee"/>
+<defs><marker id="m-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0a5f8c"/></marker>
+<marker id="m-act" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c20d6b"/></marker>
+<marker id="m-learn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8f4613"/></marker>
+</defs>
+<rect class="zone" x="380" y="250" width="270" height="770" rx="14" style="fill:#f3dcc4"/>
+<text class="zt" x="395" y="282">The board in his body</text>
+<rect class="zone" x="730" y="40" width="1195" height="980" rx="14" style="fill:#fbfbf2"/>
+<text class="zt" x="750" y="70">The mind: a Raspberry Pi</text>
+<rect class="zone" x="740" y="1062" width="1185" height="190" rx="14" style="fill:#dfeed6"/>
+<text class="zt" x="765" y="1092">The computer, after a run</text>
+<text class="zt" x="30" y="70">Kilo and his senses</text>
+<g transform="translate(30 655)"><ellipse cx="146" cy="208" rx="135" ry="7" fill="#13242e" opacity=".18"/>
+<path d="M52 92C20 84 8 52 22 18" fill="none" stroke="#8a5426" stroke-width="11" stroke-linecap="round"/>
+<g stroke="#7a4820" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M78 118L54 160L76 202"/><path d="M186 118L164 160L186 202"/></g>
+
+<g stroke="#c98d4f" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M62 118L40 160L60 204"/><path d="M204 118L182 160L204 204"/></g>
+
+<g fill="#5b3415"><circle cx="62" cy="118" r="5"/><circle cx="40" cy="160" r="5"/><circle cx="204" cy="118" r="5"/><circle cx="182" cy="160" r="5"/></g>
+
+<rect x="44" y="76" width="174" height="48" rx="12" fill="#d9a066"/>
+<path d="M44 108h174v4a12 12 0 0 1-12 12H56a12 12 0 0 1-12-12z" fill="#b87a3d"/>
+<rect x="76" y="58" width="104" height="18" rx="3" fill="#2f7d4f"/>
+<rect x="88" y="50" width="22" height="9" fill="#26323a"/>
+<rect x="122" y="47" width="44" height="12" fill="#aeb9bd"/>
+
+<path d="M166 52C196 20 206 26 226 30" fill="none" stroke="#eef2f2" stroke-width="5"/>
+<path d="M206 84L228 62" stroke="#b87a3d" stroke-width="18"/>
+<path d="M208 30L214 2L236 20zM256 20L278 2L284 30z" fill="#b87a3d"/><rect x="204" y="18" width="84" height="62" rx="16" fill="#d9a066"/>
+<path d="M204 62h84v2a16 16 0 0 1-16 16h-52a16 16 0 0 1-16-16z" fill="#b87a3d"/>
+<circle cx="227" cy="48" r="14" fill="#aeb9bd"/><circle cx="265" cy="48" r="14" fill="#aeb9bd"/><circle cx="227" cy="48" r="9" fill="#26323a"/><circle cx="265" cy="48" r="9" fill="#26323a"/><circle cx="246" cy="28" r="6" fill="#26323a"/><circle cx="244" cy="26" r="2" fill="#fff"/></g>
+<rect class="panel" x="750" y="85" width="410" height="230" rx="10"/>
+<text class="pt" x="765" y="112">Sight</text>
+<rect class="panel" x="1240" y="85" width="670" height="230" rx="10"/>
+<text class="pt" x="1255" y="112">Where he is and what is around him</text>
+<rect class="panel" x="750" y="385" width="570" height="255" rx="10"/>
+<text class="pt" x="765" y="412">What Kilo is now: one shared state</text>
+<rect class="panel" x="1420" y="385" width="490" height="400" rx="10"/>
+<text class="pt" x="1435" y="412">What he wants next</text>
+<g class="e read">
+<path d="M330 130H750" marker-end="url(#m-read)"/><text x="540" y="120" text-anchor="middle">pictures, straight to the mind</text>
+</g>
+<g class="e act">
+<path d="M765 172H330" marker-end="url(#m-act)"/><text x="540" y="193" text-anchor="middle">how long to gather light</text>
+</g>
+<g class="e read">
+<path d="M330 340H395" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M330 431H395" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M330 513H395" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M330 590H395" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M650 470H750" marker-end="url(#m-read)"/><text x="690" y="460" text-anchor="middle">readings</text>
+</g>
+<g class="e read">
+<path d="M690 470V960H770" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M395 352H365V862H395" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M1052 209V219" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M950 385V315" marker-end="url(#m-read)"/><text x="962" y="355" text-anchor="start">how his head turned</text>
+</g>
+<g class="e read">
+<path d="M1145 261H1200V167H1255" marker-end="url(#m-read)"/><text x="1200" y="157" text-anchor="middle">points</text>
+</g>
+<g class="e read">
+<path d="M1570 167H1580" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M1412 209V219" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M1570 261H1580" marker-end="url(#m-read)"/></g>
+<g class="e read">
+<path d="M1280 385V315" marker-end="url(#m-read)"/><text x="1292" y="355" text-anchor="start">his steps, turns and distances</text>
+</g>
+<g class="e read">
+<path d="M1630 303V425" marker-end="url(#m-read)"/><text x="1642" y="355" text-anchor="start">best next thing to do</text>
+</g>
+<g class="e read">
+<path d="M1320 540H1420" marker-end="url(#m-read)"/><text x="1370" y="478" text-anchor="middle">what he</text>
+<text x="1370" y="495" text-anchor="middle">feels and</text>
+<text x="1370" y="512" text-anchor="middle">notices</text>
+</g>
+<g class="e act">
+<path d="M1670 590H1660" marker-end="url(#m-act)"/></g>
+<g class="e act">
+<path d="M1548 540V525" marker-end="url(#m-act)"/></g>
+<g class="e act">
+<path d="M1772 785V860" marker-end="url(#m-act)"/><text x="1784" y="828" text-anchor="start">asks</text>
+</g>
+<g class="e act">
+<path d="M1650 925H1610" marker-end="url(#m-act)"/></g>
+<g class="e act">
+<path d="M1390 925H1350" marker-end="url(#m-act)"/></g>
+<g class="e act">
+<path d="M1140 925H1090" marker-end="url(#m-act)"/></g>
+<g class="e act">
+<path d="M770 885H635" marker-end="url(#m-act)"/><text x="732" y="876" text-anchor="middle">poses</text>
+</g>
+<g class="e act">
+<path d="M515 922V937" marker-end="url(#m-act)"/></g>
+<g class="e act">
+<path d="M635 712H646V970H635" marker-end="url(#m-act)"/></g>
+<g class="e act">
+<path d="M395 970H330" marker-end="url(#m-act)"/></g>
+<g class="e learn">
+<path d="M1035 695V640" marker-end="url(#m-learn)"/><text x="1047" y="674" text-anchor="start">what each sensor should read</text>
+</g>
+<g class="e learn">
+<path d="M930 785V860" marker-end="url(#m-learn)"/><text x="918" y="828" text-anchor="end">where he should be now</text>
+</g>
+<g class="e learn">
+<path d="M1245 785V860" marker-end="url(#m-learn)"/><text x="1235" y="828" text-anchor="end">will it hold?</text>
+</g>
+<g class="e learn">
+<path d="M1320 740H1375V828H1500V860" marker-end="url(#m-learn)"/><text x="1512" y="850" text-anchor="start">shapes every move</text>
+</g>
+<g class="e learn">
+<path d="M800 1020V1042H525V1110" marker-end="url(#m-learn)"/><text x="660" y="1036" text-anchor="middle">everything is recorded</text>
+</g>
+<g class="e learn">
+<path d="M655 1172H765" marker-end="url(#m-learn)"/></g>
+<g class="e learn">
+<path d="M1065 1172H1095" marker-end="url(#m-learn)"/></g>
+<g class="e learn">
+<path d="M915 1235V1248H1690V1235" marker-end="url(#m-learn)"/></g>
+<g class="e learn">
+<path d="M1115 1110V785" marker-end="url(#m-learn)"/><text x="1124" y="1036" text-anchor="start">better</text>
+<text x="1124" y="1053" text-anchor="start">numbers</text>
+</g>
+<g class="e act">
+<path d="M180 905V868" marker-end="url(#m-act)"/><text x="192" y="892" text-anchor="start">he moves</text>
+</g>
+<g class="e read">
+<path d="M180 650V621" marker-end="url(#m-read)"/><text x="192" y="643" text-anchor="start">every sensor feels it</text>
+</g>
+<g class="b">
+<rect x="30" y="100" width="300" height="90" rx="7"/>
+<text class="bt" x="41" y="141">Camera</text>
+<text class="bd" x="41" y="160">In his head. 15 pictures a second.</text>
+</g>
+<g class="b">
+<rect x="30" y="300" width="300" height="80" rx="7"/>
+<text class="bt" x="41" y="336">Gyro and accelerometer</text>
+<text class="bd" x="41" y="355">Turning, and which way is down.</text>
+</g>
+<g class="b">
+<rect x="30" y="395" width="300" height="72" rx="7"/>
+<text class="bt" x="41" y="427">Distance sensor</text>
+<text class="bd" x="41" y="446">Sound pulses from his face.</text>
+</g>
+<g class="b">
+<rect x="30" y="482" width="300" height="62" rx="7"/>
+<text class="bt" x="41" y="518">Battery voltage</text>
+</g>
+<g class="b">
+<rect x="30" y="559" width="300" height="62" rx="7"/>
+<text class="bt" x="41" y="595">Remote control receiver</text>
+</g>
+<g class="b">
+<rect x="30" y="905" width="300" height="95" rx="7"/>
+<text class="bt" x="41" y="939.5">11 servos, and his eyes</text>
+<text class="bd" x="41" y="958.5">Eight in the legs, two in the neck,</text>
+<text class="bd" x="41" y="976.5">one in the tail.</text>
+</g>
+<g class="b">
+<rect x="395" y="300" width="240" height="80" rx="7"/>
+<text class="bt" x="406" y="327">Tilt and turn</text>
+<text class="bd" x="406" y="346">Worked out 50 times a</text>
+<text class="bd" x="406" y="364">second.</text>
+</g>
+<g class="b">
+<rect x="395" y="395" width="240" height="72" rx="7"/>
+<text class="bt" x="406" y="427">Echo timing</text>
+<text class="bd" x="406" y="446">Time becomes distance.</text>
+</g>
+<g class="b">
+<rect x="395" y="482" width="240" height="62" rx="7"/>
+<text class="bt" x="406" y="518">Battery smoothing</text>
+</g>
+<g class="b">
+<rect x="395" y="559" width="240" height="62" rx="7"/>
+<text class="bt" x="406" y="595">Key decoding</text>
+</g>
+<g class="b">
+<rect x="395" y="665" width="240" height="95" rx="7"/>
+<text class="bt" x="406" y="699.5">Reflexes</text>
+<text class="bd" x="406" y="718.5">Falls, a silent mind, an</text>
+<text class="bd" x="406" y="736.5">empty battery.</text>
+</g>
+<g class="b">
+<rect x="395" y="830" width="240" height="92" rx="7"/>
+<text class="bt" x="406" y="863">Balance</text>
+<text class="bd" x="406" y="882">Tilt now against tilt planned;</text>
+<text class="bd" x="406" y="900">the legs make up the gap.</text>
+</g>
+<g class="b">
+<rect x="395" y="937" width="240" height="66" rx="7"/>
+<text class="bt" x="406" y="957">Joint limits</text>
+<text class="bd" x="406" y="976">Nothing moves too far or</text>
+<text class="bd" x="406" y="994">fast.</text>
+</g>
+<g class="b">
+<rect x="765" y="125" width="185" height="84" rx="7"/>
+<text class="bt" x="776" y="154">Light control</text>
+<text class="bd" x="776" y="173">Sets how long each</text>
+<text class="bd" x="776" y="191">picture gathers light.</text>
+</g>
+<g class="b">
+<rect x="960" y="125" width="185" height="84" rx="7"/>
+<text class="bt" x="971" y="154">Find corners</text>
+<text class="bd" x="971" y="173">Spots he could find</text>
+<text class="bd" x="971" y="191">again.</text>
+</g>
+<g class="b">
+<rect x="765" y="219" width="185" height="84" rx="7"/>
+<text class="bt" x="776" y="257">Check the turn</text>
+<text class="bd" x="776" y="276">Picture against gyro.</text>
+</g>
+<g class="b">
+<rect x="960" y="219" width="185" height="84" rx="7"/>
+<text class="bt" x="971" y="248">Follow points</text>
+<text class="bd" x="971" y="267">The same spot,</text>
+<text class="bd" x="971" y="285">picture after picture.</text>
+</g>
+<g class="b">
+<rect x="1255" y="125" width="315" height="84" rx="7"/>
+<text class="bt" x="1266" y="154">Where he is</text>
+<text class="bd" x="1266" y="173">His spot and heading, and how sure</text>
+<text class="bd" x="1266" y="191">he is of both.</text>
+</g>
+<g class="b">
+<rect x="1580" y="125" width="315" height="84" rx="7"/>
+<text class="bt" x="1591" y="154">His map</text>
+<text class="bd" x="1591" y="173">Landmarks and remembered views.</text>
+<text class="bd" x="1591" y="191">Stays on the card between runs.</text>
+</g>
+<g class="b">
+<rect x="1255" y="219" width="315" height="84" rx="7"/>
+<text class="bt" x="1266" y="248">The floor around him</text>
+<text class="bd" x="1266" y="267">Free, blocked or unknown, and where</text>
+<text class="bd" x="1266" y="285">his feet may go.</text>
+</g>
+<g class="b">
+<rect x="1580" y="219" width="315" height="84" rx="7"/>
+<text class="bt" x="1591" y="257">What to look at next</text>
+<text class="bd" x="1591" y="276">Scores each look, turn and walk.</text>
+</g>
+<g class="b">
+<rect x="765" y="425" width="173" height="95" rx="7"/>
+<text class="bt" x="776" y="449.5">Do the sensors</text>
+<text class="bt" x="776" y="469.5">agree?</text>
+<text class="bd" x="776" y="488.5">Each one is held</text>
+<text class="bd" x="776" y="506.5">against the others.</text>
+</g>
+<g class="b">
+<rect x="948" y="425" width="173" height="95" rx="7"/>
+<text class="bt" x="959" y="450.5">Posture</text>
+<text class="bd" x="959" y="469.5">Standing, sitting,</text>
+<text class="bd" x="959" y="487.5">lying or fallen. Still</text>
+<text class="bd" x="959" y="505.5">or not.</text>
+</g>
+<g class="b">
+<rect x="1131" y="425" width="173" height="95" rx="7"/>
+<text class="bt" x="1142" y="459.5">Touch</text>
+<text class="bd" x="1142" y="478.5">Tilted, lifted,</text>
+<text class="bd" x="1142" y="496.5">tapped or petted.</text>
+</g>
+<g class="b">
+<rect x="765" y="530" width="173" height="95" rx="7"/>
+<text class="bt" x="776" y="564.5">Battery left</text>
+<text class="bd" x="776" y="583.5">Allowing for how</text>
+<text class="bd" x="776" y="601.5">hard he works.</text>
+</g>
+<g class="b">
+<rect x="948" y="530" width="173" height="95" rx="7"/>
+<text class="bt" x="959" y="564.5">What is ahead</text>
+<text class="bd" x="959" y="583.5">How near, and is it</text>
+<text class="bd" x="959" y="601.5">coming at him?</text>
+</g>
+<g class="b">
+<rect x="1131" y="530" width="173" height="95" rx="7"/>
+<text class="bt" x="1142" y="554.5">Falls and</text>
+<text class="bt" x="1142" y="574.5">knocks</text>
+<text class="bd" x="1142" y="593.5">Even when he</text>
+<text class="bd" x="1142" y="611.5">lands flat.</text>
+</g>
+<g class="b">
+<rect x="750" y="695" width="570" height="90" rx="7"/>
+<text class="bt" x="761" y="727">The one model of Kilo</text>
+<text class="bd" x="761" y="746">Lengths, weights, servo speed, sensor delays and every limit. Written</text>
+<text class="bd" x="761" y="764">once; every part reads it.</text>
+</g>
+<g class="b">
+<rect x="1435" y="655" width="225" height="115" rx="7"/>
+<text class="bt" x="1446" y="699.5">Your wish</text>
+<text class="bd" x="1446" y="718.5">A key or the computer.</text>
+<text class="bd" x="1446" y="736.5">The newest one wins.</text>
+</g>
+<g class="b">
+<rect x="1670" y="425" width="225" height="100" rx="7"/>
+<text class="bt" x="1681" y="462">Distance guard</text>
+<text class="bd" x="1681" y="481">Stops him walking into</text>
+<text class="bd" x="1681" y="499">things.</text>
+</g>
+<g class="b">
+<rect x="1435" y="425" width="225" height="100" rx="7"/>
+<text class="bt" x="1446" y="462">Exploring mode</text>
+<text class="bd" x="1446" y="481">Carries out the best next</text>
+<text class="bd" x="1446" y="499">look, turn or walk.</text>
+</g>
+<g class="b">
+<rect x="1670" y="540" width="225" height="100" rx="7"/>
+<text class="bt" x="1681" y="577">Moods</text>
+<text class="bd" x="1681" y="596">Energy, curiosity,</text>
+<text class="bd" x="1681" y="614">company, excitement.</text>
+</g>
+<g class="b">
+<rect x="1435" y="540" width="225" height="100" rx="7"/>
+<text class="bt" x="1446" y="568">Choose a behaviour</text>
+<text class="bd" x="1446" y="587">Explore, idle, nap, greet or</text>
+<text class="bd" x="1446" y="605">startle: the best score</text>
+<text class="bd" x="1446" y="623">wins.</text>
+</g>
+<g class="b">
+<rect x="1670" y="655" width="225" height="115" rx="7"/>
+<text class="bt" x="1681" y="689.5">Small moves of his</text>
+<text class="bt" x="1681" y="709.5">own</text>
+<text class="bd" x="1681" y="728.5">Shifts, glances, and a trick</text>
+<text class="bd" x="1681" y="746.5">now and then.</text>
+</g>
+<g class="b">
+<rect x="1650" y="860" width="245" height="130" rx="7"/>
+<text class="bt" x="1661" y="903">One way in</text>
+<text class="bd" x="1661" y="922">Every wish comes here. One</text>
+<text class="bd" x="1661" y="940">part decides who has his</text>
+<text class="bd" x="1661" y="958">body.</text>
+</g>
+<g class="b">
+<rect x="1390" y="860" width="220" height="130" rx="7"/>
+<text class="bt" x="1401" y="903">Plan the move</text>
+<text class="bd" x="1401" y="922">Steps, poses and tricks,</text>
+<text class="bd" x="1401" y="940">made fresh from the</text>
+<text class="bd" x="1401" y="958">model.</text>
+</g>
+<g class="b">
+<rect x="1140" y="860" width="210" height="130" rx="7"/>
+<text class="bt" x="1151" y="912">Check it first</text>
+<text class="bd" x="1151" y="931">Will he tip? What must</text>
+<text class="bd" x="1151" y="949">each servo carry?</text>
+</g>
+<g class="b">
+<rect x="770" y="860" width="320" height="130" rx="7"/>
+<text class="bt" x="781" y="903">Play and watch</text>
+<text class="bd" x="781" y="922">Sends poses just ahead of time. Stops</text>
+<text class="bd" x="781" y="940">the move if he strays further than</text>
+<text class="bd" x="781" y="958">balance can fix.</text>
+</g>
+<g class="b">
+<rect x="395" y="1110" width="260" height="125" rx="7"/>
+<text class="bt" x="406" y="1159.5">SD card</text>
+<text class="bd" x="406" y="1178.5">Every reading, decision and</text>
+<text class="bd" x="406" y="1196.5">picture, with its time.</text>
+</g>
+<g class="b">
+<rect x="765" y="1110" width="300" height="125" rx="7"/>
+<text class="bt" x="776" y="1159.5">Run it again</text>
+<text class="bd" x="776" y="1178.5">The same code as on Kilo, over the</text>
+<text class="bd" x="776" y="1196.5">recording.</text>
+</g>
+<g class="b">
+<rect x="1095" y="1110" width="360" height="125" rx="7"/>
+<text class="bt" x="1106" y="1159.5">Learn</text>
+<text class="bd" x="1106" y="1178.5">Adjusts the numbers. Each is tested on a</text>
+<text class="bd" x="1106" y="1196.5">run it was not learned from.</text>
+</g>
+<g class="b">
+<rect x="1485" y="1110" width="410" height="125" rx="7"/>
+<text class="bt" x="1496" y="1168.5">Reports and simulator</text>
+<text class="bd" x="1496" y="1187.5">What happened in each run, and a Kilo to test on.</text>
+</g>
+
+</svg>
