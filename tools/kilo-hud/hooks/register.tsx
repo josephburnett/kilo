@@ -1,10 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Hud } from '../types'
+import type { Hud, PlanLine } from '../types'
 
 const PANE = 'kilo-hud'
 const POLL_MS = 20000
+const PLAN = 'plans/steady-kilo.md'
+const PLAN_MS = 3000
 
 const EMPTY: Hud = {
   owner: 'unknown',
@@ -24,6 +26,36 @@ const EMPTY: Hud = {
 const hud = atom({ plugin: 'kilo-hud', key: 'hud' } as const, EMPTY, {
   shape: 'hud-1',
 })
+
+const plan = atom({ plugin: 'kilo-hud', key: 'plan' } as const, [] as PlanLine[], {
+  shape: 'plan-1',
+})
+
+const MARK = { done: '✓', now: '▶', next: '·' } as const
+
+const section = (text: string, title: string): string[] =>
+  (text.split(/^## /m).find(part => part.startsWith(title)) ?? '').split('\n').slice(1)
+
+// The plan's goal, and of "What's next" its named lines and its steps.
+function planOf(text: string): PlanLine[] {
+  const plain = (words: string) => words.replace(/\s*\((?:`[^)]*`|known-gaps[^)]*)\)/g, '').replace(/[*`]/g, '').trim()
+  const goal = section(text, 'The goal').find(line => line.trim() !== '') ?? ''
+  const out: PlanLine[] = goal === '' ? [] : [{ kind: 'goal', name: 'Goal', text: plain(goal), isSub: false }]
+
+  for (const line of section(text, "What's next")) {
+    const step = /^(\s*)- \[([x> ])\] (.*)$/.exec(line)
+    const named = /^- \*\*(.+?):\*\* (.*)$/.exec(line)
+
+    if (step !== null) {
+      const kind = step[2] === 'x' ? 'done' : step[2] === '>' ? 'now' : 'next'
+      out.push({ kind, name: '', text: plain(step[3] ?? ''), isSub: step[1] !== '' })
+    } else if (named !== null) {
+      out.push({ kind: 'named', name: named[1] ?? '', text: plain(named[2] ?? ''), isSub: false })
+    }
+  }
+
+  return out
+}
 
 type Found = { address: string; build: string | null }
 
@@ -184,6 +216,21 @@ async function poll($: EngineInterface, isStatusWanted: boolean): Promise<Hud> {
   }
 }
 
+let planText = ''
+
+async function readPlan($: EngineInterface): Promise<void> {
+  try {
+    const text = await $.fs.read(`${await findRepo($)}/${PLAN}`)
+
+    if (text !== planText) {
+      await update($, plan, () => planOf(text))
+      planText = text
+    }
+  } catch {
+    // (missing, or caught half written: the last one stays)
+  }
+}
+
 function summary(state: Hud, now: number): string {
   const lines = [oneLine(state)]
 
@@ -217,6 +264,11 @@ export const register: Register = on => {
       description: "Kilo's status pane; /kilo up, /kilo down tell Claude whether he is powered and connected",
       argumentHint: '[up | down | refresh | close]',
     })
+    await readPlan($)
+    $.clock.every(PLAN_MS, () => {
+      void readPlan($)
+    })
+    void $.ui.open({ id: PANE, title: 'Kilo' })
     void poll($, false)
     $.clock.every(POLL_MS, () => {
       void poll($, false)
@@ -268,6 +320,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     const state = await read($, hud)
+    const lines = await read($, plan)
     const now = await $.clock.now()
     const said =
       state.owner === 'unknown'
@@ -276,6 +329,23 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
+        {lines
+          .filter(line => line.kind === 'goal' || line.kind === 'named')
+          .map(line => (
+            <Box flexDirection="column" marginBottom={1}>
+              <Text bold>{line.name}</Text>
+              <Text>{line.text}</Text>
+            </Box>
+          ))}
+        {lines
+          .filter(line => line.kind !== 'goal' && line.kind !== 'named')
+          .map(line => (
+            <Text bold={line.kind === 'now'} dimColor={line.kind === 'done'}>
+              {line.isSub ? '   ' : ''}
+              {MARK[line.kind as keyof typeof MARK]} {line.text}
+            </Text>
+          ))}
+        <Text> </Text>
         <Text bold>{state.isFound ? 'ON THE NETWORK' : 'NOT ON THE NETWORK'}</Text>
         <Text dimColor>looked {ago(now, state.checkedAt)}, every 20 s</Text>
         <Text> </Text>

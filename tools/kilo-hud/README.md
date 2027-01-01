@@ -5,11 +5,15 @@ this repository: whether he answers on the network, his address, the mind
 build on him against the repository's HEAD (is an update ready to install),
 and his mode, battery and body firmware from the last full reading.
 
+The pane opens with the session and begins with the plan: the goal and the
+"What's next" list of `plans/steady-kilo.md`, read again every 3 s, so an edit
+of that file is what updates it.
+
 Load it with `claude --plugin-dir tools/kilo-hud` from the repository root.
 It runs the `kilo` command from the repository's `.venv`.
 
 - Status line: always there, for example `Kilo: on at 192.168.88.28 · 7896 mV · update ready`.
-- `/kilo`: open the pane and take a full reading.
+- `/kilo`: open the pane again and take a full reading.
 - `/kilo up`: tell Claude that Kilo is powered on with the network cable in (starts a turn).
 - `/kilo down`: tell Claude that Kilo is off or unplugged.
 - `/kilo refresh`, `/kilo close`.

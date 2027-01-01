@@ -17,8 +17,11 @@ export type Hud = {
   repoHead: string
 }
 
+/** A line of the plan: its goal, a named line ("Now") or a step. */
+export type PlanLine = { kind: 'goal' | 'named' | 'done' | 'now' | 'next'; name: string; text: string; isSub: boolean }
+
 declare module 'claude-code' {
   interface PluginState {
-    'kilo-hud': { hud: Shaped<Hud> }
+    'kilo-hud': { hud: Shaped<Hud>; plan: Shaped<PlanLine[]> }
   }
 }

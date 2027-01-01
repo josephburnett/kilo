@@ -4,13 +4,25 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
-- **Detour, first:** he explores without a step, because he thinks he is lost whenever his head turns (known-gaps 671). Then an independent review, and a build for Kilo.
-- **Now:** stage 2, the honest simulator. First find what it leaves out of his walking rock, then add the sensor's delay and noise.
-- **Then:** the recovery test, the same small known lean on Kilo and in the simulator, which the first gains (stage 3) are chosen on.
-- **Needed from you:** weighing him, the walks on free floor and the pushes, all in Todoist, for stage 4. They can happen any time.
-- **Known so far:** `make steady` prints the prediction and steadiness scores. The simulator tells nearly all of his slow crawl's rocking, but little of the walk's and the trot's, and its balance corrects about half as much as his. So its gains can't be trusted yet. There is no recovery score until a known disturbance is recorded.
+- **Now:** fixing what the independent reviewer found in the exploring fix, then testing all of it.
+- **How it fits:** a detour. He wouldn't explore; once a safe build is ready we go back to the main plan.
+- **Needed from you:** nothing for now, and no build is ready for Kilo. Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
 
-This section answers "what's next?". Whoever finishes a step updates it in the same commit, so it is right on both machines.
+- [x] Score how well the simulator predicts his rocking (`make steady`)
+- [>] Detour: get him exploring
+  - [x] His map no longer shrinks to nothing
+  - [>] The reviewer's fixes: table corners, head numbers, deleting from the card
+  - [ ] Stop him thinking he's lost when he turns his head (known-gaps 671)
+  - [ ] A new review, then a build for the card
+- [ ] Make the simulator rock the way he does: what it leaves out, then sensor delay and noise
+- [ ] A recovery test, the same small lean on Kilo and in the simulator
+- [ ] Choose the first new balance gains with it
+- [ ] Measure the real Kilo and improve the model
+- [ ] Try old gains against new on the floor
+
+Known so far: the simulator tells nearly all of his slow crawl's rocking, but little of the walk's and the trot's, and its balance corrects about half as much as his. So its gains can't be trusted yet. There is no recovery score until a known disturbance is recorded.
+
+This section answers "what's next?", and the panel beside the chat (`tools/kilo-hud`) shows its list as it stands in the file. Change "Now" and the marks (`[x]` done, `[>]` in hand, `[ ]` to come) as the work moves, in plain words, and commit them with the step they describe.
 
 ## How we can tell it's working
 Three scores, on runs the model has not learned from. They show direction; a round that doesn't improve them still teaches us something.
