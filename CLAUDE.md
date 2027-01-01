@@ -2,6 +2,10 @@
 
 Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P, `body/`) drives the servos and keeps him balanced. A Raspberry Pi 2 with no operating system (`kernel/`) is his mind: it plans every move, reads the remote, runs his behaviour and records what happened. `tools/` holds the laptop tools (the `kilo` command, the simulator, log analysis, tests). `protocol/` holds the spec in four files loaded as one: `wire.toml` (the link and the records), `model.toml` (the one model of Kilo, kept by hand), `learned.toml` (the part of it his recordings teach, the only one a tool writes) and `streams.toml` (every stream and stage). The docs in `docs/` explain how it works to any reader. This file is for the agent working with the owner.
 
+## Current work
+
+**`plans/steady-kilo.md`** is the work in hand: its goal, its steps, and what is next. Read it at the start of every session. When the owner asks what's next, answer from its "What's next" section. After a detour (a deep dive into a run, a bug), come back to it. Update that section in the same commit as the step it describes. Its goal changes only when the owner says so.
+
 ## The strategy: everything rests on evidence that agrees
 
 This comes before every other rule here, and every design is judged against it.
@@ -59,7 +63,7 @@ The owner does not read the code, so the architecture is yours to keep. At every
 - Eye signals are for the person standing next to him, and only for things that person can act on then. Diagnostics go to the log. Do not add signals or sounds without asking. No speaker is wired.
 - The board is its own layer. It takes a pose, corrects its own error and reports what it corrected. The Pi does not steer its servos directly.
 - New replaces old. Delete what is no longer used; git keeps it.
-- Docs and comments say what a thing is and why. No history, dates or run numbers. When a change makes a sentence false, fix it in the same commit. Do not write status, plan or results documents.
+- Docs and comments say what a thing is and why. No history, dates or run numbers. When a change makes a sentence false, fix it in the same commit. Do not write status, plan or results documents, except the current work's one file in `plans/`.
 - When something breaks, look first at what changed last in your own work. Hardware that nobody touched is the last suspect.
 
 ## Machines
