@@ -1289,6 +1289,11 @@ same on Kilo and over a recording. Its state is where he is and the map.
   and a point he has begun anew and knew before is the old landmark again.
   So are they whenever what he follows has held him for a short while only,
   lost or not: what he knew before may be in the picture, not followed.
+  When he has looked for himself so for `adrift_seek_s` of pictures and
+  nothing from before holds, he can only be elsewhere (a hand carried him
+  level into another room, and nothing of his body said it): he is then
+  adrift in that map as if thrown, by the same path, and what he took
+  into it since sight lost him is dropped from it.
 - Thrown. A fall, a hand that lifts him, a trick and a get-up move him in
   ways his steps do not explain. The mind says so from what he is and who
   has his body (`OFF_FEET`: one more stream the estimator takes), and from
@@ -1542,8 +1547,10 @@ own body*. The rule:
   `lost_pictures` pictures in a row, it holds no foot (`Footing::unseen`)
   until they can, as many pictures in a row; and when he has been held for `adrift_seek_s` only by
   what he saw since, or was on his way meanwhile, it is let go and he looks
-  down anew. So no foot goes on floor taken before a time in which a hand
-  may have moved him, unless it is sounded anew from where he stands. With
+  down anew. So, standing, no foot goes on floor taken before a time in which
+  a hand may have moved him, unless it is sounded anew from where he stands.
+  As he walks it is not so: his steps carry the floor he knows along, sight
+  is not asked, and a hand that slides him then goes unnoticed. With
   no landmark placed yet, as at a start, nothing watches, and the floor is
   taken as it is heard. A sit of his own keeps his feet where they stand
   (`OFF_FEET` POSED): what he knew is kept for when he is up again.

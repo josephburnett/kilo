@@ -221,7 +221,10 @@ struct Estimate {
   // Adrift for this long of pictures that could be held against the map; and how often he has let go of a map he could
   // not find himself in ([loops.map] adrift_most_s): the piece he made meanwhile is then his map.
   double adrift_s = 0;
-  double sought_s = 0;  // ... and of it with a picture he could have been found by
+  // ... and for how long he has looked for himself, by pictures he could have been found by: adrift, or with nothing holding
+  // of what he knew before sight lost him (apart). Not adrift and for adrift_seek_s of it, he is not where that map is: from
+  // then on he is adrift in it, as if thrown, and what he sees is a piece of its own.
+  double sought_s = 0;
   bool sought = false;
   uint8_t let_go = 0;
   // How far his steps have carried and turned him so far, by themselves (real mm ahead as he then headed, at the model's
@@ -332,12 +335,13 @@ struct Estimate {
   static constexpr int kBorne = 8;
   double borne[kBorne] = {kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld};
   double borne_since_s = kNotHeld;
+  double held_s = 0;  // the moment (time_s) of the last picture that held
   Says held;
   uint32_t elsewhere = 0;   // pictures in a row in which it was further from where he holds himself to be than either is unsure
   bool mapped = false;      // the map he goes by has a landmark with a place at all
-  // When sight lost him, while nothing he took before then holds again: what he has taken since (young) is a part of the map
-  // that hangs on the rest by his steps and the gyro alone, and its pictures are looked through for what he knew before
-  // (map/adjust.h). Else kNotHeld.
+  // Once sight has lost him, the last moment before it (held_s), while nothing he took by then holds again: what he has taken
+  // since (young) is a part of the map that hangs on the rest by his steps and the gyro alone, and its pictures are looked
+  // through for what he knew before (map/adjust.h). Else kNotHeld.
   double broke_s = kNotHeld;
   bool apart() const { return broke_s < kNotHeld; }
   bool young(const Key& k) const { return k.since_s > broke_s; }
