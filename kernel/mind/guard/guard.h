@@ -137,8 +137,9 @@ class GuardHost {
   // nearer than his grid has it (a hand, a face before a wall) is not that thing.
   virtual bool known_thing() { return false; }
   // What entered BLUE or RED while he stood or sat did so because a look of his own has just turned the beam onto it
-  // (the exploring mode's looks, down at the floor and about): he looked there, nothing came close. No look at it, no
-  // sit and no backing off; the eyes show the zone. A walk at it is stopped as for anything.
+  // (the exploring mode's looks, down at the floor and about, and the head's part in a small move, which begins where the
+  // last look left it: up from the floor too): he looked there, nothing came close. No look at it, no sit and no backing
+  // off, and a small move plays on; the eyes show the zone. A walk at it is stopped as for anything.
   virtual bool looked_at() { return false; }
   // For the flight recorder (GUARD): why and the forward walk's gait ("": none) with it.
   virtual void guard_did(const kilo_rec_guard_t& /*g*/, const char* /*why*/, const char* /*gait*/) {}
