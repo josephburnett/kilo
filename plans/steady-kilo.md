@@ -4,7 +4,7 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
-- **Now:** fixing what the second review found. Slid a few centimetres by a hand, he can still trust floor he knew before; and what he sees while he is held gets into his old map.
+- **Now:** moving this work to the server. Part done, on the branch `held-by-a-hand`: when a hand moves him, he stops trusting the floor he knew, and what he sees in the hand stays out of his old map. It's safer in the simulator, but he walks less. Still to do: one fault, new measurements, and a review.
 - **How it fits:** a detour. He wouldn't explore; once a safe build is ready we go back to the main plan.
 - **Needed from you:** nothing for now, and no build is ready for Kilo. Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
 
