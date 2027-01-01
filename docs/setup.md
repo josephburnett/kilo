@@ -124,7 +124,7 @@ machine" above). It takes about five minutes.
 3. Wait until it is back at the prompt, and look for the last two lines: **"WRITTEN: build ... is on the card."** and
    **"The card is unmounted: you can take it out."** If the first says NOT
    written, he still has the build he had: see below. Nothing is deleted
-   from the card unless it is safely copied first.
+   from the card unless the copy on this computer gives it back byte for byte.
 4. Put the card in Kilo, lay him flat, switch him on. His eyes stay dark for
    some seconds, may go steady white while the board is programmed, then turn
    green. He lies limp until a key is pressed.

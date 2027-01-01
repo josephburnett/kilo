@@ -87,32 +87,30 @@ def model_rule(learned: str | None = None) -> dict[str, float]:
 
 
 def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
-    """[learning] floor_learn: the four numbers, each the middle over the boots that say it. The part of the cone that answers
-    is said only by the boots in which the beam looked down over enough; how much later the echo reads goes with it, so that
-    is taken from the same boots where there are any."""
+    """[learning] floor_learn: the four numbers, which are one rule: how late the echo reads goes with the part of the cone that
+    answers, and the window is about the two. So all four are of one boot, the one that knows the part of the cone best (the
+    middle of two boots' rules is neither's), and they are written together or not at all."""
     from kilo.logs import learning
 
-    rows = {boot: r[0] for boot, r in sorted(kept.of("FLOOR_ECHOES").items()) if r}
-    if any(r["answer"] is not None for r in rows.values()):
-        rows = {b: r for b, r in rows.items() if r["answer"] is not None}
+    rows = {boot: r[0] for boot, r in kept.of("FLOOR_ECHOES").items() if r}
+    if not rows:
+        return learned, [], []
+    unsure = lambda b: math.inf if rows[b]["answer"] is None or rows[b]["answer_sd"] is None else rows[b]["answer_sd"]  # noqa: E731
+    boot = min(rows, key=lambda b: (unsure(b), -rows[b]["readings"], int(b)))
+    r = rows[boot]
     sensor = kilo_spec.load(learned)["model"]["sensor"]
-    out = []
     tol = {"answer": P.LOOP_FLOOR_ANSWER_TOL_DEG, "late": P.LOOP_FLOOR_LATE_TOL_MM, "under": P.LOOP_FLOOR_LATE_TOL_MM, "over": P.LOOP_FLOOR_LATE_TOL_MM}
-    for k, key in NUMBERS.items():
-        v = {str(b): r[k] for b, r in rows.items() if r.get(k) is not None}
-        if not v:
-            continue
-        mid, told = median(v.values()), float(sensor[key])
-        own = [rows[int(b)].get(f"{k}_sd") for b in v]
-        own_sd = math.sqrt(sum(x * x for x in own if x is not None) / max(sum(x is not None for x in own), 1))
-        sd = max(learning.spread(list(v.values())) or 0.0, own_sd) or None
-        lo, hi = min(rows[int(b)]["down_lo"] for b in v), max(rows[int(b)]["down_hi"] for b in v)
-        what = (f"readings of a floor taken standing with the head down (the beam {lo:.0f} to {hi:.0f} deg below level: beyond that the rule rests on its form; "
-                "the part of the cone that answers, the sensor's zero and its place in the head are not told apart; the readings step by half a wave, "
-                "as a weak echo from straight below the sensor would: where the echo comes from is not learned, item 652)")
-        out.append(learning.Shows(f"model.sensor.{key}", "floor_learn", sorted(map(int, v)), sum(rows[int(b)]["readings"] for b in v), what,
-                                  UNIT[k], told, mid, sd, v, tol[k], DIGITS[k], boots_min=P.LOOP_FLOOR_BOOTS_MIN,
-                                  leaves=learning.leaves_middle(v.values(), told, median=True)))
+    told = {k: float(sensor[key]) for k, key in NUMBERS.items() if r[k] is not None}
+    is_same = all(abs(r[k] - told[k]) < tol[k] for k in told)
+    what = (f"readings of a floor taken standing with the head down (the beam {r['down_lo']:.0f} to {r['down_hi']:.0f} deg below level: beyond that the rule rests on its form; "
+            f"of {len(rows)} boots that say a floor's echo the one that knows its rule best; "
+            "the part of the cone that answers, the sensor's zero and its place in the head are not told apart; the readings step by half a wave, "
+            "as a weak echo from straight below the sensor would: where the echo comes from is not learned, item 652)")
+    out = []
+    for k in told:
+        v = {str(boot): r[k]}
+        out.append(learning.Shows(f"model.sensor.{NUMBERS[k]}", "floor_learn", [int(boot)], r["readings"], what, UNIT[k], told[k], r[k], r.get(f"{k}_sd"), v,
+                                  tol[k] if is_same else 0.0, DIGITS[k], boots_min=P.LOOP_FLOOR_BOOTS_MIN, leaves=learning.leaves_middle(v.values(), told[k], median=True)))
     return learned, out, []
 
 

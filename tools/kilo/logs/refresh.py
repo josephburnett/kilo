@@ -74,7 +74,9 @@ def _key(folder: Path, learned: str, accept: tuple[str, ...]) -> str:
         h.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
     ix = folder / index.INDEX
     h.update(ix.read_bytes() if ix.exists() else b"")
-    h.update(json.dumps(made_with("refresh.refresh")).encode())
+    # (the stages are called by the name the spec has them under, so what refresh() itself is made with does not hold them)
+    for fn in ("refresh.refresh", *(st.fn for st in learning.LEARNING.values() if st.fn)):
+        h.update(json.dumps(made_with(fn)).encode())
     return h.hexdigest()[:24]
 
 

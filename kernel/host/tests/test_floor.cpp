@@ -71,6 +71,39 @@ void recovers(const char* what, double answer, double late, double late_share, d
   CHECKF(std::fabs(learn::floor_leaves(model, seen, f.is) - f.left_mm) < 1e-9, "what a rule leaves is asked the same way");
 }
 
+// A floor that answers the steep looks alone, and a thing in the room that the flattest ones hear from as far off as a
+// floor could be: the thing is not the floor's echo, and does not widen the window.
+void test_a_thing_beyond_the_silence() {
+  const ModelNumbers n;
+  const state::Body model(power::spec_moves(), n);
+  const double silent_from = 48, silent_to = 20;
+  made::Made m;
+  CHECK(made::named("nod", 3, model, &m, nullptr, nullptr));
+  made::How how;
+  how.blind = true;
+  const std::vector<uint8_t> blocks = made::recording_of(m, "made nod", model, how);
+  recording::Recording r;
+  CHECK(r.open(blocks.data(), blocks.size()));
+  learn::Gathered g(r, model);
+  const learn::FloorFit all = learn::floor_fit(model, learn::floor_seen(g));
+  int silent = 0, thing = 0;
+  for (learn::Sounded& s : g.sounded) {
+    const state::Beam beam = state::beam_of(model, s.pitch, s.roll, {s.pan, s.tilt});
+    if (beam.down <= n.model.sensor.ultrasonic_floor_tilt_deg || beam.down >= silent_from) continue;
+    if (beam.down > silent_to) s.mm = 0, silent++;
+    else s.mm = 1.8 * (beam.rise + s.height) / sin(learn::radians(beam.down)), thing++;
+  }
+  const learn::FloorSeen seen = learn::floor_seen(g);
+  const learn::FloorFit f = learn::floor_fit(model, seen);
+  double flattest = 90;
+  for (const learn::FloorHeard& h : seen.heard) flattest = std::min(flattest, h.down);
+  std::printf("a thing beyond the silence: %d readings of it, %d silent; %zu of the floor, the flattest %.0f deg down; within -%.1f and +%.1f, with the floor alone -%.1f +%.1f\n", thing, silent,
+              seen.heard.size(), flattest, f.under, f.over, all.under, all.over);
+  CHECKF(thing > 0 && silent >= n.loops.floor.readings_min, "%d readings of the thing, %d silent", thing, silent);
+  CHECKF(f.any && flattest >= silent_from, "the flattest that counts: %.0f deg", flattest);
+  CHECKF(f.over <= all.over + 1, "the window +%.1f mm, with the floor alone +%.1f", f.over, all.over);
+}
+
 // A walk with the head level says nothing of the floor.
 void test_too_little() {
   const ModelNumbers n;
@@ -96,6 +129,7 @@ int main() {
   recovers("the near rim, no later", 15, 0, 0, 0);
   recovers("past the axis and late", -7, 18, 0, 0);
   recovers("the axis, late, a quarter of the echoes waves later", 0, 26, 0.25, 21);
+  test_a_thing_beyond_the_silence();
   test_too_little();
   return report("test_floor");
 }

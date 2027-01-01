@@ -507,6 +507,13 @@ def test_the_server_s_script_moves_the_recordings_off_the_card(tmp_path, monkeyp
     assert (card / "kilomap" / "map.kmap").read_bytes() == b"his map"
     assert (tmp_path / "unmounted").read_text().split() == [str(card)]
     assert "No build was written" in r.stdout and r.stdout.rstrip().endswith("you can take it out.")
+    # A boot data/ has only the beginning of (the same first block, the rest cut off): it stays on the card.
+    whole = blocks(records, boot=4)
+    (card / "kilorec" / "b00004-s0000000.krc").write_bytes(whole + whole)
+    (card / "kilorec" / "b00004.log").write_text("1000 I hello\n")
+    r = script("move-recordings")
+    assert r.returncode != 0 and (card / "kilorec" / "b00004-s0000000.krc").read_bytes() == whole + whole, r.stdout + r.stderr
+    (card / "kilorec" / "b00004-s0000000.krc").unlink(), (card / "kilorec" / "b00004.log").unlink()
     # Another recording under a number data/ has already: nothing is deleted.
     other, _ = trick_records(run_id=7)
     (card / "kilorec" / "b00005-s0000000.krc").write_bytes(blocks(other, boot=5))

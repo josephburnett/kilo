@@ -64,6 +64,7 @@ def says(rec: recording.Recording) -> dict[str, Any] | None:
         return {"by": by, "steady": steady, "pairs": d["pairs"], "stretches": d["stretches"], "pan_deg": round(d["pan_deg"], 1), "tilt_deg": round(d["tilt_deg"], 1),
                 **{k: num(d["held"][i], k) for i, k in enumerate(NAMES) if k != "lens"},
                 **{f"{k}_sd": num(d["held_sd"][i], k) for i, k in enumerate(NAMES) if k != "lens"},
+                "focal": float(kilo_spec.load()["model"]["camera"]["focal"]),  # the lens it was worked out with
                 "lens": num(d["is"][4], "lens"), "lens_sd": num(d["sd"][4], "lens"),
                 "free": {k: num(d["is"][i], k) for i, k in enumerate(NAMES) if k in NUMBERS},
                 "moved_deg": round(d["moved_deg"], 3), "left_deg": round(d["left_held_deg"], 3), "left_plain_deg": round(d["left_plain_deg"], 3)}
@@ -87,7 +88,15 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     turned steadily where there are any, else all. The lens against the model's is told, not written."""
     from kilo.logs import learning
 
-    rows = {boot: r[0] for boot, r in sorted(kept.of("NECK_TURNS").items()) if r}
+    def sure(v: dict[str, float], own: list[float | None]) -> float:
+        """No surer than each boot's own fit is: two boots that agree to 0.001, each sure to 0.1, are sure to 0.1."""
+        there = [x for x in own if x is not None]
+        return max(learning.spread(list(v.values())) or 0.0, math.sqrt(sum(x * x for x in there) / max(len(there), 1)))
+
+    # (a servo's share is what shows of its turn by the lens it was worked out with: rows of another lens than the model's wait for
+    # the computer that has their pictures to make them anew)
+    focal_now = float(kilo_spec.load(learned)["model"]["camera"]["focal"])
+    rows = {boot: r[0] for boot, r in sorted(kept.of("NECK_TURNS").items()) if r and r[0]["focal"] == focal_now}
     if any(r["steady"] for r in rows.values()):
         rows = {b: r for b, r in rows.items() if r["steady"]}
     head = kilo_spec.load(learned)["model"]["head"]
@@ -98,10 +107,7 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
         if not v:
             continue
         mid, told = median(v.values()), float(head[key])
-        # How sure: no surer than each boot's own fit is (two boots that agree to 0.001, each sure to 0.1, are sure to 0.1).
-        own = [rows[int(b)].get(f"{k}_sd") for b in v]
-        own_sd = math.sqrt(sum(x * x for x in own if x is not None) / max(sum(x is not None for x in own), 1))
-        sd = max(learning.spread(list(v.values())) or 0.0, own_sd)
+        sd = sure(v, [rows[int(b)].get(f"{k}_sd") for b in v])
         # ... and from how far the servo was told: a share learned over a part of its way says less of the rest of it
         what = "pairs of pictures with the head told to turn"
         if k in ("pan", "tilt"):
@@ -113,11 +119,11 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
                                   leaves=learning.leaves_middle(v.values(), told, median=True)))
     v = {str(b): r["lens"] for b, r in rows.items() if r.get("lens") is not None}
     if v:
-        focal = float(kilo_spec.load(learned)["model"]["camera"]["focal"])
-        by = {b: x * focal for b, x in v.items()}
-        # (the lens is another than the model's from the tolerance on, and from the boots' own spread on: two boots that say
-        # 0.92 and 1.13 do not say 1.03)
-        spread = learning.spread(list(by.values()))
+        focal = focal_now
+        by = {b: x * rows[int(b)]["focal"] for b, x in v.items()}
+        # (the lens is another than the model's from the tolerance on, and from what it is unsure by on, as the neck's numbers: two
+        # boots that say 0.92 and 1.13 do not say 1.03, nor do two that agree, each sure to 0.1)
+        spread = sure(by, [rows[int(b)].get("lens_sd") for b in v])
         out.append(learning.Shows("model.camera.focal", "neck_learn", sorted(map(int, v)), sum(rows[int(b)]["pairs"] for b in v), "pairs of pictures with the head told to turn",
                                   "", focal, median(by.values()), spread, by, max(P.LOOP_NECK_SHARE_TOL, spread or 0.0), 3, sets=False,
                                   leaves=learning.leaves_middle(by.values(), focal, median=True)))

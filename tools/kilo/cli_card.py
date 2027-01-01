@@ -568,6 +568,24 @@ def recordings(card: Path) -> dict[int, BootFiles]:
     return dict(sorted(boots.items()))
 
 
+def saved(card: Path, out: Path) -> dict[int, str]:
+    """Each boot on the card: "" when the folder and the store outside the repository give back its recording and its log byte
+    for byte as the card has them, else why not. Only the first kind may be deleted from the card."""
+    from kilo import private
+    from kilo import recordings as R
+
+    why: dict[int, str] = {}
+    for n, b in recordings(card).items():
+        try:
+            whole = private.rebuild_file(R.boot_file(out, n)) if b.blocks else b""
+            log = (out / f"kilo-card-b{n}.log").read_bytes() if b.log else b""
+            same = whole == b"".join(p.read_bytes() for _, p in b.blocks) and log == (b.log.read_bytes() if b.log else b"")
+            why[n] = "" if same else "what is saved is not what the card has"
+        except (OSError, ValueError, private.Missing) as e:
+            why[n] = str(e)
+    return why
+
+
 def log_tail(path: Path, n: int) -> list[str]:
     """The last n log lines of a saved log ("t_ms L text"; the "M" metrics lines left out)."""
     try:

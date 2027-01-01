@@ -40,6 +40,25 @@ FloorRule best(const state::Body& body, const std::vector<FloorHeard>& heard, co
   return at;
 }
 
+struct Looked {
+  FloorHeard at;
+  bool counts;  // it read what a floor can
+};
+
+// How flat the floor still answered, degrees below level. A floor that is silent to a beam is silent to the flatter ones:
+// going from the steepest look to the flattest, what answers after as many silent readings as it takes to say a floor's
+// echo ([loops.floor] readings_min) is another thing that happens to read as far as a floor could.
+double floor_ends(std::vector<Looked> looked) {
+  std::sort(looked.begin(), looked.end(), [](const Looked& a, const Looked& b) { return a.at.down > b.at.down; });
+  double flattest = INFINITY;
+  int silent = 0;
+  for (const Looked& l : looked) {
+    if (l.counts) flattest = l.at.down, silent = 0;
+    else if (flattest < INFINITY && ++silent >= numbers().loops.floor.readings_min) break;
+  }
+  return flattest;
+}
+
 }  // namespace
 
 FloorSeen floor_seen(const Gathered& g) {
@@ -50,7 +69,7 @@ FloorSeen floor_seen(const Gathered& g) {
   engine::posture_moment(KILO_POSTURE_STAND, &stand);
   const double stand_pitch = stand.at[state::kPitch] / 16.0, stand_roll = stand.at[state::kRoll] / 16.0;
   const double floor_tilt = body.numbers.model.sensor.ultrasonic_floor_tilt_deg, cone = body.numbers.model.sensor.ultrasonic_cone_deg;
-  double last_us = -1e18;
+  std::vector<Looked> looked;
   size_t leg = 0;  // the first of the legs' readings after the one at hand
   for (const Sounded& s : g.sounded) {
     // standing: the board put his legs out as the standing posture has them, at the JOINTS before and at the one after
@@ -61,13 +80,18 @@ FloorSeen floor_seen(const Gathered& g) {
     if (!s.held || s.stream || fabs(s.pitch - stand_pitch) > n.level_deg || fabs(s.roll - stand_roll) > n.level_deg) continue;
     const state::Beam beam = state::beam_of(body, s.pitch, s.roll, {s.pan, s.tilt});
     if (!(beam.down > floor_tilt)) continue;
-    seen.looked++;
     const double high = beam.rise + s.height;
     const double sin_rim = sin(radians(std::min(beam.down + cone, 90.0))), sin_axis = sin(radians(std::min(beam.down, 90.0)));
-    if (!(s.mm > 0) || s.mm < n.band[0] * high / sin_rim || s.mm > n.band[1] * high / sin_axis) continue;
-    if ((double)s.at_us - last_us > n.gap_s * 1e6) seen.looks++;
-    last_us = (double)s.at_us;
-    seen.heard.push_back({(double)s.at_us, s.mm, beam.down, high, seen.looks - 1});
+    looked.push_back({{(double)s.at_us, s.mm, beam.down, high}, s.mm > 0 && s.mm >= n.band[0] * high / sin_rim && s.mm <= n.band[1] * high / sin_axis});
+  }
+  seen.looked = (int)looked.size();
+  const double flattest = floor_ends(looked);
+  double last_us = -1e18;
+  for (const Looked& l : looked) {
+    if (!l.counts || l.at.down < flattest) continue;
+    if (l.at.at_us - last_us > n.gap_s * 1e6) seen.looks++;
+    last_us = l.at.at_us;
+    seen.heard.push_back(l.at), seen.heard.back().look = seen.looks - 1;
   }
   // (how steeply the beam looked over all but band_pct of them at each end: a few readings of the room beyond, taken
   // with a flat beam, do not make the look a wide one)

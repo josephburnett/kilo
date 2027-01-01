@@ -283,3 +283,13 @@ def test_an_entry_is_described_by_the_code_of_now(tmp_path):
     index.refresh(tmp_path)
     (b,) = json.loads((tmp_path / "index.json").read_text())["boots"]
     assert b == dict(now, notes="kept")
+
+
+@pytest.mark.parametrize("stage", [st.name for st in learning.LEARNING.values() if st.fn])
+def test_a_stage_written_anew_is_not_answered_from_the_cache(stage, tmp_path, monkeypatch):
+    """What the refresh keeps of its last run holds only as long as the code of every learning stage is the same."""
+    key = lambda: refresh._key(tmp_path, "", ())  # noqa: E731
+    was, fn, made_with = key(), learning.LEARNING[stage].fn, refresh.made_with
+    assert key() == was
+    monkeypatch.setattr(refresh, "made_with", lambda f: {**made_with(f), "changed": "1"} if f == fn else made_with(f))
+    assert key() != was

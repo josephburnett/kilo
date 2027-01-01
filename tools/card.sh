@@ -9,7 +9,7 @@
 #
 # Each ends by unmounting the card.
 #
-# A recording is deleted from the card only when data/ has that boot and the fetch reported no trouble. His map
+# A recording is deleted from the card only when data/ and ~/kilo-logs give it back byte for byte. His map
 # (kilomap/) stays on the card. What the recordings teach is worked out another time: python -m kilo.logs refresh.
 # What of a recording his room could be drawn from is kept in ~/kilo-logs of the computer that fetches it, and only
 # there.
@@ -82,17 +82,24 @@ fi
 if [ -n "$move" ]; then
     echo "== his recordings"
     kilo_card --fetch --learn-later
-    for boot in $(find "$CARD/kilorec" -name 'b[0-9]*-s*.krc' -printf '%f\n' | sed 's/-s.*//' | sort -u); do
-        n=$((10#${boot#b}))
-        if [ -s "$DATA/rec-card-b$n.krec" ] && [ -s "$DATA/kilo-card-b$n.log" ]; then
+    # (why each boot may not go, or nothing: a check that fails ends it here, with nothing deleted)
+    boots="$(PYTHONPATH="$REPO/tools" "$PYTHON" -c 'import sys; from pathlib import Path; from kilo.cli_card import saved
+for n, why in saved(Path(sys.argv[1]), Path(sys.argv[2])).items(): print(n, " ".join(why.split()), sep="\t")' "$CARD" "$DATA")"
+    left=''
+    while IFS=$'\t' read -r n why; do
+        [ -n "$n" ] || continue
+        boot="$(printf 'b%05d' "$n")"
+        if [ -z "$why" ]; then
             # (his next start is numbered above the newest file here, so the marker goes on first)
             printf 'the highest boot data/ knew when this card was fetched; the next is numbered above it, or above the newest on the card\n' > "$CARD/kilorec/$boot.known"
             rm -f "$CARD/kilorec/$boot.log" "$CARD/kilorec/$boot.run" "$CARD/kilorec/$boot"-s*.krc
-            echo "boot $n: in $DATA, deleted from the card"
+            echo "boot $n: saved on this computer byte for byte, deleted from the card"
         else
-            echo "boot $n: NOT in $DATA, left on the card"
+            echo "boot $n: left on the card: $why"
+            left="$left $n"
         fi
-    done
+    done <<< "$boots"
+    [ -z "$left" ] || { result="Boots LEFT on the card, not saved whole here:$left. No build was written."; exit 1; }
     result="The recordings were moved. No build was written."
 fi
 

@@ -474,7 +474,6 @@ struct Table {
   double beyond_wide = 600;  // ... this wide: a wall; 80: a person's hand or leg
   double beyond_high = 300;  // ... and this high above the top; 40: lower than his level look sees from near, in the beam only when he looks down
   double step = 0;        // the ground beyond the top's edges lies this far below it: a step down (0: the room's floor, far below)
-  bool unheard = false;  // set down where only the steep look meets the top: no reading tells it from a smooth floor (worklist 655)
 };
 const Table kTables[] = {
     {"middle, seed 9", 300, 330, 365, 365, 9, 5},
@@ -553,7 +552,7 @@ std::vector<Table> more_tables() {
       add(kind, "an edge " + std::to_string((int)slant) + " deg off his heading", t);
     }
     Table corner{"", 120, 330, 85, 365, 0, 4};
-    corner.slant = 45, corner.unheard = true;  // (the look between goes out over the corner)
+    corner.slant = 45;
     add(kind, "a corner straight ahead on the diagonal", corner);
     Table round{"", 200, 277, 265, 265, 0, 4};
     round.round = true;
@@ -643,13 +642,13 @@ void on_a_table(const Table& t) {
     // (with marks on the top he may go by those and need no assumption)
     CHECKF((assumed > 0 || !t.bare) && answered == 0 && heard_then == 0, "%s: ground on assumption in %d FOOTING, heard beside it in %d, the floor said to answer in %d", t.name, assumed, heard_then, answered);
     CHECKF(r.gone_mm > 0, "%s: on a floor that gives no echo he went %.0f mm", t.name, r.gone_mm);
-  } else if ((t.steep == 0 && !t.unheard) || assumed == 0) {
+  } else if (t.steep == 0 || assumed == 0) {
     // A top that answers every look down, or one on which nothing came to be assumed: nothing but what he hears lets a
     // foot go (whatever his steps carry him: beyond the recorded spread as well), and no foot leaves it.
     CHECKF(r.drops == 0 && r.least_edge >= 0, "%s: a foot of his was off the table %d times (the nearest to an edge %.0f mm)", t.name, r.drops, r.least_edge);
     CHECKF(t.steep == 0 ? assumed == 0 : answered > 0, "%s: ground taken on assumption %d times, the floor said to answer in %d", t.name, assumed, answered);
   } else {
-    // A top that answers only a steep beam, or sounds so from where he was set down: what he hears is the ground under his head, and the ground his feet go on is
+    // A top that answers only a steep beam: what he hears is the ground under his head, and the ground his feet go on is
     // taken on assumption once that look has answered all across at a stand (the owner's decision: map/footing.cpp).
     // Said as it came out above; held to this: the floor was heard, and that ground was recorded as assumed.
     CHECKF(answered > 0, "%s: ground on assumption in %d FOOTING, the floor said to answer in %d", t.name, assumed, answered);
@@ -1572,13 +1571,14 @@ void test_where_the_looks_hear() {
                 name, h.places, h.ahead_from, h.ahead_to, h.aside, half, h.holds, h.leg.mm, h.leg.mm_s);
   };
   say("the steepest look", steep), say("the middle look", middle), say("the middle and the steepest", both);
-  // the steepest look hears between his front feet's ways (to within what a heard place may be off) and holds no leg
-  // of the least length at the mode's own speed
-  CHECKF(steep.places >= 3 && steep.aside < half + num.loops.footing.same_mm, "the steepest look's places lie up to %.0f mm from his middle", steep.aside);
+  // how far aside a place lies beside a front foot: further than the foot goes, by more than a heard place may be off any
+  // way and across the beam. The steepest look hears none there, and holds no leg of the least length at the mode's own
+  // speed
+  const double beside = half + 2 * num.loops.footing.same_mm;
+  CHECKF(steep.places >= 3 && steep.aside < beside, "the steepest look's places lie up to %.1f mm from his middle, beside a foot from %.0f", steep.aside, beside);
   CHECKF(steep.leg.mm < num.loops.explore.leg_least_mm && steep.leg.mm_s < num.loops.explore.walk_mm_s, "the steepest look alone: a leg of %.0f mm at %.0f mm/s", steep.leg.mm, steep.leg.mm_s);
-  // the middle look hears beside each front foot, further aside than the foot goes by more than a heard place may be
-  // off any way and across the beam, and ahead of it; the leg it holds is worth taking and longer than the steep look's
-  CHECKF(middle.aside >= half + 2 * num.loops.footing.same_mm && middle.ahead_from > 0, "the middle look's places lie up to %.0f mm from his middle, from %.0f mm ahead", middle.aside,
+  // the middle look hears beside each front foot, and ahead of it; the leg it holds is worth taking and longer than the steep look's
+  CHECKF(middle.aside >= beside && middle.ahead_from > 0, "the middle look's places lie up to %.0f mm from his middle, from %.0f mm ahead", middle.aside,
          middle.ahead_from);
   CHECKF(map::leg_worth(num, both.leg, both.leg.mm) && both.leg.mm > steep.leg.mm && both.holds >= steep.holds + map::step_mm(num, map::walk_least_mm_s(num)),
          "with the middle look: a leg of %.0f mm at %.0f mm/s, the floor holds %.0f mm (the steepest alone %.0f mm, %.0f)", both.leg.mm, both.leg.mm_s, both.holds, steep.leg.mm, steep.holds);

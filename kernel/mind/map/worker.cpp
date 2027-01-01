@@ -67,7 +67,8 @@ bool Worker::pack(uint64_t now_us) {
   if (__atomic_load_n(&packed_, __ATOMIC_ACQUIRE) != 0 || __atomic_load_n(&late_, __ATOMIC_ACQUIRE) != 0) return false;
   const uint32_t n = map::pack(estimate_, gridded_, file_);
   changed_ = false, packed_us_ = now_us;
-  if (stored(file_, n).landmarks == 0) return true;  // (keyframes with no landmark placed are no map: nothing to save)
+  // (keyframes with no landmark placed are no map, nor is one of a size take_file would refuse: nothing to save)
+  if (stored(file_, n).landmarks == 0 || !share_holds(numbers_, estimate_.gain * estimate_.scale)) return true;
   __atomic_store_n(&packed_, n, __ATOMIC_RELEASE);
   return true;
 }

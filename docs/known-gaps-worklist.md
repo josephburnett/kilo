@@ -632,8 +632,8 @@ Where the code is not yet one path, one model and one stream.
       long after the light a frame's time stamp comes is unknown
       (`[sources.camera]` lag_ms 0). The neck's fit (`kilo.logs neck`) tells the
       lens against the model's from head moves, but only through how much a pan
-      rolls the picture: boot 57's fast looks give 0.92 +-0.10 of the model's,
-      which does not tell it from 1. The picture's own motion is the whole
+      rolls the picture: the boots give 0.90 to 1.00 of the model's, each
+      +-0.10 or more, which does not tell it from 1. The picture's own motion is the whole
       picture's, not the middle's: a turn moves the edges further, on made
       sweeps 8 % more than the lens's length says (`[loops.neck]` picture_pm).
       The rows are read one after another over 15 ms, so a fast turn also
@@ -1969,9 +1969,8 @@ Where the code is not yet one path, one model and one stream.
       4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong. On boot 57 it read -0.48, and that was the
       neck, not the lens: with a neck tipped 48 degrees a pan moves the picture sideways by 0.57 of what an upright one would.
       Until the neck's numbers are in the model (item 595) that residual says nothing of the lens.
-    - Why: the focal length was the maker's number (item 72). The model now has what the turning head's pictures say, 6 % shorter.
-      The neck's shares are worked out with the lens held, and boots 56 to 59 keep the shares of the old one until a refresh
-      where their `TRACKS` are kept (the server) makes them anew.
+    - Why: the focal length is the maker's number (item 72); 5% off is likely. The turning head's pictures say 0.90 to 1.00 of it by
+      boot (58, 60, 61), each sure to 0.10 to 0.13 only: not enough to set it by.
     - To close: with the neck learned, the neck's fit by points over a slow sweep (`kilo.logs neck`, "the lens free"), held
       against the estimator run over the same recording with other focal lengths (`kilo.logs scores`' way); the one both agree
       on into `model.camera.focal`, the one number of the lens there is.
@@ -2456,19 +2455,18 @@ Where the code is not yet one path, one model and one stream.
       from the IMU), its lens and its camera's place in the model for that run, and a way to run without steps and distance sensor, which it has
       not; then `path.tum` against the dataset's truth by `evo`.
 
-595. **The neck's numbers rest on fast looks; the slow sweep has not been made.**
+595. **How much the neck's servos turn of what they are told is known to a tenth; the slow sweep has not been made.**
     - Gap: the head pans about an axis tipped forward, and its servos turn less than they are told (`[model.head]` pan_tip_deg,
-      pan_lean_deg, pan_scale, tilt_scale; `state/view.h` head_in_body). The recordings there are say it only roughly: boot 51
-      (139 pairs of pictures) tip 44.4 +-2.9 degrees, pan 0.73 +-0.13, tilt 0.77 +-0.13; boot 57 (231 pairs) tip 48.4 +-1.5, pan
-      0.84 +-0.10, tilt 0.77 +-0.10, lean -1.0 +-1.6 in both: all by the picture's own motion over looks at 120 degrees a second,
-      where a servo's own way of following is in every pair and that motion reads a turn up to 8 % wrong. The points of the same
-      looks (only a move's two ends: its middle smears) say pan 0.93 to 1.02, so they are not used. Boot 57's still pictures
-      before and after each look, registered by hand in its analysis, say tip 49 +-4, pan 0.86, tilt 0.79. A number is written
+      pan_lean_deg, pan_scale, tilt_scale; `state/view.h` head_in_body). The three boots with steady turns (58 by the picture's
+      own motion, 60 and 61 by points) agree to some 0.03 in either share and a degree in the tip: pan 0.87, tilt 0.86, tip 49, lean
+      0. Each by itself knows a share to +-0.09 to 0.13 and the tip to +-2 to 4, and they share what could be wrong with the
+      method: the lens's length goes with the shares (item 72). The fast looks (boots 51 and 57) say less, and are not used
+      where there are steady ones. A number is written
       from two boots on, as the middle of the boots.
     - Why: every place in a picture, the distance sensor's beam and where a followed point is looked for go by the neck.
     - To close: `kilo measure head --host` with him standing, lights on, nobody in view and nothing nearer than two metres
       (the lens sits off the neck's axes: item 597); the fetch then reads the neck from the points of steady turns alone
-      (`python -m kilo.logs neck`: "points, steady"), and those boots replace the fast ones.
+      (`python -m kilo.logs neck`: "points, steady"), and the share of its range the head was told through is the whole.
 
 596. **How the neck is learned and how the sweep goes are chosen.**
     - Gap: `[loops.neck]` (how many points and pairs count, what is steady, the stretches drawn again) and `[loops.measure]`
@@ -2947,9 +2945,6 @@ Where the code is not yet one path, one model and one stream.
       outside that strip is not, and a turn's swing is never heard. On the made tops that answer only steeply the
       feet that went off are counted in the tests' output (`kernel/host/tests/test_explore.cpp`, `on_a_table`).
       end_share is chosen from one boot's readings.
-    - A table's corner is such a floor to him: set down 85 mm before it on the diagonal, the steep look has its echo and the look
-      between goes out over the corner and has none, whatever the top. On the made top he then takes ground on assumption, and
-      with the live model's neck and lens a foot went 19 mm over the edge as he turned.
     - To close: the first runs on the wood floor: `FOOTING` (assumed, answers) against where he went; a table with a
       smooth top, with the owner beside it: where his feet were when the steep look first lost its echo.
 
@@ -3086,12 +3081,18 @@ Where the code is not yet one path, one model and one stream.
      - Ruled out on boot 61, every track let in (`seen_px` 10), by what is left of the landmarks' places: the head's motion and its
        lateness (6.4 px rms while the picture stands, 7.5 to 9 while it turns); one wrong number of the neck or the lens (shares,
        axis, focal length, distortion, the camera turned on the head: none takes 7.1 px below 6.7); the servos' slack or his
-       attitude (what a whole picture shares, shift and roll, is about a quarter of the square in either boot). What is left is
-       each landmark's own: its distance, held as known from the few cm the camera swings on the neck, or a track that has crept.
+       attitude (what a whole picture shares, shift and roll, is about a quarter of the square in either boot). Once the camera
+       has turned 2 degrees or more from the view a point was first seen in, 35 to 60 % of the squared miss is shared by all
+       points of that keyframe: which way the camera looked when they were placed is off by about a degree (5 to 6 px), and
+       nothing allows for it. The rest is a heavy tail of few points (the middle one misses by 1.5 to 3 px).
+     - Boot 60: lost in 97 % whatever is allowed for. After a trick or a tumble he holds his old map as lost, follows 20 to 40
+       points well, and stays lost until he finds the old map or has the distance of enough points, which he cannot get
+       standing still; he does not walk while lost.
      - Not shown: whether he is where he then says. A wide gate also hides a place that is wrong.
-     - To close: which of the two it is: each landmark's miss against how far off it is held to be and how long its track was
-       followed; then the landmark's own uncertainty made honest where that is wrong; then his place and heading over boot 61, where he
-       stood still, as the check, with `test_map`'s made runs.
+     - To close: the doubt of a keyframe's view, shared by its points, in the gate and the noise, as a number of the model
+       measured from the recordings (tried at 4 px: lost 33 % of boot 61, not 80 %, his place and heading as steady while he
+       stood); then, lost with points well followed and the old map not found, a new map from where he stands, sooner. The
+       check is his place and heading over boot 61, where he stood still, with `test_map`'s made runs.
 
 672. **Propped on his nose he has no way up.**
      - Gap: after the angry trick in boot 61 he was on end, nose down 63 degrees, and every way to a stand was refused ("no step

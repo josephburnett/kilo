@@ -465,7 +465,10 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     if (!f.wide && echo.look == 0 && out->sounded[0] >= n.assume_readings && out->echoed[0] == 0) f.smooth = true;
     if (echo.look > 0 && echo.look < kSteep) {
       out->between_tried = out->between_tried || out->sounded[echo.look] >= n.assume_readings;
-      out->between_heard = out->between_heard || (echo.any && sure);
+      // (heard is more than now and then: over a corner it hears the floor in part of its way from side to side, on a smooth
+      // floor nowhere. What was assumed until then is let go.)
+      const bool heard = sure || (out->sounded[echo.look] >= n.assume_readings && out->echoed[echo.look] > n.end_share * out->sounded[echo.look]);
+      if (echo.any && heard && !out->between_heard) out->between_heard = true, changed = drop(out, Footing::ASSUMED) || changed;
     }
   }
   for (int i = 0; i < f.n;) {
@@ -516,9 +519,9 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     // side to side at this stand and the floor answered it all the way: its echo in at least answer_share of the
     // readings, and no echo of it, or one from beyond, in no more than end_share of them. Where more of them got
     // none, the floor ends under his head: nothing is assumed at this stand, and he does not go past it.
-    // And only where the look between the two has been tried and has never had the floor's echo: a floor that answers
-    // that one is no smooth one, and a shallow look that heard nothing there looked past its end, over an edge or a
-    // corner he was set down before. On such a floor he goes by what he hears alone.
+    // And only where the look between the two has been tried and has had the floor's echo in no more than end_share of its
+    // readings: a floor that answers that one is no smooth one, and where it heard nothing it looked past the floor's end,
+    // over an edge or a corner he was set down before. On such a floor he goes by what he hears alone.
     const double looked = out->sounded[kSteep], beyond = looked - out->neared[kSteep];
     const bool never = !f.answers && out->neared[kSteep] == 0;
     const bool below = heard_near(f) && out->between_tried && !out->between_heard && out->echoed[kSteep] >= n.answer_share * looked && beyond <= n.end_share * looked;
