@@ -2295,9 +2295,12 @@ Where the code is not yet one path, one model and one stream.
       him is taken to be well under `pickup_deg`; no recording has measured it. A lift that keeps him level, and one
       during a walk or a posture move of his own, is said by nothing of his body. Two things now let go of the floor he
       knew all the same: sight no longer knowing where he is (in the made runs a level lift of 0.8 m had him lost within
-      the three seconds of the lift on tops that answer, and no foot went off), and the exploring mode beginning. A level
-      lift to a spot that looks the same to him, or in the dark, is noticed by neither: he then holds the floor he knew
-      where it is not.
+      the three seconds of the lift on tops that answer, and no foot went off), and the exploring mode beginning. A hand that
+      comes while sight does not know where he is has no witness either: what he took for floor then, and before, is set
+      aside until sight has him standing where he stood (`Footed::before`), and sight that has him further from there
+      than `same_mm` with no step of his lets it go (made carries of 42 cm while he was lost: no leg moved over ground
+      from before one). What is left: a level lift to a spot that looks the same to him, and one in the dark or with no landmark
+      placed yet, is noticed by nothing: he then holds the floor he knew where it is not.
     - To close: the attitude's way over `pickup_window_s` during looks in a recording with the mode on (a floor run); the motion
       sensor's push upward as a second witness.
 
@@ -2306,6 +2309,7 @@ Where the code is not yet one path, one model and one stream.
       card's file is then written over at the next save. In another room that is right; in the same room under other light it
       loses a good map. How long he looks round for it before he goes by the piece he makes is chosen too (`adrift_seek_s`, 15 s of
       pictures): meanwhile his `WHERE` is of the piece and says neither LOST nor that it is not the old map's place.
+      In made rooms he never saw he goes by the piece, and the first step comes some 35 to 55 s after he is set down.
     - To close: the first boots with a card's map: how long a find takes when it comes; then the old file kept beside the new.
 
 570. **After a trick he knows no floor but under his feet.**
@@ -2464,6 +2468,9 @@ Where the code is not yet one path, one model and one stream.
       method: the lens's length goes with the shares (item 72). The fast looks (boots 51 and 57) say less, and are not used
       where there are steady ones. A number is written
       from two boots on, as the middle of the boots.
+      The tilt's share (`tilt_scale`) was taken though its error on a boot left out is the worse one (0.0195, where the
+      value before it had 0.0009): that one rested on two boots that happened to agree, and it left more than this one in
+      every steady reading of boots 60 and 61.
     - Why: every place in a picture, the distance sensor's beam and where a followed point is looked for go by the neck.
     - To close: `kilo measure head --host` with him standing, lights on, nobody in view and nothing nearer than two metres
       (the lens sits off the neck's axes: item 597); the fetch then reads the neck from the points of steady turns alone
@@ -2714,8 +2721,10 @@ Where the code is not yet one path, one model and one stream.
 634. **A step down of up to about 2 cm reads as his floor.**
     - Gap: ground lower than his feet answers from further off by its depth over the sine of the beam's angle. Within
       the learned window (`[model.sensor]` floor_over_mm: 22 mm of reading on his wood floor, which a step down of some
-      2 cm comes to at the steep look) that is inside what his own floor's echo spreads over, and is taken for his floor. Steps of 20 and 40 mm are not: on the made tops with
-      such a step all round no foot went down it (both models, the three kinds of top that answer).
+      2 cm comes to at the steep look) that is inside what his own floor's echo spreads over, and is taken for his floor.
+      On the made tops with a step of 20 or 40 mm all round no foot went down it where the top answers every look or the
+      middle one; on a top that answers as his wood floor does, a foot went down both, by the ground assumed about
+      his feet (item 655).
     - To close: nothing with this sensor; a door sill of that height he walks over or down.
 
 635. **A thing that answers from exactly as far as his floor would is still floor.**
@@ -2944,8 +2953,13 @@ Where the code is not yet one path, one model and one stream.
       at that stand. What this does and does not protect: an edge that crosses the strip under his head, 7 to 9 cm
       ahead of his shoulders, is heard at the stand before it; an edge beside him, behind him, or along his way
       outside that strip is not, and a turn's swing is never heard. On the made tops that answer only steeply the
-      feet that went off are counted in the tests' output (`kernel/host/tests/test_explore.cpp`, `on_a_table`).
-      end_share is chosen from one boot's readings.
+      feet that went off are counted in the tests' output (`kernel/host/tests/test_explore.cpp`, `on_a_table`) and not
+      held: tops that answer as his wood floor does (65 degrees) had a foot off in 6 of 25 on the frozen model and in 10 of
+      25 on the real neck, among them the corner on the diagonal, the slanted edges, the round top and the steps down
+      of 20 and 40 mm. Held is that no foot goes off where nothing was assumed, and that assumed ground is recorded
+      as such. Assuming less ground trades them against his going on: 12.5 cm about his feet (`assumed_mm`) has a foot off in 5 of the
+      25 on the real neck, and on the made wood floor he goes 0.2 m in 10 minutes where 15 cm gives him 0.7 m; 10 cm
+      is no safer than 12.5. end_share is chosen from one boot's readings.
     - To close: the first runs on the wood floor: `FOOTING` (assumed, answers) against where he went; a table with a
       smooth top, with the owner beside it: where his feet were when the steep look first lost its echo.
 
@@ -3022,6 +3036,7 @@ Where the code is not yet one path, one model and one stream.
      - Gap: eight made falls after 100 s of exploring, on the real neck: found after 2 to 48 s, 4 to 170 mm off; on the
        frozen model 1 to 33 s. The build before took about a second in all of them. He stands and looks meanwhile; sight
        moves him nowhere until he is found.
+       The piece of map he makes meanwhile has room of its own and costs the old one nothing.
      - Why: his map's 64 keyframes are full after some 45 s. From then on each new one pushes an old one out, and the
        landmarks begun from it go with what they look like: of 632 landmarks he could be found by at 32 s, 292 are left
        at 100 s (1020 and 564 before: he looked and walked less, so the map wore out later). Where he falls, few of
@@ -3108,3 +3123,19 @@ Where the code is not yet one path, one model and one stream.
        expected nose down about 30 degrees there, so its room was still wide when he went over.
      - To close: what the watch held against the model in the second before each, and whether the model's own pose could hold
        at all; the two then leave `AFTER_THE_FALL` (`tools/tests/test_watch_stage.py`).
+
+674. **Set down in the room he knows, one find in four puts him in the wrong place.**
+     - Gap: 24 made lifts of 32 cm and 70 degrees after 100 s of exploring, on the real neck: found in the old map after 2 to
+       35 s, and 7 of the 24 more than 15 cm off at that moment (up to 39 cm), one of them with the heading it had
+       before the lift. In 16 rooms he had never seen he was not found in the old map once. The floor he walks on does not go by
+       it; where he goes, and what the grid holds, do.
+     - Why: not known. The landmarks that agree are few (found_min 10), and some lie far off, where 30 cm moves them little.
+     - To close: what the found place leaves of each landmark, near and far, in those seven; a find then believed only when
+       the landmarks that say it fix the place as well as it says.
+
+675. **Set down near a thing, unsure of his place, he neither turns nor walks.**
+     - Gap: on a made wood floor, set down with a box some 24 cm ahead to one side, with the floor known about his feet: what he is unsure
+       of his place (some 9 cm after a find) comes off the room a turn and a leg are given, nothing is left on offer, and he stands
+       and plays his small moves for a minute and more. It is safe, and looks like being stuck.
+     - To close: where the thing lies from him is known better than where either lies in the map: the room kept from what he
+       sees from where he stands now by what that is unsure of, not by his place's.

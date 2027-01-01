@@ -80,6 +80,8 @@ class Shows:
         if not vals:
             return f"{self.n} {self.what} in {len(self.boots)} boots" + (f", +- {self.sd:.{n}f}" if self.sd is not None else "") + " (python -m kilo.logs refresh over data/)"
         sd = f", sd {self.sd:.{n}f}" if self.sd is not None else ""
+        if len(vals) == 1:  # (its rule takes one boot's: there is no middle)
+            return f"{self.n} {self.what} in boot {next(iter(self.by_boot))}: {vals[0]:+.{n}f}{sd} (python -m kilo.logs refresh over data/)"
         return (f"{self.n} {self.what} in {len(self.boots)} boots: {min(vals):+.{n}f} to {max(vals):+.{n}f} by boot{sd}; "
                 f"the middle over boots (python -m kilo.logs refresh over data/)")
 

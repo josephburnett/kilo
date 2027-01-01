@@ -106,49 +106,39 @@ void forget_key(Estimate* e, int slot) {
   if (e->ref == slot) e->ref = kNone;
 }
 
-// A slot for a keyframe. When the map is full one goes: never the first, nor one of the last few (the adjustment's);
-// of the rest the older of two that are as good as each other (nearer than key_like_mm, looking the same way to
-// key_like_deg), else the one fewest placed landmarks hang on. Adrift, the piece he makes does not use up the map he
-// is looking for himself in: it takes no more of the map's keyframes than an adjustment holds (adjust_keys), those
-// furthest from where he last knew himself to be (he is most likely still near there, and what he could see from
-// there is what finds him), and from then on its own keyframes make room for each other.
+// A slot for a keyframe. When the map he goes by is full one of its own goes: never the first, nor one of the last few (the
+// adjustment's); of the rest the older of two that are as good as each other (nearer than key_like_mm, looking the same way
+// to key_like_deg; one that hangs on the rest by his steps alone is not as good: young), else the one fewest placed
+// landmarks hang on. Adrift, the piece he makes has room of its own (kPieceKeys) and takes nothing from the map he is
+// looking for himself in.
 int key_slot(const ModelNumbers& n, Estimate* e) {
   const auto& k = n.loops.map;
-  int own = 0;
-  for (int i = 0; i < kKeys; i++) {
-    if (!e->key[i].used) return i;
-    own += e->key[i].adrift;
-  }
+  int own = 0, free = kNone;
   uint16_t newest = 0, first = 0xFFFF;
-  for (int i = 0; i < kKeys; i++) newest = e->key[i].id > newest ? e->key[i].id : newest, first = e->key[i].id < first ? e->key[i].id : first;
+  for (int i = 0; i < kKeys; i++) {
+    const Key& a = e->key[i];
+    if (!a.used) free = free == kNone ? i : free;
+    if (e->by_now(a)) own++, newest = a.id > newest ? a.id : newest, first = a.id < first ? a.id : first;
+  }
+  if (free != kNone && own < (e->adrift ? kPieceKeys : kMapKeys)) return free;
+  const auto may_go = [&](const Key& a) { return e->by_now(a) && a.id != first && a.id + k.adjust_keys <= newest; };
+  const double like = k.key_like_mm / e->scale, turn = k.key_like_deg * kRad;
   int goes = kNone;
-  if (e->adrift && own < k.adjust_keys) {
-    double furthest = -1;
-    for (int i = 0; i < kKeys; i++) {
-      const Key& a = e->key[i];
-      const double dx = a.x - e->x, dy = a.y - e->y;
-      if (!a.adrift && a.id != first && dx * dx + dy * dy > furthest) furthest = dx * dx + dy * dy, goes = i;
+  for (int i = 0; i < kKeys && goes == kNone; i++) {
+    const Key& a = e->key[i];
+    if (!may_go(a)) continue;
+    for (int j = 0; j < kKeys; j++) {
+      const Key& b = e->key[j];
+      if (j == i || b.id < a.id || !e->by_now(b) || (e->young(b) && !e->young(a))) continue;
+      const double dx = a.x - b.x, dy = a.y - b.y;
+      if (dx * dx + dy * dy < like * like && d_fabs(wrapped(a.th - b.th)) < turn) goes = i;
     }
-  } else {
-    // (adrift: among the keyframes of the piece he makes, which lie in a frame of their own)
-    const auto may_go = [&](const Key& a) { return a.id != first && a.id + k.adjust_keys <= newest && a.adrift == e->adrift; };
-    const double like = k.key_like_mm / e->scale, turn = k.key_like_deg * kRad;
-    for (int i = 0; i < kKeys && goes == kNone; i++) {
-      const Key& a = e->key[i];
-      if (!may_go(a)) continue;
-      for (int j = 0; j < kKeys; j++) {
-        const Key& b = e->key[j];
-        if (j == i || b.id < a.id || b.adrift != a.adrift) continue;
-        const double dx = a.x - b.x, dy = a.y - b.y;
-        if (dx * dx + dy * dy < like * like && d_fabs(wrapped(a.th - b.th)) < turn) goes = i;
-      }
-    }
-    if (goes == kNone) {
-      int count[kKeys] = {}, least = 1 << 30;
-      for (int i = 0; i < kLandmarks; i++) count[e->landmark[i].key] += e->landmark[i].placed();
-      for (int i = 0; i < kKeys; i++)
-        if (may_go(e->key[i]) && count[i] < least) least = count[i], goes = i;
-    }
+  }
+  if (goes == kNone) {
+    int count[kKeys] = {}, least = 1 << 30;
+    for (int i = 0; i < kLandmarks; i++) count[e->landmark[i].key] += e->landmark[i].placed();
+    for (int i = 0; i < kKeys; i++)
+      if (may_go(e->key[i]) && count[i] < least) least = count[i], goes = i;
   }
   if (goes == kNone) return kNone;
   forget_key(e, goes);
@@ -269,7 +259,7 @@ void range_against_map(const ModelNumbers& n, const Seen& s, const Camera& cam, 
   for (int i = 0; i < kLandmarks; i++) {
     const Landmark& l = e->landmark[i];
     // (of the map he looks for himself in nothing says where it lies from him: only the piece he has made since counts)
-    if (!l.placed() || e->key[l.key].adrift != e->adrift) continue;
+    if (!l.placed() || !e->by_now(l)) continue;
     const Camera& a = keys[l.key];
     float d[3];
     mul(a.R, l.m, d);
@@ -314,6 +304,16 @@ void range_against_map(const ModelNumbers& n, const Seen& s, const Camera& cam, 
   scale_told(n, e, z, z * z * rel * rel, share, e->scale_from + 1);
 }
 
+// What a track was begun as since is the same thing as the landmark it is found to be: the old one stays.
+void begun_since(Estimate* e, const Adjusted::Bind& b) {
+  for (int j = 0; j < kLandmarks; j++) {
+    Landmark& l = e->landmark[j];
+    if (j == b.slot || !l.used() || l.track != b.track) continue;
+    if (l.placed()) l.track = kNoTrack;
+    else forget_landmark(e, j);
+  }
+}
+
 // The slow side's work taken in: the keyframes and landmarks where the adjustment put them, himself with the newest
 // keyframe; and himself where a keyframe's looks have him.
 void take_in(const Adjusted& a, Estimate* e) {
@@ -353,10 +353,12 @@ void take_in(const Adjusted& a, Estimate* e) {
       Landmark& l = e->landmark[b.slot];
       if (!l.used() || l.id != b.id || l.track != kNoTrack) continue;
       bool free = true;
-      for (int j = 0; j < kLandmarks && free; j++) free = !(e->landmark[j].used() && e->landmark[j].track == b.track && e->landmark[j].placed());
+      for (int j = 0; j < kLandmarks && free; j++) {
+        const Landmark& has = e->landmark[j];
+        free = !(has.used() && has.track == b.track && has.placed() && !e->young(has));
+      }
       if (!free) continue;
-      for (int j = 0; j < kLandmarks; j++)
-        if (e->landmark[j].used() && e->landmark[j].track == b.track) forget_landmark(e, j);
+      begun_since(e, b);
       l.track = b.track, l.stray = 0, l.gone = 0;
     }
   }
@@ -368,9 +370,10 @@ void take_in(const Adjusted& a, Estimate* e) {
     f.x = s32(a.x * e->scale * 10), f.y = s32(a.y * e->scale * 10), f.heading = s16(a.th / kRad * 100);
     f.lost = e->seeking();
     e->told.found = true;
-    // The piece of map he made while adrift hangs on a place that was never in the map: it is let go, and what he sees
-    // from here on is added to the map he was given, from where he is in it.
-    if (e->adrift) {
+    // The piece of map he made while adrift hangs on a place that was never in the map: found in the map he had, it is let
+    // go, and what he sees from here on is added to that map, from where he is in it. Found in the piece itself, he goes on
+    // by it, and the map he had is still looked for.
+    if (e->adrift && !e->key[a.key_slot].adrift) {
       for (int i = 0; i < kKeys; i++)
         if (e->key[i].used && e->key[i].adrift) forget_key(e, i);
       if (e->newest != kNone && !e->key[e->newest].used) e->newest = kNone;
@@ -385,12 +388,7 @@ void take_in(const Adjusted& a, Estimate* e) {
       const Adjusted::Bind& b = a.bind[i];
       Landmark& l = e->landmark[b.slot];
       if (!l.used() || l.id != b.id) continue;
-      for (int j = 0; j < kLandmarks; j++) {  // what the track was begun as since is the same thing: the old one stays
-        Landmark& young = e->landmark[j];
-        if (j == b.slot || !young.used() || young.track != b.track) continue;
-        if (young.placed()) young.track = kNoTrack;
-        else forget_landmark(e, j);
-      }
+      begun_since(e, b);
       l.track = b.track, l.stray = 0, l.gone = 0;
     }
     // What else he follows hangs on where he held himself to be, not on where he is: it is let go (a landmark
@@ -467,6 +465,7 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
 void thrown_off(const ModelNumbers& n, Estimate* e) {
   const auto& k = n.loops.map;
   e->thrown++;
+  e->broke_s = Estimate::kNotHeld;
   bool map = false;
   for (int i = 0; i < kKeys; i++) {
     if (!e->key[i].used) continue;
@@ -548,6 +547,7 @@ void take_key(const state::Body& body, const Seen& s, const Camera& cam, const H
   told_stretch(n, s, e);
   Key& key = e->key[slot];
   key.used = true, key.adrift = e->adrift, key.tell = false, key.id = e->next_key++, key.frame = s.frame, key.time_s = e->time_s;
+  key.since_s = e->held_since_s < e->time_s ? e->held_since_s : e->time_s;
   key.x = e->x, key.y = e->y, key.th = e->th, key.view = s.view;
   in_world(*e, key.C);
   // as he saw from here, so its landmarks lie: the attitude's error then stays in them, and so does what he was off
@@ -571,11 +571,11 @@ void take_key(const state::Body& body, const Seen& s, const Camera& cam, const H
   // A placed landmark he does not follow, which should be in this picture: with a track near where it should land
   // that looks like it, it is still there (the slow side makes the two one again: map/adjust.h). One not there
   // from gone_keys keyframes in a row is forgotten: nothing in the map is for ever. (Without looks nothing can be
-  // said to be missing.)
+  // said to be missing. Adrift, only of the piece he makes: where the map he had would have its own he does not know.)
   bool taken[kSeen] = {};
   for (int i = 0; i < kLandmarks && s.looks != nullptr && !e->astray(); i++) {
     Landmark& l = e->landmark[i];
-    if (!l.placed() || l.track != kNoTrack || !(l.flags & Landmark::kLook) || l.key == slot) continue;
+    if (!l.placed() || l.track != kNoTrack || !(l.flags & Landmark::kLook) || l.key == slot || !e->by_now(l)) continue;
     float u, v;
     const Camera a = camera_at(e->key[l.key].x, e->key[l.key].y, e->key[l.key].th, e->key[l.key].view, e->scale);
     if (!landing(body, a, cam, l.m, l.rho, &u, &v, nullptr, nullptr, nullptr)) continue;
@@ -1033,9 +1033,12 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   // A picture counts only against a map that has landmarks (adrift: the piece he makes): with none placed there is nothing
   // to be lost in, and he is where his steps have him from where he began.
   bool mapped = false;
-  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed() && e->key[e->landmark[i].key].adrift == e->adrift;
+  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed() && e->by_now(e->landmark[i]);
   e->unheld = !mapped || in >= k.held_min ? 0 : e->unheld + 1;
-  if (e->unheld >= (uint32_t)k.lost_pictures) e->lost = true;
+  if (e->unheld >= (uint32_t)k.lost_pictures) {
+    if (!e->lost && e->broke_s == Estimate::kNotHeld) e->broke_s = e->time_s;
+    e->lost = true;
+  }
   if (!mapped) e->lost = false;
   {
     int count[kKeys] = {}, best = kNone, placed = 0;
@@ -1048,6 +1051,14 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
       if (best == kNone || e->key[i].C[0][0] + e->key[i].C[1][1] < e->key[best].C[0][0] + e->key[best].C[1][1]) best = i;
     }
     if (best != kNone) e->ref = best;
+    e->held_since_s = Estimate::kNotHeld;
+    for (int i = 0; i < kKeys && placed >= k.held_min; i++) {
+      if (count[i] == 0 || e->key[i].since_s >= e->held_since_s) continue;
+      int by_then = 0;
+      for (int j = 0; j < kKeys; j++) by_then += e->key[j].since_s <= e->key[i].since_s ? count[j] : 0;
+      if (by_then >= k.held_min) e->held_since_s = e->key[i].since_s;
+    }
+    if (e->held_since_s <= e->broke_s) e->broke_s = Estimate::kNotHeld;
   }
 
   // ---- adrift in the map he began with for too long: it is let go, and the piece he made since is his map ----

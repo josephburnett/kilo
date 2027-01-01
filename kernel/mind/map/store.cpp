@@ -62,7 +62,7 @@ Stored stored(const uint8_t* file, uint32_t n) {
     return s;
   }
   s.grid = s.version == kVersion && file[kAtGrid] == 1;
-  if (u32_at(file + kAtBytes) != n || s.keys > kKeys || s.landmarks > kLandmarks || (s.version == kVersion && file[kAtGrid] > 1) ||
+  if (u32_at(file + kAtBytes) != n || s.keys > kMapKeys || s.landmarks > kLandmarks || (s.version == kVersion && file[kAtGrid] > 1) ||
       n != kHeaderBytes + s.keys * kKeyBytes + s.landmarks * kLandmarkBytes + (s.grid ? kGridBytes : 0) ||
       crc32(file + kHeaderBytes, n - kHeaderBytes) != s.crc)
     return s;

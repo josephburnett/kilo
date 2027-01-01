@@ -1415,7 +1415,7 @@ FAILED = 6                     # ... sight's core has failed (CORE_FAULT)
 RUNS = 0                       # the estimator runs: a worker has the map
 BEGUN = 1                      # it has taken its first picture
 LOST = 2                       # he does not know where he is in it now
-ADRIFT = 3                     # ... because he has not found himself in the card's map since the start
+ADRIFT = 3                     # he has not found himself in the map he had (the card's, or his own since something threw him); with no LOST he goes by the piece he makes
 
 [flags.sight_use]              # rec_sight_use.by: who has sight in use (kernel/mind/state/kilo.h Sight)
 SESSION = 0                    # a sight session

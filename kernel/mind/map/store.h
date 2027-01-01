@@ -29,7 +29,7 @@ constexpr uint16_t kVersion = 2, kVersionNoGrid = 1;
 constexpr uint32_t kHeaderBytes = 80;
 constexpr uint32_t kKeyBytes = 2 + 9 * 4 + 9 * 4 + 3 * 8 + 9 * 8 + 1 + 1 + 2 + 5 * 8 + 1 + kSeen * 12;
 constexpr uint32_t kLandmarkBytes = 1 + 1 + 1 + 2 + 2 + 3 * 4 + 6 * 4 + 32;
-constexpr uint32_t kFileMost = kHeaderBytes + kKeys * kKeyBytes + kLandmarks * kLandmarkBytes + kGridBytes;
+constexpr uint32_t kFileMost = kHeaderBytes + kMapKeys * kKeyBytes + kLandmarks * kLandmarkBytes + kGridBytes;
 
 // What a file's header says, and whether the file is one he would load (enum map_file_event: LOADED, or why not).
 struct Stored {

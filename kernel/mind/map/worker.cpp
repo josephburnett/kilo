@@ -181,8 +181,9 @@ void Worker::picture(const Seen& seen) {
   }
   if (chose && chosen_.told) notes_.put(KILO_WALK_RECORD_ACT_CHOICE, chosen_.c);
   count();
-  // The map for the card: after a keyframe (or what the slow side made of one), and not while he is adrift in the
-  // card's own map, whose file is then still the better one.
+  // The map for the card: after a keyframe (or what the slow side made of one). Adrift too: the file is then the map he had
+  // with the grid kept for it, and nothing of the piece he makes (map/store.h pack). A lift before the first save would
+  // else lose the boot's map. Its size is the one number he has of how long his steps are, whichever he goes by.
   changed_ = changed_ || estimate_.key_new || estimate_.told.adjusted || estimate_.told.found || (gridded && gridded_.told.cells != 0);
   if (changed_ && estimate_.key_new && clock_.now_us() >= packed_us_ + (uint64_t)numbers_.loops.map.save_every_s * 1000000u) pack(clock_.now_us());
   state::Around* a = around_.claim();

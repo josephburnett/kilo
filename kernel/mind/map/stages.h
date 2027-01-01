@@ -40,7 +40,7 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
                const state::Reading& telemetry, const state::Sent& pose, const state::OffFeet& off_feet, const Adjusted& map_adjusted, Estimate* out);
 void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work, Adjusted* out);
 // Whether map_adjust has anything to do after this picture.
-inline bool adjust_due(const Estimate& where) { return where.key_new || where.seeking(); }
+inline bool adjust_due(const Estimate& where) { return where.adjust_due(); }
 
 // t_us: the moment of the picture this is of; floor_us: of the picture the grid and the floor about his feet were last
 // worked out at (the same, unless that stage was left out since).
