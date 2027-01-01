@@ -32,8 +32,10 @@ import json
 import math
 import os
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from functools import cached_property
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +45,7 @@ from kilo.core import recording
 from kilo.logs import flight
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
+from kilo.tricks import dynamics as D
 from kilo.tricks.board import Board
 
 A16 = 16.0
@@ -110,6 +113,22 @@ class Segment:
         b = Board(self.start, None)
         b.send((at, k - self.k0, m) for at, k, m in self.keys)
         return b.joints(np.round(self.corr[:, ::-1] * A16))
+
+    def balanced(self) -> tuple[np.ndarray, np.ndarray]:
+        """The walk walked again with the balance in the loop: his keys as they were sent, the board's own code correcting
+        what the dynamics' sensor reads, not what Kilo's read. (n, 2) the reading (NaN once he fell) and (n, 2) the
+        board's corrections, pitch and roll."""
+        b = Board(self.start)
+        b.send((at, k - self.k0, m) for at, k, m in self.keys)
+        start = dict(zip(D.JOINTS, self.joints[0]))
+        p = D.simulate([(start, self.n, 0)], start=start, t_end=self.n * P.TICK_MS / 1000, board=b)
+        read = np.full((self.n, 2), np.nan)
+        said = np.column_stack([-p.nose_up, p.roll])[:self.n]
+        read[:len(said)] = said
+        if p.fell is not None:
+            read[int(p.fell * 1000 / P.TICK_MS):] = np.nan
+        corr = np.array([r["corr"] for r in b.log[:self.n]], float)[:, ::-1] / A16
+        return read, np.pad(corr, ((0, self.n - len(corr)), (0, 0)))
 
     @property
     def lay(self) -> tuple[float, float] | None:
@@ -201,9 +220,14 @@ PLAY_MOST_DEG = 360.0  # a play's readings all count: he sits, stands on his hin
 
 
 def score(seg: Segment, pred: np.ndarray) -> dict:
-    """The rms of read less predicted over the ticks that count, its mean (bias) and the rms about that (shape)."""
-    o, read, pred = core.struct("kcd_score_says")(), np.ascontiguousarray(seg.meas, float), np.ascontiguousarray(pred, float)
-    core.lib().kcd_score(_at(read), _at(pred), seg.n, PLAY_MOST_DEG if seg.play else P.LOOP_FIT_TILT_MAX_DEG, C.byref(o))
+    """The rms of read less predicted over the ticks that count, its mean (bias), the rms about that (shape), how far he
+    rocked about his own mean (swing) and the share of that the prediction tells (told)."""
+    return score_of(seg.meas, pred, PLAY_MOST_DEG if seg.play else P.LOOP_FIT_TILT_MAX_DEG)
+
+
+def score_of(read: np.ndarray, pred: np.ndarray, most_deg: float = PLAY_MOST_DEG) -> dict:
+    o, read, pred = core.struct("kcd_score_says")(), np.ascontiguousarray(read, float), np.ascontiguousarray(pred, float)
+    core.lib().kcd_score(_at(read), _at(pred), len(read), most_deg, C.byref(o))
     return core.as_dict(o) if o.n else {"n": 0}
 
 
@@ -322,6 +346,49 @@ def by_move(segs: list[Segment], preds: dict[str, list[np.ndarray]]) -> list[dic
     return [{"move": what, "from": start.lower(), "play": segs[at[0]].play, "runs": len(at),
              "scores": {n: total([score(segs[i], p[i]) for i in at]) for n, p in preds.items()}}
             for (what, start), at in sorted(rows.items(), key=lambda kv: (segs[kv[1][0]].play, kv[0]))]
+
+
+def steadiness(segs: list[Segment], procs: int = 0) -> list[dict]:
+    """How well his walking is foreseen and kept, a row a gait (the scores of plans/steady-kilo.md). ``predicted``: read
+    less the dynamics given the corrections he made; ``balanced``: less the dynamics with the balance in the loop;
+    ``off_plan``: less what the plan has of him, which is how steadily he walks. Each a ``total``, whose told_* is the share
+    of his rocking it tells. ``corrected``: the board's correction (pitch, roll), its rms about its mean over a run, his
+    and the loop's: of two that are alike the loop answers as he does."""
+    segs = [s for s in segs if not s.play and s.what != "measure"]
+    predicted = Evaluator(segs, procs).predict(BodyModel())
+    with ProcessPoolExecutor(procs or max(1, min(8, (os.cpu_count() or 2) // 2)), get_context("spawn")) as pool:
+        loops = list(pool.map(Segment.balanced, segs))
+    at = defaultdict(list)
+    for i, s in enumerate(segs):
+        at[s.what].append(i)
+
+    def effort(runs: list[np.ndarray]) -> tuple[float, float]:
+        t = total([score_of(c, np.zeros_like(c)) for c in runs])
+        return t["swing_pitch"], t["swing_roll"]
+    return [{"gait": gait, "runs": len(ii), "boots": sorted({segs[i].boot for i in ii}),
+             "predicted": total([score(segs[i], predicted[i]) for i in ii]),
+             "balanced": total([score(segs[i], loops[i][0]) for i in ii]),
+             "off_plan": total([score(segs[i], segs[i].plan) for i in ii]),
+             "corrected": {"his": effort([segs[i].corr for i in ii]), "loop": effort([loops[i][1] for i in ii])}}
+            for gait, ii in sorted(at.items())]
+
+
+def steady_table(rows: list[dict]) -> str:
+    def cells(t: dict) -> str:
+        return f"{t['rms_pitch']:.2f} / {t['rms_roll']:.2f}"
+
+    def share(t: dict) -> str:
+        return " / ".join("-" if math.isnan(v) else f"{100 * v:.0f}" for v in (t["told_pitch"], t["told_roll"]))
+    L = ["degrees rms, pitch / roll; told: the % of his rocking about his own mean that the prediction tells (0: no more than that mean would)",
+         "| gait | runs | he rocks | model off (told) | with the balance in the loop (told) | he is off the plan | board corrects: his | the loop's |",
+         "|---" * 8 + "|"]
+    for r in rows:
+        p, b = r["predicted"], r["balanced"]
+        if p["n"]:
+            his, loop = (" / ".join(f"{v:.2f}" for v in r["corrected"][k]) for k in ("his", "loop"))
+            L.append(f"| {r['gait']} | {r['runs']} | {p['swing_pitch']:.2f} / {p['swing_roll']:.2f} | {cells(p)} ({share(p)}) | {cells(b)} ({share(b)}) "
+                     f"| {cells(r['off_plan'])} | {his} | {loop} |")
+    return "\n".join(L)
 
 
 def accuracy_file() -> Path:

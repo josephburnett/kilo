@@ -84,6 +84,12 @@ void test_what_counts_and_how_far_off_it_is() {
   const Score s = score(Attitudes{{3, 0}, {5, 0}});
   CHECK(s.n == 2 && near(s.bias[0], 4) && near(s.shape[0], 1) && near(s.rms[0], sqrt(17)) && s.rms[1] == 0);
   CHECK(score(Attitudes()).n == 0);
+  // the reading goes 1 deg either way of its own mean: a prediction a deg off all along tells no more than that mean
+  Attitudes rocks(100), ahead(100);
+  for (int i = 0; i < 100; i++) rocks[(size_t)i] = {i % 2 ? 4.0 : 2.0, 0}, ahead[(size_t)i] = {i % 2 ? 5.0 : 3.0, 0};
+  const Score mean = score(rocks, ahead, 20), exact = score(rocks, rocks, 20), both = total({mean, exact});
+  CHECK(near(mean.swing[0], sqrt(1 - 1 / (75.0 * 75.0))) && fabs(mean.told(0)) < 1e-3 && exact.told(0) == 1 && isnan(exact.told(1)));
+  CHECK(near(both.swing[0], mean.swing[0]) && fabs(both.told(0) - 0.5) < 1e-3);
   const Score two = total({s, score(Attitudes{{1, 2}, {1, 2}})});  // over all four readings
   CHECK(two.n == 4 && near(two.bias[0], 2.5) && near(two.bias[1], 1) && near(two.rms[0], 3) && near(two.shape[0], sqrt(9 - 6.25)));
 }

@@ -50,6 +50,21 @@ def test_the_dynamics_are_nearer_to_him_than_the_plan(recorded, run):
     assert math.hypot(got["rms_pitch"], got["rms_roll"]) < math.hypot(plan["rms_pitch"], plan["rms_roll"]) + 0.1 * (what == "trick:table"), (got, plan)
 
 
+def test_what_a_prediction_tells_of_his_rocking(recorded):
+    """Nothing by his own mean, all of it by what he read; and the crawl's roll is told by the dynamics, with the
+    corrections he made and with the balance in the loop, which corrects by what the dynamics' sensor reads."""
+    crawl = recorded[20, 3]
+    counts = np.isfinite(crawl.meas).all(axis=1) & (np.arange(crawl.n) >= S.P.LOOP_FIT_SKIP_TICKS)
+    mean = S.score(crawl, np.tile(crawl.meas[counts].mean(axis=0), (crawl.n, 1)))
+    assert (mean["told_pitch"], mean["told_roll"]) == pytest.approx((0, 0), abs=1e-6)
+    assert S.score(crawl, crawl.meas)["told_roll"] == 1
+    rows = {r["gait"]: r for r in S.steadiness([recorded[20, 2], crawl, recorded[26, 2], recorded[20, 13]], procs=2)}
+    assert set(rows) == {"walk", "crawl", "trot"}  # (a play is no walk)
+    got = rows["crawl"]
+    assert got["predicted"]["told_roll"] > 0.8 and got["balanced"]["told_roll"] > 0.8 and got["off_plan"]["n"] == got["predicted"]["n"]
+    assert got["corrected"]["loop"][1] > 0.1  # the loop's balance is on: it leans as he does and is corrected
+
+
 def test_the_dynamics_are_no_further_from_him_than_was_kept():
     """Every recorded walk and play, a move together: no further off than data/model-accuracy.json has it, and [loops.readers]
     worse_*. Of the model Kilo has, so in a program of its own (the tests have the frozen one). A change that is to

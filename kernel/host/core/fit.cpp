@@ -24,6 +24,10 @@ Attitudes attitudes(const double* v, int n) {
   return out;
 }
 
+kcd_score_says says(const Score& s) {
+  return {s.n, s.rms[0], s.rms[1], s.bias[0], s.bias[1], s.shape[0], s.shape[1], s.swing[0], s.swing[1], s.told(0), s.told(1)};
+}
+
 void say(const Known& k, kcd_known* o, kcd_best* parts, int cap) {
   *o = {k.middle, k.pm, (int32_t)k.parts.size()};
   for (int i = 0; i < o->parts && i < cap; i++) parts[i] = {k.parts[(size_t)i].part, k.parts[(size_t)i].value};
@@ -58,14 +62,13 @@ void kcd_predict(const void* h, const void* body, double* out) {
     for (const Attitude& a : run) *out++ = a.pitch, *out++ = a.roll;
 }
 void kcd_score(const double* read, const double* predicted, int n, double most_deg, kcd_score_says* o) {
-  const Score s = score(residuals(attitudes(read, n), attitudes(predicted, n), most_deg));
-  *o = {s.n, s.rms[0], s.rms[1], s.bias[0], s.bias[1], s.shape[0], s.shape[1]};
+  *o = says(score(attitudes(read, n), attitudes(predicted, n), most_deg));
 }
 void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o) {
-  std::vector<Score> all((size_t)n);
-  for (int i = 0; i < n; i++) all[(size_t)i].n = runs[i].n, all[(size_t)i].rms[0] = runs[i].rms_pitch, all[(size_t)i].rms[1] = runs[i].rms_roll, all[(size_t)i].bias[0] = runs[i].bias_pitch, all[(size_t)i].bias[1] = runs[i].bias_roll;
-  const Score t = total(all);
-  *o = {t.n, t.rms[0], t.rms[1], t.bias[0], t.bias[1], t.shape[0], t.shape[1]};
+  std::vector<Score> all;
+  for (const kcd_score_says* r = runs; r < runs + n; r++)
+    all.push_back({r->n, {r->rms_pitch, r->rms_roll}, {r->bias_pitch, r->bias_roll}, {r->shape_pitch, r->shape_roll}, {r->swing_pitch, r->swing_roll}});
+  *o = says(total(all));
 }
 
 int kcd_part_of(uint32_t boot, uint32_t run) { return (int)part_of(boot, run); }

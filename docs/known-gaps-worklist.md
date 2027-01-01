@@ -3053,3 +3053,20 @@ Where the code is not yet one path, one model and one stream.
        presses B1. It is tested on the computer only.
      - Why: it is the rule that keeps him from thrashing while somebody works on him.
      - To close: one boot switched on on his side, left a minute, then B1.
+
+669. **The dynamics do not tell how he rocks in the walk and the trot.**
+     - Gap: of his rocking about his own mean (`kilo model steady`) they tell 96 % of the crawl's roll, and of the
+       walk's and the trot's 2 and 20 % of the roll and nothing to 8 % of the pitch: hardly more than the mean itself. How
+       far he rocks they have about right in the roll and at six tenths in the pitch, and when, to a tick or two. A share of
+       what is left is a lean that stays for a whole walk. With the balance in the loop (the same gains as his in every
+       recording) the board corrects half as much as his does in both gaits.
+     - Why: a balance gain chosen on dynamics that rock less, and are corrected less, than he is, is chosen for another cat.
+     - To close: what the dynamics leave out put in one at a time (the sensor's delay and noise, a servo's slack and the
+       most it gives, how feet and floor give), each kept for what it tells of walks it was not fitted to; his weight as he is now (item 50).
+
+670. **How he comes back from a push is in no recording.**
+     - Gap: nothing says how far a known disturbance leans him, or how long he takes to settle, on him or on the dynamics.
+     - Why: it is what the balance's gains are for; a steady walk hardly tests them, for most of his rocking is inside
+       their 2 deg band.
+     - To close: the same small lean asked of him and of the dynamics, with the balance on, and the two answers held
+       against each other; then the pushes by hand (`pushed_standing` in the plan).

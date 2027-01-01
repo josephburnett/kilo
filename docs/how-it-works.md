@@ -465,7 +465,9 @@ Every move takes the same path, whoever asked for it.
    body and the replay of a recording run. `kilo model score` replays every
    recorded walk and play so, from the posture the board last held and with the keys as they were
    sent, and says for each move how far the dynamics, and the keys' own attitudes, are from what he read;
-   `--keep` writes that into `data/model-accuracy.json`, and a test holds the dynamics to it (`[loops.readers] worse_*`). A topple onto the next foot, or a corner that rocks onto
+   `--keep` writes that into `data/model-accuracy.json`, and a test holds the dynamics to it (`[loops.readers] worse_*`).
+   `kilo model steady` says of each gait what share of his rocking they tell, also with the
+   balance in the loop, how far he is off the plan, and how much the board corrects, his and the loop's. A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
    no more (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips

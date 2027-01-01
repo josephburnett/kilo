@@ -4,9 +4,10 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
-- **Now:** stage 1, the baseline.
-- **Then:** stage 2, the honest simulator.
-- **Needed from you:** weighing him and a few floor runs, for stage 4. They can happen any time.
+- **Now:** stage 2, the honest simulator. First find what it leaves out of his walking rock, then add the sensor's delay and noise.
+- **Then:** the recovery test, the same small known lean on Kilo and in the simulator, which the first gains (stage 3) are chosen on.
+- **Needed from you:** weighing him, the walks on free floor and the pushes, all in Todoist, for stage 4. They can happen any time.
+- **Known so far:** `make steady` prints the prediction and steadiness scores. The simulator tells nearly all of his slow crawl's rocking, but little of the walk's and the trot's, and its balance corrects about half as much as his. So its gains can't be trusted yet. There is no recovery score until a known disturbance is recorded.
 
 This section answers "what's next?". Whoever finishes a step updates it in the same commit, so it is right on both machines.
 

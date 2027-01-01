@@ -275,7 +275,7 @@ struct kl_rock_says {
 // part's best), and what a turn of the head or the tail does (Swing).
 struct kcd_score_says {
   int32_t n;
-  double rms_pitch, rms_roll, bias_pitch, bias_roll, shape_pitch, shape_roll;
+  double rms_pitch, rms_roll, bias_pitch, bias_roll, shape_pitch, shape_roll, swing_pitch, swing_roll, told_pitch, told_roll;
 };
 struct kcd_param_says {
   char name[16], what[96];

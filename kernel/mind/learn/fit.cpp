@@ -178,16 +178,24 @@ Score score(const Attitudes& r) {
   return s;
 }
 
+Score score(const Attitudes& read, const Attitudes& predicted, double most_deg) {
+  Score s = score(residuals(read, predicted, most_deg));
+  const Score level = score(residuals(read, Attitudes(read.size(), {0, 0}), most_deg));
+  std::copy(std::begin(level.shape), std::end(level.shape), s.swing);
+  return s;
+}
+
 Score total(const std::vector<Score>& runs) {
   Score t;
   for (const Score& s : runs) {
     t.n += s.n;
-    for (int a = 0; a < 2; a++) t.rms[a] += s.n * lin(s.rms[a]), t.bias[a] += s.n * s.bias[a];
+    for (int a = 0; a < 2; a++) t.rms[a] += s.n * lin(s.rms[a]), t.bias[a] += s.n * s.bias[a], t.swing[a] += s.n * lin(s.swing[a]);
   }
   for (int a = 0; a < 2 && t.n > 0; a++) {
     t.bias[a] /= t.n;
     t.shape[a] = sqrt(std::max(0.0, t.rms[a] / t.n - lin(t.bias[a])));
     t.rms[a] = sqrt(t.rms[a] / t.n);
+    t.swing[a] = sqrt(t.swing[a] / t.n);
   }
   return t;
 }

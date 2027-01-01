@@ -45,8 +45,13 @@ Attitudes residuals(const Attitudes& read, const Attitudes& predicted, double mo
 struct Score {
   int n = 0;
   double rms[2] = {}, bias[2] = {}, shape[2] = {};  // pitch, roll; shape: the rms about the bias
+  // How far what he read went from its own mean over the run (rms): what is left of it by whoever knows that mean alone.
+  double swing[2] = {};
+  // The share of that the prediction tells: 1 all of it, 0 no more than his mean would, below 0 less. NAN: it did not move.
+  double told(int axis) const { return swing[axis] > 0 ? 1 - rms[axis] * rms[axis] / (swing[axis] * swing[axis]) : NAN; }
 };
 Score score(const Attitudes& residual);
+Score score(const Attitudes& read, const Attitudes& predicted, double most_deg);  // ... with its swing
 Score total(const std::vector<Score>& runs);  // over every tick of them
 
 // What a run is to a fit ([loops.fit] held_out_*, left_out_boots): it looks at Fit alone; HeldOut says whether what it found

@@ -7,6 +7,9 @@
                                             Kilo was sent, replayed in the model, against what his
                                             tilt sensor read; --fit finds the numbers that predict best;
                                             --tricks adds the trick runs
+    kilo model steady [FILES] [--json]      how well his walking is foreseen and kept: the share of his rocking the
+                                            model tells, the same with the balance in the loop, how far he
+                                            is off the plan, and how much the board corrects, his and the loop's
     kilo model fit RUN.krec [...] [--walks] [--apply] [--simulate]
                                             what a self-measurement (C5 twice) says of the model's
                                             numbers (kilo.measure.calib) with their +-, and the change to
@@ -64,6 +67,10 @@ def add_parser(sub: Any) -> None:
     sc.add_argument("--fit", metavar="NAMES", help="find the numbers that predict the fit set best, e.g. "
                                                   "imu_pitch,imu_roll,com_x (slow: minutes)")
     sc.add_argument("--procs", type=int, default=0, help="threads (default: half the CPUs, at most 8)")
+    st = ms.add_parser("steady", help="how well his walking is foreseen and kept, a line a gait (kilo.measure.score steadiness)")
+    st.add_argument("files", nargs="*", help="recordings (.krec); default: every one in the repository's data/")
+    st.add_argument("--json", action="store_true", help="as data")
+    st.add_argument("--procs", type=int, default=0, help="jobs at once (default: half the CPUs, at most 8)")
     fp = ms.add_parser("fit", help="what a self-measurement says of the model's numbers, with +-, and the spec change it "
                                    "proposes (a diff; kilo.measure.calib)")
     fp.add_argument("files", nargs="*", help="the self-measurements' recordings (.krec, C5 twice)")
@@ -382,6 +389,11 @@ def local(args: argparse.Namespace) -> int:
             return EXIT_OK
         if args.model_cmd == "show":
             print(show())
+            return EXIT_OK
+        if args.model_cmd == "steady":
+            from kilo.measure import score as SC
+            rows = SC.steadiness(SC.load_segments(args.files or None), args.procs)
+            print(json.dumps(rows) if args.json else SC.steady_table(rows))
             return EXIT_OK
         return score_cmd(args)
     except (OSError, ValueError, RuntimeError) as e:

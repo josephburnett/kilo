@@ -15,7 +15,7 @@ MAKEFLAGS += --no-print-directory
 .NOTPARALLEL:
 .PHONY: help write-build move-recordings show-card find-kilo show-kilo update-kilo copy-recordings maintenance-on maintenance-off \
         measure-head measure-floor build test test-protocol test-board test-mind test-tools learn report \
-        export-run play-run runs-wanted check-model clean setup
+        export-run play-run runs-wanted check-model steady clean setup
 
 help:  ## this list; nothing is changed
 	@awk -F ':.*## ' '/^##@/ { printf "\n%s\n", substr($$0, 5) } /^[a-z-]+:.*## / { printf "  make %-18s %s\n", $$1, $$2 }' $(firstword $(MAKEFILE_LIST))
@@ -79,6 +79,9 @@ play-run:  ## play a run back in the browser, on this computer only (needs: pip 
 	$(PYTHON) -m kilo.logs rerun data/rec-card-b$(BOOT).krec --serve
 runs-wanted:  ## which runs with Kilo would teach the most that is not known yet
 	@$(PYTHON) -m kilo.logs plan
+steady:  ## how well his walking is foreseen and kept: the scores of plans/steady-kilo.md
+	@$(KILO) model steady
+
 check-model:  ## does the model still predict every recorded move as well as it did
 	@$(KILO) model score --check
 
