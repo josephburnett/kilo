@@ -25,7 +25,7 @@ if [ -z "${PYTHON:-}" ]; then
     [ -x "$PYTHON" ] || PYTHON="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/.venv/bin/python"
 fi
 [ -x "$PYTHON" ] || { echo "check-all: no Python at $PYTHON (PYTHON=/path/to/python)"; exit 2; }
-export PYTHON PYTHONPATH="$REPO/mind" PATH="$(dirname "$PYTHON"):$PATH"
+export PYTHON PYTHONPATH="$REPO/tools" PATH="$(dirname "$PYTHON"):$PATH"
 
 ALL="protocol board size pi kernel python"
 WANT="${*:-$ALL}"
@@ -53,7 +53,7 @@ suite() {  # one suite; the board's tests take their build folders from TMPDIR
         python)
             local n="${WORKERS:-$(bash tools/jobs.sh 800)}"
             [ "$n" -le 8 ] || n=8
-            cd mind && "$PYTHON" -m pytest -q -n "$n" -p no:cacheprovider ;;
+            cd tools && "$PYTHON" -m pytest -q -n "$n" -p no:cacheprovider ;;
     esac
 }
 

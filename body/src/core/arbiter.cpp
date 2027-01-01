@@ -123,7 +123,6 @@ void arbiter_reflex(Arbiter& a, uint8_t posture, uint8_t ticks) {
 
 void arbiter_reflex_release(Arbiter& a) { a.reflex_active = 0; }
 
-bool arbiter_reflex_settled(const Arbiter& a) { return a.reflex.i >= a.reflex.n; }
 
 
 void arbiter_run(Arbiter& a, uint16_t counts[JOINT_COUNT], const Balance* bal,

@@ -1,6 +1,6 @@
 // mdns: the mind's multicast DNS responder (RFC 6762 and DNS-SD, RFC 6763),
 // so a laptop finds Kilo by name, whatever address DHCP gave him today:
-// `kilo find`, `kilo status --host kilo.local` (mind/kilo/mdns.py).
+// `kilo find`, `kilo status --host kilo.local` (tools/kilo/mdns.py).
 //
 // What it answers, on UDP port 5353:
 //   kilo.local                    A      the mind's address

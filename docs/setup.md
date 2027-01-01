@@ -3,7 +3,7 @@
 `make` alone, at the top of the repository, lists the commands a person needs
 and does nothing. What follows says more about each.
 
-Everything here runs on a Debian machine (or Debian in WSL). Nothing here
+Everything here runs on a Debian machine. Nothing here
 needs Kilo switched on.
 
 ## A fresh machine
@@ -45,7 +45,7 @@ Python and the `kilo` command, in a venv inside the clone:
 ```sh
 cd ~/kilo
 python3 -m venv --system-site-packages .venv
-.venv/bin/pip install -e mind pytest
+.venv/bin/pip install -e tools pytest
 export PATH="$HOME/kilo/.venv/bin:$HOME/.local/bin:$PATH"
 ```
 
@@ -71,7 +71,7 @@ protocol/test.sh               # spec, generated files, codecs
 body/tools/host_tests.sh       # the board's core on the host, with sanitizers
 body/tools/size_check.sh       # the board image's size, symbols and stack
 kernel/host/test.sh            # the mind's unit tests and kilo-mind-host against the virtual body
-(cd mind && ../.venv/bin/python -m pytest -q)   # the laptop tools, and the model against the recordings
+(cd tools && ../.venv/bin/python -m pytest -q)   # the laptop tools, and the model against the recordings
 ```
 
 `kernel/host/test.sh NAME...` runs only the sections named (patterns are allowed, as in `'laptop_*'`). In it the
@@ -218,17 +218,11 @@ reader holds. Fetch with the card in the reader and write it afterwards:
 the write is what tells Kilo which boots are fetched, and a card fetched
 only over the network fills up for him.
 
-To enlarge the partition of a card in use, in Windows:
-
-1. Fetch the card (`tools/card-via-windows.sh fetch`) and check that it
-   names no boot it could not fetch: the next step erases everything.
-2. Open Disk Management. In the lower half find the card by its size (it is
-   the removable disk; the laptop's own disk is the one with C:). Right-click
-   its partition and choose Delete Volume.
-3. Right-click the empty space, New Simple Volume, size 32000 MB, the letter
-   E, file system FAT32, a quick format.
-4. Write the card as a new one: `make -C kernel boot`, then
-   `tools/card-via-windows.sh write`.
+To enlarge the partition of a card in use: move the recordings off it first
+(`make move-recordings`, on the server) and check that it names no boot it
+could not copy, because the next step erases everything, his map too. Make one
+32 GB FAT32 partition labelled `BOOTFS` with any partition tool, then write
+the card as a new one: `make write-build`.
 
 Eject the card before pulling it out.
 
@@ -310,6 +304,6 @@ it before saying what happened. The card again, and then the whole boot
 against the model:
 
 ```sh
-cd mind && ../.venv/bin/python -m kilo.logs card ../data/rec-card-bNN.krec
-cd mind && ../.venv/bin/python -m kilo.logs boot ../data/rec-card-bNN.krec
+cd tools && ../.venv/bin/python -m kilo.logs card ../data/rec-card-bNN.krec
+cd tools && ../.venv/bin/python -m kilo.logs boot ../data/rec-card-bNN.krec
 ```

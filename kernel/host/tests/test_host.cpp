@@ -609,7 +609,7 @@ std::vector<uint8_t> fetch_all(Rig& r, FakeConn& c, uint8_t type, const void* q,
 }
 
 // Records of a block stream: (kind, absolute t_us, payload); false if a block is malformed or its CRC fails
-// (crc32 0: still being written, not checked, as the laptop reads it: mind/kilo/logs/flight.py).
+// (crc32 0: still being written, not checked, as the laptop reads it: tools/kilo/logs/flight.py).
 struct BRec {
   uint8_t kind;
   uint64_t t_us;

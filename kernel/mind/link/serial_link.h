@@ -144,7 +144,6 @@ class SerialLink {
   // ends, as it did while the body played tricks itself). A SET_POSTURE
   // LIMP, the emergency stop, is never held.
   void hold_goal(uint8_t type, bool on);
-  bool goal_held(uint8_t type) const { return held_ == type && type != 0; }
 
   // Write one Pi->body stream frame (POSE) now: no queue, ack, refresh or
   // retry. False when not written: not connected, the body not heard on

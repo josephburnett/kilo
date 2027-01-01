@@ -1,5 +1,5 @@
 // The trick model, the keys a trick becomes and the player streaming them to a scripted body
-// (tricks/player.h), with the engine's moves (every move is one); the guard cases follow mind/tests
+// (tricks/player.h), with the engine's moves (every move is one); the guard cases follow tools/tests
 // (kilo.tricks.model).
 #include <cmath>
 #include <cstdio>

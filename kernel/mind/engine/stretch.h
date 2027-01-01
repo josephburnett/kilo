@@ -18,7 +18,7 @@
 // expected to do to him is the one check's to say, as of every move
 // (engine/check.h); it is made whatever that is.
 // The head's clearance from the front legs (at least 10 mm) and the
-// dynamics are checked on the laptop (mind/tests/test_engine_tricks.py).
+// dynamics are checked on the laptop (tools/tests/test_engine_tricks.py).
 #ifndef KILO_MIND_ENGINE_STRETCH_H
 #define KILO_MIND_ENGINE_STRETCH_H
 #include <stdint.h>

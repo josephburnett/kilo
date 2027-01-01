@@ -3,7 +3,7 @@
 //
 //   RealPort      a tty or pty (posix.h PosixSerial), the machine's clock, poll(): for a NyBoard on a USB
 //                 adapter, and for a virtual body or a laptop tool used by hand.
-//   LockstepPort  a virtual body on a Unix socket (mind/kilo/vbody/lockstep.py), which owns the clock. Time
+//   LockstepPort  a virtual body on a Unix socket (tools/kilo/vbody/lockstep.py), which owns the clock. Time
 //                 stands still while either side works and moves only when both have done what was due, so a
 //                 busy machine makes a run longer, never different, and a run takes as long as its
 //                 computation. The tests' clock.

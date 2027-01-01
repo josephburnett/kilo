@@ -99,7 +99,6 @@ uint32_t Renderer::render(unsigned* out, uint32_t frames) {
     out[2 * f] = (unsigned)u;
     out[2 * f + 1] = (unsigned)u;
   }
-  frames_ += frames;
   return frames * 2;
 }
 

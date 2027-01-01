@@ -141,7 +141,6 @@ class Node {
   Status tick(Context& ctx);
   virtual void halt() { has_status_ = false; }
   const char* name() const { return name_; }
-  void set_name(const char* name) { name_ = name; }
   bool has_status() const { return has_status_; }
   Status status() const { return status_; }
 

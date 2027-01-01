@@ -22,7 +22,7 @@
 // The right hind leg; the player mirrors it for the left. The board's balance correction is off while the
 // leg is up (three feet: it would push through the pivot); the player's watch (engine/predict.h) is the
 // guard, and the predictor's corners (the centre of mass 3 mm off each way) say in the
-// one check whether it is expected to tip him (mind/tests/test_engine_tricks.py checks that it does at no tempo).
+// one check whether it is expected to tip him (tools/tests/test_engine_tricks.py checks that it does at no tempo).
 // The tail cannot carry him here: standing, its tip is some 80 mm above the floor (the model), and swung
 // down it would only touch behind the hind feet, outside the edge he would tip over.
 #ifndef KILO_MIND_ENGINE_PEE_H

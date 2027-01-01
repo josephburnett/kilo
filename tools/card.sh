@@ -37,7 +37,7 @@ cd "$REPO"
 PYTHON="${PYTHON:-$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/.venv/bin/python}"
 [ -x "$PYTHON" ] || { echo "No Python at $PYTHON: this computer is not set up yet (docs/setup.md, \"A fresh machine\"). Nothing was changed."; exit 1; }
 export PATH="$(dirname "$PYTHON"):$HOME/.local/bin:$PATH"
-kilo_card() { PYTHONPATH="$REPO/mind" "$PYTHON" -c 'import sys; from kilo.cli import main; sys.exit(main(["card", *sys.argv[1:]]))' "$CARD" ${KILO_CARD_FLAGS:-} --out "$DATA" "$@"; }
+kilo_card() { PYTHONPATH="$REPO/tools" "$PYTHON" -c 'import sys; from kilo.cli import main; sys.exit(main(["card", *sys.argv[1:]]))' "$CARD" ${KILO_CARD_FLAGS:-} --out "$DATA" "$@"; }
 
 mounted='' part='' result='Something went wrong: read the lines above. The build was NOT written.'
 finish() {

@@ -2,7 +2,7 @@
 // the filter DIGEST (protocol/streams.toml) for the pictures (REDUCED, HALF, RAW) and for every record from which the room he lives
 // in could be drawn (TRACKS, WHERE, KEYFRAME, LANDMARK, MOVING, FOUND, GRID_AT, GRID_CELLS, FOOTING, ACT_CHOICE: is_of_the_room(), made
 // from that table), and this is that filter. The bytes go to the caller, who keeps
-// them outside the repository (mind/kilo/private.py); their size and digest stay; with_private() puts them back: the
+// them outside the repository (tools/kilo/private.py); their size and digest stay; with_private() puts them back: the
 // recording byte for byte as it was.
 //
 //   a picture's record    keeps its head; its bytes are replaced by their size and digest (kilo_picture_digest_t)

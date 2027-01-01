@@ -10,7 +10,7 @@ today.
 Pull first. Then fetch, before any write to the card or update:
 
 - On the laptop, with his SD card in the reader:
-  `tools/card-via-windows.sh fetch` (or `kilo card CARD --fetch`).
+  `make move-recordings` (or `kilo card CARD --fetch`).
 - On the server, over the network: `kilo fetch --host IP`.
 
 Both bring every boot this folder does not have yet, the same files byte
@@ -56,7 +56,7 @@ looked like, nor where any point he saw was.
 
 A new stream follows the same rule: one from which the room could be drawn has
 `repository = "DIGEST"` in `protocol/streams.toml`, and
-`mind/tests/test_streams.py` fails for a stream of sight's that has not and is
+`tools/tests/test_streams.py` fails for a stream of sight's that has not and is
 not named there as one about him.
 
 Never edit, rename or recompress a recording. If something in one is wrong,
@@ -113,8 +113,8 @@ the mind had asked for (`SET_STREAM`).
 ## The index
 
 `index.json` says which build each data set is from. Every fetch refreshes
-it; `python -m kilo.logs index` rebuilds it from the files (in `mind/`, or
-with `PYTHONPATH=mind`). A test fails when the index does not list exactly
+it; `python -m kilo.logs index` rebuilds it from the files (in `tools/`, or
+with `PYTHONPATH=tools`). A test fails when the index does not list exactly
 the files here.
 
 - `boots`: one entry per boot number: its `files` (name: bytes), the

@@ -185,7 +185,7 @@ recorded when it changes, so the last record before a moment holds then.
 
 **Learning.** What his recordings teach the model is in the same form, one
 level up: the stages of `[learning]` in `protocol/streams.toml`, run over the
-recordings on the laptop by one mechanism (`mind/kilo/logs/learning.py`; every
+recordings on the laptop by one mechanism (`tools/kilo/logs/learning.py`; every
 fetch's `refresh`). A stage over a boot reads the boot's streams and makes
 streams of what it shows: how each play ended, whether his legs held and what
 it asked of his servos, what it took from the pack, how each stretch of a walk
@@ -247,7 +247,7 @@ it, and the refresh says what a fetch has answered.
 |---|---|---|
 | Body | ATmega328P on the NyBoard, `body/` | The 50 Hz loop: reads the IMU, reaches the poses the mind sends, balances, enforces joint limits and slew, runs the reflexes, times the ultrasonic echo, decodes the IR remote, drives the eyes and buzzer. |
 | Mind | Pi 2 B, bare-metal C++ on Circle, `kernel/` | Plans every move on the body model, streams it, watches it, maps remote keys to actions, runs the distance guard and the behaviour, records everything, serves the laptop. |
-| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, judges the model against them. It calls the mind's own code, the body model, the engine, the dynamics that stand in for the floor (`kernel/mind/sim/`) and what a recording teaches the model (`kernel/mind/learn/`), as a library (`mind/kilo/core/`). |
+| Laptop | `tools/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, judges the model against them. It calls the mind's own code, the body model, the engine, the dynamics that stand in for the floor (`kernel/mind/sim/`) and what a recording teaches the model (`kernel/mind/learn/`), as a library (`tools/kilo/core/`). |
 
 Anything that must react within about 100 ms, or must still work when the Pi
 hangs, runs on the body.
@@ -256,7 +256,7 @@ The mind's portable core is `kernel/mind/`. It builds into the Pi kernel
 (`kernel/src/` holds the Circle glue) and into a Linux program,
 `kilo-mind-host` (`kernel/host/`), which the tests run against a virtual
 body built from the body's own C++ core. The laptop's Python loads the same
-code as a library (`kernel/host/core/`, `mind/kilo/core/`): what the engine
+code as a library (`kernel/host/core/`, `tools/kilo/core/`): what the engine
 makes, the predictor says and the body model gives there is the mind's own.
 
 ## The board is an independent layer
@@ -363,7 +363,7 @@ and refused unless `protocol/typed.toml` says why it is none of the model's.
 `protocol/gen.py` turns the spec into headers for C and modules for Python.
 Every build, and every import of `kilo.protocol`, runs it first, and nothing
 it makes is committed, so no program can hold an old number. `BodyModel`
-(`kernel/mind/planner/model.h`, `mind/kilo/planner/model.py`) is the model
+(`kernel/mind/planner/model.h`, `tools/kilo/planner/model.py`) is the model
 the engine works on. It is made from one structure that holds every number
 (`ModelNumbers`, generated), and so are the stages and the beliefs. Give that
 structure another number and the same code runs with it: that is how a
@@ -403,11 +403,11 @@ the percepts, the watch, the estimate and the learning: a roll closes at 180 deg
 and a pitch is reflected once he is upside down, so on his back and over a side the
 plain difference is wrong by up to a whole turn.
 
-No other file should hold a body number. `mind/tests/test_one_model.py` fails
+No other file should hold a body number. `tools/tests/test_one_model.py` fails
 if one repeats a number of the model's outright. It does not see a number that
 is derived from one, nor the few still typed in code: the sizes of the idle
 moves (`kernel/mind/behaviour/alive.cpp`) and the gaits' speeds
-(`kernel/mind/engine/gait.cpp`, repeated in `mind/kilo/calibration.py`). When Kilo does something the model did not predict, the fix is
+(`kernel/mind/engine/gait.cpp`, repeated in `tools/kilo/calibration.py`). When Kilo does something the model did not predict, the fix is
 to the model, or the gap is written in `docs/known-gaps-worklist.md`. A constant that
 makes one move work would hide the error from every other move.
 
@@ -421,7 +421,7 @@ Every move takes the same path, whoever asked for it.
    one request module (`kernel/mind/request/`) and gets one answer: accepted,
    or refused with a reason and the words why. Only that module starts the
    trick player or the walker, asks the maker or sends a posture goal; the
-   compiler refuses any other caller, and `mind/tests/test_one_path.py` fails
+   compiler refuses any other caller, and `tools/tests/test_one_path.py` fails
    on a second sender. Every request is recorded with who asked and what
    judged the motion. A posture goal the board carries out by its own
    transition (into the calibration pose, rest before a restart, the
@@ -824,7 +824,7 @@ behaviour, then the idle moves.
   link and the timing are recorded as ever. `ACTIVITY` names it as the
   holder from its first moment to its last, so a reader knows the span, and
   the battery's readings in it teach nothing (`maintenance()` in
-  `mind/kilo/logs/battery.py`). It is kept nowhere: a restart ends it. The
+  `tools/kilo/logs/battery.py`). It is kept nowhere: a restart ends it. The
   laptop command that restarts him says so, and an update switches it on
   again.
 - **Started.** Switched on he is limp, and nothing moves him until a key or
@@ -889,8 +889,8 @@ behaviour, then the idle moves.
   (`docs/setup.md`). `kilo card PATH --fetch` (the
   card in a reader) and `kilo fetch --host` (over the network) copy every
   saved boot the repository's `data/` folder does not have yet, into the
-  same files byte for byte (`mind/kilo/recordings.py`), with the card's
-  flash result, and refresh `data/index.json` (`mind/kilo/logs/index.py`);
+  same files byte for byte (`tools/kilo/recordings.py`), with the card's
+  flash result, and refresh `data/index.json` (`tools/kilo/logs/index.py`);
   `kilo runs --fetch` takes one run. The network also gives the boot he is
   in, as far as it goes: up to when it is asked for, or, once RAM no longer
   holds all of it, at least up to the last block saved by then. Its file says it is
@@ -913,12 +913,12 @@ behaviour, then the idle moves.
   was and, for a move, what the watch made of it. The mind composes no log
   line of what a record holds. `kilo log --host` shows the records a person
   asks about as they are made (`live` in `protocol/streams.toml`), among the
-  log's lines and in the words the reports have (`mind/kilo/logs/said.py`);
+  log's lines and in the words the reports have (`tools/kilo/logs/said.py`);
   an earlier boot's log is shown the same way, from its recording
   (`kilo log --previous`, `kilo record decode --log`). One reader opens every recording:
   `kernel/mind/record/reader.h`, C++ beside the writer and sharing its
   structs, which the laptop's tools call through the core library
-  (`mind/kilo/core/recording.py`). It gives the blocks and what is wrong
+  (`tools/kilo/core/recording.py`). It gives the blocks and what is wrong
   with them, every record, any named stream as times and values, the plays
   and what the watch made of each reading (`record/plays.h`), and it writes
   the file a recording is kept in. A struct only grows at its end, so an
@@ -1009,7 +1009,7 @@ behaviour, then the idle moves.
   and a held frame never changes. The laptop asks for a frame, or for the next one after a number, over
   the host channel (`kilo camera status`, `snap`, `stream`); the mind sends
   the sensor's raw values a few hundred bytes a pass, and the laptop works
-  out the colours (`mind/kilo/camera.py`). A raw frame is 384 kB. With no
+  out the colours (`tools/kilo/camera.py`). A raw frame is 384 kB. With no
   camera connected the log has one warning and the rest of the mind runs as
   before.
 - **Sight** (`vision/worker.h`, `vision/stages.h`). The Pi's third core looks
@@ -1068,9 +1068,9 @@ behaviour, then the idle moves.
   floor. That is the rule for any stream to come, too: one that says what is
   around him, and not where he is or how well he knows it, has the filter
   `DIGEST` for the repository in `protocol/streams.toml`
-  (`mind/tests/test_streams.py` lists the streams of sight that may do
+  (`tools/tests/test_streams.py` lists the streams of sight that may do
   without). The filter (`kernel/mind/record/private.h`; the store is
-  `mind/kilo/private.py`), which every fetch goes through, puts each
+  `tools/kilo/private.py`), which every fetch goes through, puts each
   picture's size and SHA-256 in its place, and in each block one record
   (`KEPT_APART`) in the place of all the room's records: which they were, how
   many, and the SHA-256 of them all together. The bytes go to a store outside

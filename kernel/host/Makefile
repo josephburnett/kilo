@@ -190,7 +190,7 @@ $(B)/obj/gen/sounds.gen.o: $(SOUNDS_GEN)
 $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o $(B)/obj/host/posix.o $(B)/obj/host/baud.o
 	$(CXX) $^ -o $@
 
-# ---- the core as a library the laptop loads (core/core.h; mind/kilo/core) ------------------------
+# ---- the core as a library the laptop loads (core/core.h; tools/kilo/core) ------------------------
 # `make core` builds both: on the live model, and on the frozen one for the Python tests. Position-
 # independent objects of their own; nothing of it is in the Pi's image.
 # The model again in double precision, for the laptop's fits (core/exact.cpp) and the trick dynamics
@@ -209,9 +209,9 @@ LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/h
             $(B)/pic/host/made_run.o $(B)/pic/host/made_scene.o $(B)/pic/host/made_recording.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
-# What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both
+# What the laptop read of the headers' structs (tools/kilo/core/header.py), checked by the compiler in both
 # precisions: a struct laid out otherwise there does not build.
-HEADER_PY := $(REPO)/mind/kilo/core/header.py
+HEADER_PY := $(REPO)/tools/kilo/core/header.py
 LAYOUT := $(B)/gen/layout.cpp
 LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
 $(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h core/cross.h core/tracks.h core/atlas.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h)

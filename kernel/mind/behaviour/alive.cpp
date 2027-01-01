@@ -614,7 +614,7 @@ void SmallMaker::plan_stand(const state::Body& model, AliveMove m, double scale,
 // canonical order: pan, tilt, tail, shoulders LF RF RB LB, knees LF RF RB LB. A sided move is
 // mirrored half the time (LF <-> RF, RB <-> LB, the tail negated). The head stays the tree's
 // (pan and tilt 0 here; the sitting looks are SET_HEAD, sit_look()), except in the flinch.
-// mind/tests/test_alive_sit.py reads this table: every move at its largest amplitude, both sides,
+// tools/tests/test_alive_sit.py reads this table: every move at its largest amplitude, both sides,
 // inside what the model's servos reach (kilo cal show) and resting on the floor with the centre of
 // mass inside the feet (engine/rest.h follow()). The test finds a move by its row: keep one a line.
 // SIT_MOVES_BEGIN

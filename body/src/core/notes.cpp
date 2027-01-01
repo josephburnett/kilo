@@ -24,11 +24,6 @@ void notes_init(Notes& n) {
   n.hz = 0;
 }
 
-void notes_clear(Notes& n) {
-  n.head = n.count = 0;
-  n.left_ms = 0;
-}
-
 KILO_NOINLINE bool notes_push(Notes& n, int8_t note, uint8_t dur10) {
   if (n.count >= NOTES_LEN || dur10 == 0) return false;
   uint8_t i = (uint8_t)((n.head + n.count) % NOTES_LEN);

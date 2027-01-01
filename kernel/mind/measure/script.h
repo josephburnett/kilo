@@ -106,7 +106,6 @@ class Script {
   // Ticks into its step of the tick next() gave last (0 = the step's first).
   uint32_t into() const { return j_ > 0 ? j_ - 1 : 0; }
   bool tipped() const { return tipped_; }
-  uint32_t tipped_at() const { return tipped_at_; }
   // The sweep's x at a script tick it planned (the last kHistory), or the current x.
   int x_at(uint32_t tick) const;
 
@@ -125,7 +124,6 @@ class Script {
   int head_[3] = {}, shead_[3] = {};
   int sweep_end_ = 0;
   bool tipped_ = false, tip_pending_ = false;
-  uint32_t tipped_at_ = 0;
   bool done_ = false;
   struct Hist {
     uint32_t tick;

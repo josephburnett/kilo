@@ -292,7 +292,6 @@ void Script::reset() {
   }
   sweep_end_ = 0;
   tipped_ = tip_pending_ = false;
-  tipped_at_ = 0;
   done_ = false;
   head_on_ = shead_on_ = false;
   for (int k = 0; k < 3; k++) head_[k] = shead_[k] = 0;
@@ -332,7 +331,6 @@ bool Script::tip(uint32_t tick_seen) {
   if (str_eq(st.phase, "lifted") && i_ + 1 < n_ && steps_[i_ + 1].kind == StepKind::Sweep) {
     tipped_ = true;
     tip_pending_ = true;
-    tipped_at_ = tick_seen;
     return true;
   }
   if (st.kind != StepKind::Sweep) return false;
@@ -342,7 +340,6 @@ bool Script::tip(uint32_t tick_seen) {
   int lim = st.dx[0];
   sweep_end_ = d > 0 ? (end < lim ? end : lim) : (end > lim ? end : lim);
   tipped_ = true;
-  tipped_at_ = tick_seen;
   return true;
 }
 

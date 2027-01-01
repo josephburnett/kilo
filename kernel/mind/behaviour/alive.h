@@ -55,7 +55,7 @@
 // one in five a rest of 3-5 s). Between and during them the head looks around
 // (SET_HEAD, a new look every 0.8-3 s, 45 degrees to each side). Every move
 // inside what the joints reach and statically stable on Kilo
-// (mind/tests/test_alive_sit.py). flinch(): the distance guard's "very close
+// (tools/tests/test_alive_sit.py). flinch(): the distance guard's "very close
 // while sitting": shoulders and knees back, the head pulled up, the tail up,
 // held 0.9 s, back to SIT.
 //
@@ -228,7 +228,6 @@ class Alive {
   const char* last_trick() const { return lib_name_; }
   uint32_t tricks_played() const { return tricks_; }
   uint32_t trick_failures() const { return trick_failures_; }
-  double next_trick_at() const { return trick_at_; }  // the next occasional one (0: not timed yet)
   uint32_t looks() const { return looks_; }
 
   // The posture the layer moves from (intent/table.h State: STANDING, SITTING, else UNKNOWN).

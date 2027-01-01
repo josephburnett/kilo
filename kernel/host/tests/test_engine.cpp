@@ -7,7 +7,7 @@
 // a catch lands the foot; a copy of a solver solves the same ticks (the
 // walker's quick stop relies on it); the paw wash and the get-up are made; the heading hold
 // bends the strides against a turn, within its bounds. How well the
-// walks rock and predict is the simulator's (mind/tests/walksim.py), not
+// walks rock and predict is the simulator's (tools/tests/walksim.py), not
 // this file's.
 #include <algorithm>
 #include <cmath>
@@ -313,7 +313,7 @@ void test_a_copy_solves_the_same_ticks() {
 
 // The paw wash (engine/paw.h): made from the model at any tempo, STAND to STAND, the weight on
 // three feet, a guard on the still hold. Its statics, its head clearance and its play on the
-// dynamics are checked on the laptop (mind/tests/test_engine_tricks.py).
+// dynamics are checked on the laptop (tools/tests/test_engine_tricks.py).
 void test_the_paw_wash() {
   static PawWash w;
   planner::BodyModel m;
@@ -492,7 +492,7 @@ void test_the_pop() {
 }
 
 // The heading hold on its own (the walker's glue is test_walker's, the closed loop on the virtual
-// body mind/tests/test_heading.py's): a turn to the left bends the strides right, never past
+// body tools/tests/test_heading.py's): a turn to the left bends the strides right, never past
 // kBody.heading.trim_max, and is learned as an own turn to the left; an error past kBody.heading.error_max_deg is followed; marching
 // is not held; the gyro's offset.
 void test_the_heading_hold() {

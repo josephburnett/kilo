@@ -150,7 +150,6 @@ class Solver {
   bool trot() const { return is_trot(*gait_); }
   bool stopping() const { return stopping_; }
   bool halting() const { return halting_; }
-  int halt_ticks() const { return halt_t_; }
   bool done() const { return done_; }
   uint32_t tick() const { return tick_; }
   Direction direction() const { return direction_; }
@@ -160,11 +159,9 @@ class Solver {
   real cadence() const { return cadence_; }
   const SolverStats& stats() const { return stats_; }
   const TickPlan& last() const { return last_; }
-  bool has_last() const { return has_last_; }
   const BodyModel& model() const { return *model_; }
   const StepClock& clock() const { return k_.clock; }
   int swing_ticks() const { return trot() ? lw_ : w_tgt_; }  // the trot: its last step's; else the speed's
-  int leg_swing_ticks(int leg) const { return k_.w[leg]; }
   bool swinging(int leg) const { return k_.j[leg] > 0; }
   const real* strides() const { return k_.s; }
   const real* stride_targets() const { return s_tgt_; }  // what the strides move toward (aim_strides())
@@ -265,7 +262,6 @@ class Solver {
   int hist_n_ = 0;
   Attitude att_hist_[kHistMax] = {};
   TickPlan last_ = {};
-  bool has_last_ = false;
   SolverStats stats_ = {};
   real lead_[kLegs] = {};  // each leg's servo lead, ticks ([model.correction] servo_lag_d_ms)
   real prev_x_[kLegs] = {}, prev_z_[kLegs] = {};  // the last tick's planned feet

@@ -16,16 +16,6 @@ const char* zone_name(Zone z) {
   }
 }
 
-const char* seen_name(Seen s) {
-  switch (s) {
-    case Seen::Reading: return "reading";
-    case Seen::NoEcho: return "no-echo";
-    case Seen::TooFar: return "too-far";
-    case Seen::Floor: return "floor";
-    default: return "none";
-  }
-}
-
 Zone next_zone(Zone now, bool has, double mm, double blue, double red, double blue_exit, double red_exit) {
   if (!has) return Zone::Green;
   if (now == Zone::Red && mm <= red_exit) return Zone::Red;

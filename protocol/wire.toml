@@ -567,7 +567,7 @@ fields = [
 # Laptop interface: the host channel.
 #
 # The mind (the Circle kernel on the Pi, or kilo-mind-host on the laptop)
-# listens on one TCP port; the laptop's `kilo --host <ip>` (mind/kilo/hostlink.py)
+# listens on one TCP port; the laptop's `kilo --host <ip>` (tools/kilo/hostlink.py)
 # connects to it. Nothing here goes over the body's UART: the body never sees
 # these messages, and they cost its firmware nothing (types, #defines and
 # inline functions it never uses).
@@ -713,7 +713,7 @@ fields = [
 # frame's bytes follow as CAMERA_DATA chunks as fast as the connection takes them. A stream of images is the
 # laptop asking for the next frame after the last seq it got, again and again; nothing is pushed. The mind keeps
 # the frame being sent as it is until its last chunk is queued, so its bytes are all of one frame. The bytes
-# are those of enum camera_format; turning them into a picture is the laptop's work (mind/kilo/camera.py).
+# are those of enum camera_format; turning them into a picture is the laptop's work (tools/kilo/camera.py).
 #
 # Version: host.version changes when a message's layout or meaning changes.
 # New message types do not bump it: a mind without them answers RESULT
@@ -2106,7 +2106,7 @@ fields = [
 [structs.picture_digest]       # 36 B: in place of a picture record's bytes in the repository (picture_flags DIGEST)
 fields = [
   { name = "bytes", type = "u32", unit = "B", note = "how many were there" },
-  { name = "sha256", type = "u8", count = 32, note = "of them: they are in the store (mind/kilo/private.py) under it" },
+  { name = "sha256", type = "u8", count = 32, note = "of them: they are in the store (tools/kilo/private.py) under it" },
 ]
 
 [structs.rec_kept_apart]       # 72 B: KEPT_APART, written by the repository's filter (kernel/mind/record/private.h), never by the mind

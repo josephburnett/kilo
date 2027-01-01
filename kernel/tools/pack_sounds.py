@@ -26,7 +26,7 @@ may add to the image; over it the build fails with what is largest,
 rather than leaving any sound out.
 
 Standard library only (the kernel build may run without the mind's venv),
-plus this checkout's generated protocol table (mind/kilo/protocol, stdlib only).
+plus this checkout's generated protocol table (tools/kilo/protocol, stdlib only).
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ import wave
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mind"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from kilo.protocol import kilo_protocol as P  # noqa: E402
 
 NAME_MAX = P.HostSound.MAX_LEN - 2  # 15: kernel/mind/sound/sound.h kNameMax, SOUND.name (kilo.cli_sound)

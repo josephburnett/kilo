@@ -385,11 +385,6 @@ bool TrickPlayer::begin(uint64_t now) {
   return true;
 }
 
-uint64_t TrickPlayer::since_base(uint64_t now) const {
-  double tick = 0;
-  return board_ != nullptr && board_->now(now, &tick) && tick > (double)base_ ? (uint64_t)((tick - (double)base_) * kTickUs) : 0;
-}
-
 // The watch's clock at `at` (us since the play's first tick): the play's, less the holds; while one lasts it runs on to
 // the last key sent, where the body stops, and waits there.
 uint32_t TrickPlayer::watch_clock(uint64_t at) const {

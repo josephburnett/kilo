@@ -24,7 +24,6 @@ struct Notes {
 
 void notes_init(Notes& n);
 bool notes_push(Notes& n, int8_t note, uint8_t dur10);  // false if full
-void notes_clear(Notes& n);
 uint16_t note_hz(int8_t note);  // 0 for a rest
 
 // Advance by `ms`. Returns true when the buzzer frequency must change; the

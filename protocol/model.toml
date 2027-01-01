@@ -561,7 +561,7 @@ over_readings = 2              # readings in a row past the model's room that st
 get_up_over_readings = 3       # readings in a row past the get-up's own band that stop it
 com_uncertain_mm = 3.0         # mm: how far off his centre of mass may be, each way: the edge every move keeps clear of
 knot_deg = 1.0                 # deg: a move's path this far off the straight line between its ends has a knot there
-losing_band_deg = 8.0          # deg: on fewer than four feet he is being lost when his roll is this far past the model's way (a frame's own widening added). Rests on the recorded falls and plays that held (mind/tests/test_watch_stage.py): from 7 to 9 every fall is stopped no later than it was; at 6 three plays that held are stopped as well, at 10 a "hi" that fell is not
+losing_band_deg = 8.0          # deg: on fewer than four feet he is being lost when his roll is this far past the model's way (a frame's own widening added). Rests on the recorded falls and plays that held (tools/tests/test_watch_stage.py): from 7 to 9 every fall is stopped no later than it was; at 6 three plays that held are stopped as well, at 10 a "hi" that fell is not
 losing_grown_deg = 2.0         # deg: ... and this much farther off in the time the board's correction takes: more than a rear-up standing still wanders in it
 not_up_deg = 8.0               # deg: a frame that lifts his front feet has not got him there when his nose is this far off its end, and nearer where it was before. Rests on the recorded rear-ups: from 1 to 13 it stops the three that did not rise and none that did
 steepest_deg = 85.0            # deg: the roll's rate from the gyro's is worked out as if the pitch were no steeper: straight up there is no roll
@@ -1910,7 +1910,7 @@ tired_clear_mv = 50
 cell_floor_mv = 5000
 floor_from = ["board_restart"]
 
-# The body model (mind/kilo/planner/model.py BodyModel and its C++ port
+# The body model (tools/kilo/planner/model.py BodyModel and its C++ port
 # kernel/mind/planner/model.h; the IK limits also body/src/core/ik.cpp). The
 # leg lengths are the LEG_* params' defaults and the slew SLEW_MAX_A16's; the
 # rest is here. Frames: x forward, y left, z up, mm, origin midway between the
@@ -1958,7 +1958,7 @@ lower_leg_at = 0.5
 # toward its joint's + angles, one of dir -1 toward its -; then build and flash. They also decide where each servo's
 # pulse is clamped.
 #   czp                one a joint, the board's own: every recording in which it reports its calibration says these
-#                      (mind/tests/test_calibration.py), but those of the boots in [[old_zeros]]
+#                      (tools/tests/test_calibration.py), but those of the boots in [[old_zeros]]
 #   dir, a2p_x1000, b_us, pulse_us  what the body does with a joint angle
 #                      (body/src/core/joints.cpp): servo = czp + dir * angle
 #                      (degrees), pulse = a2p_x1000 / 1000 * servo + b_us

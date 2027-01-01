@@ -175,7 +175,6 @@ class DistanceGuard {
 
   Zone zone() const { return zone_; }       // the zone in force (the eyes, the reactions)
   Zone walk_zone() const { return range_.ahead(); }  // the zone a forward walk would be in
-  bool walking_thresholds() const { return walking_; }
   Action action() const { return action_; }
   const Range& range() const { return range_; }
   double blue_now() const { return blue_; }  // the thresholds in force

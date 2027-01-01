@@ -16,7 +16,7 @@
 // The left paw; the player mirrors it for the right (TrickPlayer::start).
 // The head's clearance from the paw (at least 10 mm, either way the pan
 // turns) and the statics along the whole trick are checked on the laptop
-// against the body model (mind/tests/test_engine_tricks.py, the checks of
+// against the body model (tools/tests/test_engine_tricks.py, the checks of
 // kilo.tricks.alive_set); no balance correction on three feet (the board's
 // joint-space balance is off for these frames).
 #ifndef KILO_MIND_ENGINE_PAW_H

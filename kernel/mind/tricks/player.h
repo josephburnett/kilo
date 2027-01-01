@@ -206,7 +206,6 @@ class TrickPlayer {
   uint16_t base_tick() const { return (uint16_t)(base_ & 0xFFFF); }
   bool mirrored() const { return mirror_; }
   // POSE keys sent in this play.
-  uint32_t keys_sent() const { return sent_; }
   // Stopped on the planned way down (Trick.land_to): the frame playing then and the one it goes on from.
   bool landing(uint8_t* from, uint8_t* to) const {
     *from = out_.frame;
@@ -299,7 +298,6 @@ class TrickPlayer {
   // the watch: a reading to it and what it says done; its clock (us since the play, less the holds), the hold
   void watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur);
   uint32_t watch_clock(uint64_t play_us) const;
-  uint64_t since_base(uint64_t now) const;  // since the play's first tick (us), by the board's clock
   // What came since the last pass, oldest first: each is compared and judged.
   struct Unread {
     int64_t tick;  // the board's, counted on

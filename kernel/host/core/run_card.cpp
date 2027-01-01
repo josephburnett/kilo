@@ -1,5 +1,5 @@
 // run_card: what mattered in one boot, worst first, from every record of it (kr_card and its lists,
-// recording.h). It reads what the board and the mind recorded, never their sentences; mind/kilo/logs/card.py
+// recording.h). It reads what the board and the mind recorded, never their sentences; tools/kilo/logs/card.py
 // lays it out on one screen. Its thresholds are [loops.card] (protocol/model.toml).
 //
 //   blocks    the recording's blocks are numbered: one that is not there is a stretch nothing is known of, and no

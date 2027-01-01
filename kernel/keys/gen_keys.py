@@ -8,7 +8,7 @@ no key (a kernel that lets no laptop in is not worth flashing).
     python3 kernel/keys/gen_keys.py LIST OUT.h [--shown-as NAME]
 
 The format (also read by kilo-mind-host --authorized-keys, kernel/host/posix.cpp,
-and written by `kilo key show`, mind/kilo/hostkey.py): per line, the 32-byte
+and written by `kilo key show`, tools/kilo/hostkey.py): per line, the 32-byte
 X25519 public key in base64 (44 characters), then optionally a name; blank
 lines and lines starting with # are skipped. Standard library only (the
 kernel build may run without the mind's venv).

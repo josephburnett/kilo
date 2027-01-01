@@ -7,7 +7,7 @@ HOST   ?= kilo.local
 MAIN   := $(shell cd "$$(git rev-parse --git-common-dir)/.." && pwd)
 PYTHON ?= $(MAIN)/.venv/bin/python
 export PATH := $(dir $(PYTHON)):$(HOME)/.local/bin:$(PATH)
-export PYTHONPATH := $(CURDIR)/mind
+export PYTHONPATH := $(CURDIR)/tools
 KILO   := $(PYTHON) -c 'import sys; from kilo.cli import main; sys.exit(main(sys.argv[1:]))'
 
 .DEFAULT_GOAL := help
@@ -85,4 +85,4 @@ check-model:  ## does the model still predict every recorded move as well as it 
 ##@ A new computer
 setup:  ## Python for a fresh clone (the compilers: docs/setup.md)
 	python3 -m venv --system-site-packages $(MAIN)/.venv
-	$(MAIN)/.venv/bin/pip install -e $(CURDIR)/mind pytest
+	$(MAIN)/.venv/bin/pip install -e $(CURDIR)/tools pytest

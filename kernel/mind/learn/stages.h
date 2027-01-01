@@ -3,9 +3,9 @@
 //
 // A stage says all it reads: the streams (`of`: a boot's recording, or the rows of stages before it), the model's numbers
 // (`goes_by`) and the code that works it out (`code`: with all that code is made with, which the caller finds). Its rows hold as long as none of these is another. Nothing else makes a stage run, so
-// one that reads what it does not say goes stale unseen: mind/tests/test_logs_learning.py holds the table to the code.
+// one that reads what it does not say goes stale unseen: tools/tests/test_logs_learning.py holds the table to the code.
 //
-// The caller (mind/kilo/logs/learning.py) opens the recordings, runs the due ones in the table's order and keeps the rows.
+// The caller (tools/kilo/logs/learning.py) opens the recordings, runs the due ones in the table's order and keeps the rows.
 #ifndef KILO_MIND_LEARN_STAGES_H
 #define KILO_MIND_LEARN_STAGES_H
 #include <stdint.h>

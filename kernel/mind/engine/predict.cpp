@@ -26,11 +26,6 @@ void mirrored(const Prediction& p, Prediction* out) {
   if (p.load_joint >= 3) out->load_joint = tricks::kMirror[p.load_joint];
 }
 
-bool Predictor::is_of(const tricks::Trick& t, bool mirror) const {
-  return state_ == PlanState::Ready && t_ != nullptr && mirror_ == mirror && n_frames_ == t.n_frames &&
-         crc_ == tricks::trick_crc16(t);
-}
-
 void Predictor::pose(int f, Joints* j) const {
   if (poses_ != nullptr) {
     *j = poses_[f];
@@ -54,7 +49,6 @@ PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror
   if (settled_)
     orientation_of((real)from->at[state::kPitch] / 16 - m.imu_pitch_deg, (real)from->at[state::kRoll] / 16 - m.imu_roll_deg, &lying_);
   mirror_ = mirror;
-  crc_ = tricks::trick_crc16(t);
   n_frames_ = t.n_frames;
   p_ = Prediction();
   m_[0] = m;

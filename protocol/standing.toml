@@ -251,18 +251,18 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 
 # The numbers another run of the same code cannot be given, and why: a number, or a table's. Every other number reaches the
 # code by the one path (kernel/mind/planner/model.h; kilo_model.h ModelNumbers), so `kilo.logs stages --set`, `kilo.logs
-# moves --set` and `kilo-mind-host --set` move it, and refuse these with the reason (mind/tests/test_one_model.py holds the
+# moves --set` and `kilo-mind-host --set` move it, and refuse these with the reason (tools/tests/test_one_model.py holds the
 # code to it).
 [built_in]
 stages = "a stage's budget is compiled into its call (kernel/mind/stream/stage.h)"
 "loops.map.no_card_s" = "the card's saver is made before the mind and is given no numbers (kernel/mind/record/saver.h)"
-"loops.floor.answer_tol_deg" = "the laptop's table of what was learned holds the model's rule of the floor's echo against the recordings' by it (mind/kilo/logs/floor.py): nothing a replay runs reads it (item 651)"
+"loops.floor.answer_tol_deg" = "the laptop's table of what was learned holds the model's rule of the floor's echo against the recordings' by it (tools/kilo/logs/floor.py): nothing a replay runs reads it (item 651)"
 "loops.floor.late_tol_mm" = "as answer_tol_deg (item 651)"
-"loops.floor.left_most_mm" = "the laptop's learning stage of the floor's echo takes a boot's fit or leaves it by this (mind/kilo/logs/floor.py): nothing a replay runs reads it (item 651)"
-"loops.floor.boots_min" = "the laptop's learning stage writes the floor's echo from this many boots on (mind/kilo/logs/floor.py): nothing a replay runs reads it (item 651)"
-"loops.neck.tip_tol_deg" = "the laptop's table of what was learned holds the model's neck against the recordings' by it (mind/kilo/logs/neck.py): nothing a replay runs reads it (item 628)"
+"loops.floor.left_most_mm" = "the laptop's learning stage of the floor's echo takes a boot's fit or leaves it by this (tools/kilo/logs/floor.py): nothing a replay runs reads it (item 651)"
+"loops.floor.boots_min" = "the laptop's learning stage writes the floor's echo from this many boots on (tools/kilo/logs/floor.py): nothing a replay runs reads it (item 651)"
+"loops.neck.tip_tol_deg" = "the laptop's table of what was learned holds the model's neck against the recordings' by it (tools/kilo/logs/neck.py): nothing a replay runs reads it (item 628)"
 "loops.neck.share_tol" = "as tip_tol_deg (item 628)"
-"loops.neck.left_most_pct" = "the laptop's learning stage of the neck takes a boot's fit or leaves it by this (mind/kilo/logs/neck.py): nothing a replay runs reads it (item 628)"
+"loops.neck.left_most_pct" = "the laptop's learning stage of the neck takes a boot's fit or leaves it by this (tools/kilo/logs/neck.py): nothing a replay runs reads it (item 628)"
 board_stages = "the board has it as built: its own firmware is on Kilo"
 link = "the board's queue of poses, and the mind's rings beside it: they size memory"
 "params.wd_stop_ms" = "the board has it as built: its own firmware is on Kilo"
@@ -314,7 +314,7 @@ designs = "a name of what the code makes: another number makes no other move"
 "sources.board.noise_ms" = "it says what the source is like; no code goes by it yet (item 346)"
 "sources.camera.noise_ms" = "it says what the source is like; no code goes by it yet (item 346)"
 "loops.card" = "the laptop's learning goes by it as built (kernel/mind/learn)"
-"loops.readers" = "the laptop's readers go by it as built (mind/kilo/logs)"
+"loops.readers" = "the laptop's readers go by it as built (tools/kilo/logs)"
 "loops.cross.disagree_joint_deg" = "the laptop's report goes by it (kilo.logs.sources)"
 "loops.cross.disagree_roll_deg" = "the laptop's report goes by it (kilo.logs.sources)"
 "loops.cross.disagree_tracks_px" = "the laptop's report goes by it (kilo.logs.sources)"

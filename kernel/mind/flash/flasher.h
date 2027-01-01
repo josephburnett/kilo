@@ -1,6 +1,6 @@
 // flasher: program the body's ATmega328P through its optiboot bootloader
 // over the body link's UART, the way
-// avrdude -c arduino does it on Linux; `kilo flash` (mind/kilo/tools/flash.py)
+// avrdude -c arduino does it on Linux; `kilo flash` (tools/kilo/firmware/flash.py)
 // sends the image. One cooperative, non-blocking state machine driven by poll() from the
 // mind's main loop, like the link.
 //

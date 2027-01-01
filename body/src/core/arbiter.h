@@ -88,8 +88,6 @@ uint8_t arbiter_idle_posture(const Arbiter& a);
 // crossfade is needed on entry). release() hands back with a crossfade.
 void arbiter_reflex(Arbiter& a, uint8_t posture, uint8_t ticks);
 void arbiter_reflex_release(Arbiter& a);
-// True once the active mover has reached its target.
-bool arbiter_reflex_settled(const Arbiter& a);
 
 // Head layer. A hold (body_goal_head sets head_tgt,
 // head_step, head_ttl): joints 0-2 follow head_tgt (JOINT_OFF = not held) at

@@ -8,7 +8,7 @@
 // record fetch) and analyses it afterwards (kilo log walk|trick FILE).
 //
 // What the mind decided goes in as typed records (protocol/wire.toml "The typed records": their structs, and
-// protocol/streams.toml: who reads each); `kilo log --host` shows them to a person as they are made, in the laptop's words (mind/kilo/logs/said.py). All of a
+// protocol/streams.toml: who reads each); `kilo log --host` shows them to a person as they are made, in the laptop's words (tools/kilo/logs/said.py). All of a
 // run's carry its id:
 //   a walk       RUN BEGIN, WALK_BEGIN (the pack, the builds, the servos' lag in the model), WALK_GOAL (asked,
 //                changed, queued), WALK_TIMING (what the planner chose, at the stream's start and at each change),

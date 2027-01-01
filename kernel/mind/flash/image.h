@@ -32,7 +32,7 @@ constexpr const char* kImageFile = "body.bin";
 constexpr const char* kManifestFile = "body.json";
 
 // Parse body.json: one flat JSON object, as the laptop writes it
-// (mind/kilo/tools/body_image.py):
+// (tools/kilo/firmware/body_image.py):
 //
 //   {"format": 1, "build": "3d441ec0", "size": 31234, "crc32": "cbf43926", ...}
 //

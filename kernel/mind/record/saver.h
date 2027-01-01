@@ -18,7 +18,7 @@
 //                        to save (a start that finds map.new alone, the power gone between the two, renames it then); a file
 //                        he would not load is renamed map.aside; forgetting the map removes it)
 //   bN.known             the laptop's: every boot up to N is in the repository
-//                        (mind/kilo/cli_card.py). The files of later boots
+//                        (tools/kilo/cli_card.py). The files of later boots
 //                        are nobody's but the card's yet: unfetched_pct() of
 //                        the recordings' share is theirs, and the pictures
 //                        give way before the body's records of such a boot

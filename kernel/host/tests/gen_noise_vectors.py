@@ -37,7 +37,7 @@ warnings.filterwarnings("ignore", "One of ephemeral keypairs is already set")
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-sys.path.insert(0, str(REPO / "mind"))
+sys.path.insert(0, str(REPO / "tools"))
 
 from kilo.protocol import kilo_protocol as P  # noqa: E402
 

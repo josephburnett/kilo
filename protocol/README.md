@@ -94,7 +94,7 @@ anybody moved the protocol's number for it.
 version. Frames travel only inside Noise records, after a clear hello and a
 `Noise_KN_25519_ChaChaPoly_BLAKE2b` handshake that admits only laptops whose
 public key is built into the kernel. Code: `kernel/mind/net/`,
-`mind/kilo/hostlink.py`, `mind/kilo/hostsecure.py`.
+`tools/kilo/hostlink.py`, `tools/kilo/hostsecure.py`.
 
 ## Params and the model
 
@@ -140,7 +140,7 @@ the frozen model to the same keys.
    board's HELLO. A posture the board holds that changes moves `proto_minor` too: a recording is read with the
    posture its board had by that number (`[[old_postures]]`).
 4. Run `protocol/test.sh`, `body/tools/host_tests.sh`, `kernel/host/test.sh`
-   and the pytest in `mind/`. Changing a shared default changes the board's
+   and the pytest in `tools/`. Changing a shared default changes the board's
    image, so the board must be flashed.
 
 `protocol/test.sh` builds and runs the C tests with sanitizers and a fuzz of the receiver

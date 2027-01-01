@@ -2,7 +2,7 @@
 //
 //   pattern()       a raw frame's test pattern: red grows from left to right, green from top to bottom, blue with
 //                   the seq (16 steps of 1023 a frame, round and round), so a picture shows at once whether the
-//                   colours, the rows or the frames are mixed up (mind/tests/test_camera.py has the same)
+//                   colours, the rows or the frames are mixed up (tools/tests/test_camera.py has the same)
 //   picture()       a reduced picture of a scene that has a brightness at every point of a plane, looked at with a
 //                   known shift and turn, with noise, a change of light, and a thing that moves by itself
 //   MadeCamera      the ribbon camera's stand-in (mind/camera/camera.h): frames of the pattern (kilo-mind-host --camera), or

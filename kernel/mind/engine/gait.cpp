@@ -169,7 +169,7 @@ Timing timing(const planner::BodyModel& m, const Gait& g, real speed_mm_s, Direc
       }
       // a longer swing only with the strides bent little: bent more (a trim past 0.3, as the virtual
       // body's soft left side needs), the long side's stride would be far past the short one's and the
-      // body tilted about 3 times as far (mind/tests/test_heading.py); then the cadence alone, slower
+      // body tilted about 3 times as far (tools/tests/test_heading.py); then the cadence alone, slower
       if (side_cap(m, g, w) < own.stride_mm && b <= n.long_swing_bend_max) {
         w++;
         continue;
@@ -189,16 +189,6 @@ real side_cap(const planner::BodyModel& m, const Gait& g, int swing_ticks) {
 }
 
 real default_speed(const planner::BodyModel& m, const Gait& g) { return numbers_of(m, g).default_mm_s; }
-
-void speed_range(const planner::BodyModel& m, const Gait& g, real* lo, real* hi) {
-  if (g.trots) {
-    *lo = trot_timing(m, g, 0, false, 0).speed_mm_s;
-    *hi = m.walk.trot_top_mm_s;
-    return;
-  }
-  *lo = timing(m, g, 0).speed_mm_s;
-  *hi = timing(m, g, 1e4).speed_mm_s;
-}
 
 void side_strides(const planner::BodyModel& m, Direction d, real stride, real out[2], real steer, real cap) {
   switch (d) {

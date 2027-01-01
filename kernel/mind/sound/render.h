@@ -74,7 +74,6 @@ class Renderer {
 
   // Counters (read with the main loop's calls).
   uint32_t clips_ended() const { return ended_; }
-  uint64_t frames_rendered() const { return frames_; }
 
  private:
   uint32_t target() const { return powered_ ? half_ << 16 : 0; }
@@ -95,7 +94,6 @@ class Renderer {
   uint32_t in_step_ = 0, out_step_ = 0;
   bool stopping_ = false;
   uint32_t ended_ = 0;
-  uint64_t frames_ = 0;
 };
 
 // What the platform's output tells the player.

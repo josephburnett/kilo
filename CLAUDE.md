@@ -1,6 +1,6 @@
 # Working on Kilo
 
-Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P, `body/`) drives the servos and keeps him balanced. A Raspberry Pi 2 with no operating system (`kernel/`) is his mind: it plans every move, reads the remote, runs his behaviour and records what happened. `mind/` holds the laptop tools (the `kilo` command, the simulator, log analysis, tests). `protocol/` holds the spec in four files loaded as one: `wire.toml` (the link and the records), `model.toml` (the one model of Kilo, kept by hand), `learned.toml` (the part of it his recordings teach, the only one a tool writes) and `streams.toml` (every stream and stage). The docs in `docs/` explain how it works to any reader. This file is for the agent working with the owner.
+Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P, `body/`) drives the servos and keeps him balanced. A Raspberry Pi 2 with no operating system (`kernel/`) is his mind: it plans every move, reads the remote, runs his behaviour and records what happened. `tools/` holds the laptop tools (the `kilo` command, the simulator, log analysis, tests). `protocol/` holds the spec in four files loaded as one: `wire.toml` (the link and the records), `model.toml` (the one model of Kilo, kept by hand), `learned.toml` (the part of it his recordings teach, the only one a tool writes) and `streams.toml` (every stream and stage). The docs in `docs/` explain how it works to any reader. This file is for the agent working with the owner.
 
 ## The strategy: everything rests on evidence that agrees
 
@@ -89,7 +89,7 @@ The owner runs sessions in two places. Both are plain Linux: `hostname` tells th
 
 `make` alone lists the commands a person types; every important command of the project has one there, named for what it does, and `make` with no target changes nothing. Keep it so: a new tool the owner or a session will use gets its target.
 
-Python is `/home/joe/kilo/.venv/bin/python` with `PYTHONPATH=$PWD/mind`. In a fresh worktree copy `kernel/circle` from the main checkout; it is a third-party library and is not committed.
+Python is `/home/joe/kilo/.venv/bin/python` with `PYTHONPATH=$PWD/tools`. In a fresh worktree copy `kernel/circle` from the main checkout; it is a third-party library and is not committed.
 
 | What | Command | Time |
 |---|---|---|

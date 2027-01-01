@@ -234,7 +234,7 @@ boolean CKernel::Initialize (void)
 	m_pMind->set_tap (&m_Watch);
 
 	// The first line names the build and every build option (options.h) as NAME=VALUE without the KILO_
-	// (the line stays under kLogLineMax): the index of the recordings reads them (mind/kilo/logs/index.py).
+	// (the line stays under kLogLineMax): the index of the recordings reads them (tools/kilo/logs/index.py).
 	logf (*m_pLog, LogLevel::Info,
 	      "Kilo mind, build %08x (%s), options LIGHT_SLEEP=%d SOUND=%d "
 	      "MDNS=%d BOOT_PROBE=%d PLANNER_BENCH=%d",

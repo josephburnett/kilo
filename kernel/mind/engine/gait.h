@@ -114,8 +114,6 @@ real default_speed(const planner::BodyModel& m, const Gait& g);
 // The longest stride a side may take in a w-tick swing: the gait's longest, at most swing_mm_per_tick
 // of swing (the walk and the crawl, forward and backward; the trot's swing has its own rule).
 real side_cap(const planner::BodyModel& m, const Gait& g, int swing_ticks);
-// The slowest and fastest speed timing() gives at the gait's own cadence.
-void speed_range(const planner::BodyModel& m, const Gait& g, real* lo, real* hi);
 // The timing for |speed|, clamped to what the gait can do; cadence 0: the gait's own. bend: the
 // strides' standing left-right difference walking forward or back (the heading hold's trim,
 // side_strides()): the walk and the crawl keep the longer side's stride within the gait's longest by

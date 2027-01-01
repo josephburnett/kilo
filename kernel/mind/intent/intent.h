@@ -116,8 +116,6 @@ class Intent {
       : numbers_(n), link_(link), clock_(clock), log_(log), req_(requests), owner_(requests.owner()), player_(requests.player()),
         est_(estimator), model_(requests.body()) {}
   void set_host(IntentHost* h) { host_ = h; }
-  // A righting move is playing or about to.
-  bool righting_now() const { return active() && fallen(from_) && phase_ == Phase::Move; }
 
   // Be in goal (Standing, Sitting or Resting). balance: the posture's balance flag once there (1 on, else
   // off). who: for the log ("remote B6", "behaviour"). False (and *why) when the goal is none of the three or

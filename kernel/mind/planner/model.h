@@ -231,15 +231,9 @@ struct BodyModel {
   real reach_mm() const { return reach_frac * (l1_mm + l2_mm); }
   real min_reach_mm() const;
   real stance_height(int h_256) const { return (real)h_256 / (real)256.0 * (l1_mm + l2_mm); }
-  // rad/s^2 a side (or end) of the body can drop at under gravity, pivoting
-  // on the far feet lever_mm away from the mass.
-  real drop_accel(real lever_mm, real com_height_mm) const {
-    return kGmmS2 * lever_mm / (com_height_mm * com_height_mm + lever_mm * lever_mm);
-  }
   real lag_ticks(real tick_ms = 20) const { return servo_lag_ms / tick_ms; }  // the dead time
   // One servo's (legacy joint id 0..15): the robot's plus its own difference.
   real joint_lag_ms(int joint) const { return servo_lag_ms + servo_lag_d_ms[joint & 15]; }
-  real joint_tau_ms(int joint) const { return servo_tau_ms + servo_tau_d_ms[joint & 15]; }
   // Ticks until a commanded move has nearly arrived (dead time + 1.5 time constants).
   int settle_ticks(real tick_ms = 20) const {
     real t = (servo_lag_ms + (real)1.5 * servo_tau_ms) / tick_ms - (real)1e-9;

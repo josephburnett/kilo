@@ -6,7 +6,7 @@ commit that closes it; add one when a run disagrees with the model.
 `kilo model show` says which numbers are measured. `kilo log learn` reads
 items 1, 3, 10, 12, 14 to 17, 20, 28 and 29 from the recordings;
 `kilo.logs errors` names the items each scored quantity bears on
-(`QUANTITIES` in `mind/kilo/logs/errors.py`, whose test holds it to these
+(`QUANTITIES` in `tools/kilo/logs/errors.py`, whose test holds it to these
 numbers and titles).
 
 ## The body model
@@ -512,7 +512,7 @@ Where the code is not yet one path, one model and one stream.
       Python reads them (`core/header.py`), not its calls' arguments.
     - Why: each change is made twice or the copy goes stale, and an
       estimator in Python cannot run on Kilo.
-    - To close: each through the kernel's code (`mind/kilo/core/`); the
+    - To close: each through the kernel's code (`tools/kilo/core/`); the
       copies deleted; the speeds from the spec.
 
 43. **The body's numbers were fitted without saying how well they predict.**
@@ -1255,7 +1255,7 @@ Where the code is not yet one path, one model and one stream.
       them now; the history (`[limits] plays`) counts "hi"'s two falls of
       boot 26 against the design he has.
       A maker changed from here on without its number fails
-      `mind/tests/test_design_numbers.py`, which knows these three.
+      `tools/tests/test_design_numbers.py`, which knows these three.
     - Why: a play's battery and its falls are evidence of the design it had.
     - To close: the change of design said in the table of plays; the numbers
       raised now would throw away the plays of the body he has.
@@ -2648,7 +2648,7 @@ Where the code is not yet one path, one model and one stream.
 628. **What is taken of a fitted neck is judged in Python.**
     - Gap: whether a boot's fitted neck leaves little enough of how its pictures turned (`[loops.neck]` left_most_pct), and
       whether the model's neck is another than the recordings' (tip_tol_deg, share_tol), are judged by the laptop's
-      Python (`mind/kilo/logs/neck.py`), not in the core library where the neck is fitted
+      Python (`tools/kilo/logs/neck.py`), not in the core library where the neck is fitted
       (`kernel/mind/learn/neck.cpp`). The three numbers say so (`protocol/standing.toml`, `[built_in]`).
     - To close: the three read where the neck is learned, and Python left to tabulate what that says.
 

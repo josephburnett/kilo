@@ -1,5 +1,5 @@
 # The body build's size flags, defined once: sourced by size_check.sh
-# and stack_check.sh, read by mind/kilo/tools/flash.py (`kilo flash`, `kilo card`).
+# and stack_check.sh, read by tools/kilo/firmware/flash.py (`kilo flash`, `kilo card`).
 # -mcall-prologues shares the register save/restore code between functions;
 # --relax turns call/jmp into rcall/rjmp where they reach (≈420 B of flash,
 # RAM unchanged). The two --defsym place the reset record (hal/sys.h) at a

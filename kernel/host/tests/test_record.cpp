@@ -98,7 +98,7 @@ struct Rig : MindRig {
     return false;
   }
   // The recording's blocks as the card would hold them, to $KILO_RECORD_OUT/<name>.blocks when that is set:
-  // mind/tests/test_logs_events.py reads them with the laptop's reader (kernel/host/test.sh sets it).
+  // tools/tests/test_logs_events.py reads them with the laptop's reader (kernel/host/test.sh sets it).
   void dump(const char* name) {
     const char* dir = std::getenv("KILO_RECORD_OUT");
     const FlightStore& f = mind.recorder().flight();
@@ -690,7 +690,7 @@ void test_trick_runs() {
   r.dump("tricks");
 }
 
-// A "hi" played to its end: what the laptop's rebuild of its path is held against (mind/tests/test_logs_events.py).
+// A "hi" played to its end: what the laptop's rebuild of its path is held against (tools/tests/test_logs_events.py).
 void test_hi_run() {
   MindConfig cfg;
   cfg.remote = true;

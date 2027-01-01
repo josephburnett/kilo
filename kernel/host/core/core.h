@@ -1,8 +1,8 @@
-// core: the mind's own code as a library the laptop loads (mind/kilo/core): the one body model, the
+// core: the mind's own code as a library the laptop loads (tools/kilo/core): the one body model, the
 // engine's planners, the one predictor and the rest finder (kernel/mind), and the trick dynamics
 // (kernel/mind/sim). Data in, data out: every call takes and fills plain structs.
 //
-// This header is the one description of the library: mind/kilo/core/header.py reads its structs and calls
+// This header is the one description of the library: tools/kilo/core/header.py reads its structs and calls
 // (and the model's own, planner/model.h) and the build has the compiler check what it read (Makefile, layout).
 // So a struct here is plain data, and a call is declared inside extern "C" below.
 //

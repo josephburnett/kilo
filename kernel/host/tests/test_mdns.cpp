@@ -1,8 +1,8 @@
 // The mDNS responder (net/mdns.h): the name reader, probing and the name
 // conflict, the announcements, and what each kind of query gets back and
 // where it goes (legacy unicast, QU, multicast); malformed datagrams and a
-// flood of queries. The laptop's side (mind/kilo/mdns.py) has its own tests
-// against the same wire format (mind/tests/test_mdns.py).
+// flood of queries. The laptop's side (tools/kilo/mdns.py) has its own tests
+// against the same wire format (tools/tests/test_mdns.py).
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>

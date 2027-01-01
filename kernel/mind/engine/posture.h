@@ -84,7 +84,7 @@ extern const PostureRow kPostureRows[KILO_POSTURE_ROWS];
 // spec's [[postures]] (KILO_POSTURE_TABLE_INIT, body/src/core/posture.cpp). False for another posture.
 bool posture_joints(uint8_t posture, Joints* j);
 // Kilo in a body posture: its joints (STANCE: STAND's legs, which a move starts from there), its attitude, all four feet
-// to balance through (STAND and SIT stand on them by the model, mind/tests/test_one_model.py). False: LIMP, or none.
+// to balance through (STAND and SIT stand on them by the model, tools/tests/test_one_model.py). False: LIMP, or none.
 bool posture_moment(uint8_t posture, state::Moment* m);
 // Where a move starts, and for all but a way the posture it comes back to and the board then holds: Kilo as he is
 // there. From a posture's code: Kilo in it by the model (known false: none it has).

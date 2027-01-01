@@ -36,7 +36,6 @@ Zone next_zone(Zone now, bool has, double mm, double blue, double red, double bl
 
 // What the last fresh reading was.
 enum class Seen : uint8_t { None, Reading, NoEcho, TooFar, Floor };
-const char* seen_name(Seen s);
 
 class Range {
  public:

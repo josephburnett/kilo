@@ -11,7 +11,7 @@
 #                 body, a body of another program, a fake optiboot, and the laptop's `kilo` commands against it;
 #   bench         last and alone: the engine's cost per tick on this machine.
 #
-# Time: the program and its body share one simulated clock (body_port.h, mind/kilo/vbody/lockstep.py), so a run
+# Time: the program and its body share one simulated clock (body_port.h, tools/kilo/vbody/lockstep.py), so a run
 # takes as long as its computation and a busy machine changes nothing in it. A run with no laptop tool in it is
 # played twice, side by side, and must give the same recording and the same log to the byte (`twice`). While a
 # laptop tool talks to the mind, time passes at the machine's pace at most: the tools live by the machine's clock.
@@ -21,8 +21,8 @@
 #   JOBS=N                   sections at once, compilers at once, and processes in one unit test (default: one for
 #                            each 1200 MB of memory free, at most one a processor: tools/jobs.sh)
 #   PYTHON=/path/to/python   interpreter with the mind's dependencies (default: this checkout's
-#                            .venv/bin/python, else that of the checkout a git worktree belongs to, else
-#                            ~/OpenCat/.venv/bin/python). The kilo package is always this checkout's mind/.
+#                            .venv/bin/python, else that of the checkout a git worktree belongs to).
+#                            The kilo package is always this checkout's tools/.
 #   KILO_SOUNDS_DIR=DIR      another directory of sounds (the Makefile packs the same)
 #   KILO_TEST_MAPS=DIR       test_vision also starts him with each .kmap in DIR (his own maps, as a fetch backs them up
 #                            in ~/kilo-logs/maps): before an update, to know he takes the map on his card. Not set: no
@@ -35,11 +35,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 if [ -z "${PYTHON:-}" ]; then
     MAIN="$(cd "$REPO" && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .git)/.." 2>/dev/null && pwd || echo "$REPO")"
-    for PYTHON in "$REPO/.venv/bin/python" "$MAIN/.venv/bin/python" "$HOME/OpenCat/.venv/bin/python"; do
+    for PYTHON in "$REPO/.venv/bin/python" "$MAIN/.venv/bin/python"; do
         [ ! -x "$PYTHON" ] || break
     done
 fi
-export PYTHON PYTHONPATH="$REPO/mind:$HERE/tests${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHON PYTHONPATH="$REPO/tools:$HERE/tests${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONUNBUFFERED=1  # what a tool printed is in its file at once: the sections wait for lines, not for times
 HOST="$HERE/build/kilo-mind-host"
 OUT="$HERE/build/integration"
@@ -202,7 +202,7 @@ EOF
     "$PYTHON" - "$IMAGE" "$FLASH_BUILD" <<'EOF'
 import random, sys
 from pathlib import Path
-from kilo.tools import body_image as BI
+from kilo.firmware import body_image as BI
 out, build = Path(sys.argv[1]), int(sys.argv[2], 16)
 data = random.Random(4).randbytes(31234)        # 245 pages, the last one partial
 m = BI.make_manifest(data, build)
@@ -233,7 +233,7 @@ section_test_record() {
     export KILO_RECORD_OUT="$OUT/records"  # (where the Python suite looks for them too)
     mkdir "$KILO_RECORD_OUT"
     unit_test test_record
-    "$PYTHON" -m pytest -q -p no:cacheprovider "$REPO/mind/tests/test_logs_events.py"
+    "$PYTHON" -m pytest -q -p no:cacheprovider "$REPO/tools/tests/test_logs_events.py"
 }
 
 section_generated() {
@@ -735,7 +735,7 @@ EOF
     cat "flash_bad.txt"
     [ "$status" -eq 1 ] || { echo "FAILED: a bad CRC: exit $status, want 1"; exit 1; }
     recorded "$IMAGE/bad/body.bin" "$VBODY_BUILD" "$FLASH_BUILD" <<'EOF'
-from kilo.tools import body_image as BI
+from kilo.firmware import body_image as BI
 image = Path(sys.argv[1])
 try:
     BI.check_image(image.read_bytes(), BI.Manifest.from_json(image.with_name(BI.MANIFEST_FILE).read_text()))
@@ -855,7 +855,7 @@ EOF
 card_says() {  # card_says <the board's build after> <outcome> <error>: the card's body-result.txt, about its body.json
     recorded "$@" <<'EOF'
 from kilo import cli_card
-from kilo.tools import body_image as BI
+from kilo.firmware import body_image as BI
 m = BI.Manifest.from_json(Path("card/body.json").read_text())
 BI.check_image(Path("card/body.bin").read_bytes(), m)
 got = cli_card.read_result(Path("card"))
@@ -1001,7 +1001,7 @@ section_update_all() {
         || { echo "FAILED: the card after kilo update: its files"; ls -l "card"; exit 1; }
     "$PYTHON" - "$IMAGE/body.json" "card/body.json" <<'EOF'
 import sys
-from kilo.tools import body_image as BI
+from kilo.firmware import body_image as BI
 a, b = (BI.Manifest.from_json(open(f).read()) for f in sys.argv[1:3])
 assert (a.build, a.size, a.crc32) == (b.build, b.size, b.crc32), (a, b)  # the mind writes its own layout
 print(f"   the card's body.json: build {b.build:08x}, the image sent")
@@ -1539,7 +1539,7 @@ wait 3       # the run's post-roll"
     kilo --host "$H" measure fetch --out "$MEAS" > measure_fit.txt
     stop_mind
     recorded <<< 'check("measure" in [x["kind"] for x in json.load(open("measure_runs.json"))], "kilo runs does not list it")'
-    PYTHONPATH="$REPO/mind" "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.krec)" "$(ls "$MEAS"/run-*-measure-*.model-fit.json)" <<'EOF'
+    PYTHONPATH="$REPO/tools" "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.krec)" "$(ls "$MEAS"/run-*-measure-*.model-fit.json)" <<'EOF'
 import json, sys
 from kilo.logs import flight
 from kilo.measure import calib

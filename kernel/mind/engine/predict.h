@@ -38,7 +38,7 @@
 //   corners are there because what the model does not know can tip him: with the centre of mass 3 mm to
 //   the right, the pee's lift rolls him onto his right knee and on over onto his right shoulders. The trick
 //   dynamics (sim/dynamics.h Played::over_t, the same corners of the centre of mass) give the same verdict
-//   on every one of the original's tricks (mind/tests/test_engine_tricks.py);
+//   on every one of the original's tricks (tools/tests/test_engine_tricks.py);
 //   he ROCKS (reported, not refused) when a topple drops a point more than change.drop_max_mm or a corner stands more
 //   than foresee.stance_deg off the nominal. The rigid finder has no time in it: a topple happens at once and lands
 //   the next point down however far it is, and a corner whose centre of mass is on the other side of an edge
@@ -171,8 +171,6 @@ class Predictor {
   bool build(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from = nullptr, bool corners = true);
   const Prediction& result() const { return p_; }
   const Rest& end(int f) const { return ends_[f]; }  // where the nominal has him at frame f's end
-  // Which trick the result is of (a cache key: the frames' CRC and the mirror).
-  bool is_of(const tricks::Trick& t, bool mirror) const;
 
  private:
   static constexpr int kModels = 1 + kCorners;
@@ -189,7 +187,6 @@ class Predictor {
   PlanState state_ = PlanState::None;
   const tricks::Trick* t_ = nullptr;
   bool mirror_ = false;
-  uint16_t crc_ = 0;
   uint8_t n_frames_ = 0;
   BodyModel m_[kModels];
   Prediction p_;

@@ -161,7 +161,6 @@ void Solver::start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, r
   for (int i = 0; i < hist_n_; i++) att_hist_[i] = {0, 0};
   for (int k = 0; k < kHorizon; k++) path_dx_[k] = path_roll_[k] = 0;
   dx_ = roll_ = dx_prev_ = roll_prev_ = 0;
-  has_last_ = false;
   stats_ = {0, 0, 0, m_inf(), 0};
   apply_timing();
   k_.stance = stance_tgt_;
@@ -710,7 +709,6 @@ const TickPlan& Solver::next(const Sway* now) {
   out.margin = m;
   out.lean_dx = dx_;
   out.lean_roll = roll_;
-  has_last_ = true;
   has_prev_feet_ = true;
   tick_++;
   return out;

@@ -183,7 +183,7 @@ floor_over_mm = 22.5
 #                      (refused from -2 up, played at -3 and -4), the paw wash
 #                      held (refused at -5 and below), the kick held (refused at
 #                      +3): -4 to -3. The rear-up's falls and its stand on the
-#                      trick dynamics (2.5 right, mind/tests/test_engine_rear.py)
+#                      trick dynamics (2.5 right, tools/tests/test_engine_rear.py)
 #                      say the same side and size. No held attitude sees it (the
 #                      rigid rest's lean on three or four feet is the feet's
 #                      geometry): the kitchen scale under the left and right
@@ -207,12 +207,12 @@ floor_over_mm = 22.5
 #                      15) at 1.3 to 2.1 (boot 20's pop over his left stalled 88.6
 #                      short of upright; the model, 91 with 1.9, 58 with 1), but
 #                      boot 20's rear-up rules that out (on the tripod 1.9 rolls
-#                      him 16 deg where he rolled 3.5: mind/tests/test_engine_rear.py)
+#                      him 16 deg where he rolled 3.5: tools/tests/test_engine_rear.py)
 # What the rigid model does not have on the narrowest support he stands on:
 #   tripod_lean_deg    on the hind feet and the tail tip alone he stands leaned
 #                      up to this far off the model's level, to either side
 #                      (the rigid model: level). MEASURED: the rear-up's stand
-#                      (mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json)
+#                      (tools/tests/fixtures/rear_up_stand_2026_12_10_b28.json)
 #                      settled 1.7, 2.7 and 3.7 deg to his right in its three
 #                      plays; an older design's tripod, 1.1 and 3.0 to his left.
 #                      Why is not known (the centre of mass aside, a hind servo
@@ -252,7 +252,7 @@ tripod_lean_deg = 3.7
 # streamed feet (the support feet's travel under the hips, side by side), so a
 # steer, the heading hold's trim and a turn in place are read alike, and sets
 # the gyro's yaw against them over every walk in data/;
-# mind/tests/test_logs_walks.py holds these numbers to them. The step clock's
+# tools/tests/test_logs_walks.py holds these numbers to them. The step clock's
 # walks only: the tuned planner's gaits had other shapes.
 #
 # *_steer_frac: walking forward or back, a stride difference turns him this
@@ -324,7 +324,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "MEASUR
 "correction.servo_lag_d_ms" = ["each servo (joint id 0..15) starts this much later than servo_lag_ms", "ms", "CHOSEN: nothing measured per servo yet; to measure it: the self-measurement's quick lifts, a servo at a time (item 11)"]
 "correction.servo_tau_d_ms" = ["...and closes the gap this much slower than servo_tau_ms", "ms", "CHOSEN: nothing measured per servo yet; to measure it: the self-measurement's quick lifts, a servo at a time (item 11)"]
 "correction.servo_give" = ["...and gives under load this many times sag_deg_per_kg_cm", "", "CHOSEN: all alike: the floor recordings cannot tell the legs apart (the rear-up of boot 20 rules out a much softer left hind); the self-calibration's quick lifts measure them (kilo model fit); to measure it: the self-measurement's quick lifts, a servo at a time (item 11)"]
-"correction.tripod_lean_deg" = ["on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", "deg", "MEASURED: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"]
+"correction.tripod_lean_deg" = ["on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", "deg", "MEASURED: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, tools/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"]
 "tail.sign" = ["+1: a positive tail angle swings the tip left, -1 right", "", "CHOSEN: NOT KNOWN; the owner's report (2026-12-04, in SIT at -60 the tip lies on his left) says -1; to measure it: the self-measurement's swings of the tail (item 7)"]
 "head.pan_sign" = ["+1: a positive head turn looks left, -1 right, 0 not known", "", "CHOSEN: inferred from the lying fit to the recorded get-ups (2026-12-01), not seen; to measure it: the self-measurement's turns of the head (item 7)"]
 "head.pan_tip_deg" = ["the axis the head pans about: its top tipped forward from the body's upright", "deg", "LEARNED: 370 pairs of pictures with the head told to turn in 2 boots: +44.4 to +48.4 by boot, sd 2.8; the middle over boots (python -m kilo.logs refresh over data/)"]
