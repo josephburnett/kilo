@@ -255,7 +255,7 @@ bool find(const state::Body& body, const Estimate& e, bool had, AdjustWork* work
   double best[3] = {}, best_P[9] = {};
   for (const auto& start : starts) {
     double at[3] = {start[0], start[1], start[2]}, P[9];
-    const int in = place_by(body, e, cams, pair, pairs, 10, at, P);
+    const int in = place_by(body, e, cams, pair, pairs, k.place_rounds, at, P);
     if (in <= best_in) continue;
     best_in = in;
     for (int i = 0; i < 3; i++) best[i] = at[i];

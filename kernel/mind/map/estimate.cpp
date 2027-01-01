@@ -20,7 +20,6 @@ uint8_t u8(double v) { return (uint8_t)clamped(v, 0, 255); }
 
 constexpr float kRhoLeast = 1e-6f;  // a landmark is no further than a kilometre: its inverse distance stays positive
 constexpr int kHash = 4096;         // more than twice the landmarks
-constexpr int kSayRounds = 4;       // times over the place landmarks give by themselves is worked out: it lies near where he holds himself to be
 constexpr float kUnknown = 1e4f;    // a distance not known is taken to be unsure by a hundred times itself
 
 // Which landmark each track is, for one picture.
@@ -555,12 +554,13 @@ void say(const state::Body& body, const Held* held, int helds, const Camera* key
     if (tells(l) && e->back_to(l) <= since_s) of[m++] = {held[i].at, held[i].slot};
   }
   double P[9], at[3] = {e->x, e->y, e->th};
-  if (place_by(body, *e, keys, of, m, kSayRounds, at, P) < n.loops.map.held_min) return;
+  if (place_by(body, *e, keys, of, m, n.loops.map.say_rounds, at, P) < n.loops.map.held_min) return;
   const double like = m > n.loops.map.seen_like ? (double)m / n.loops.map.seen_like : 1, leg = n.params.leg_lb_mm;
   e->says[e->says_n++] = {since_s, at[0], at[1], at[2], d_sqrt(like * ((P[0] + P[4]) * e->scale * e->scale + P[8] * leg * leg))};
 }
 
 // Where he holds himself to be is where they have him. (What is begun from a place they do not bear out says nothing of the
+static_assert(kSpec.loops.map.lost_pictures <= Estimate::kBorne, "as many pictures are kept as it takes");
 // time before.)
 bool as_held(const ModelNumbers& n, const Estimate& e) {
   const double dx = e.held.x - e.x, dy = e.held.y - e.y;

@@ -1390,6 +1390,8 @@ adrift_seek_s = 15.0           # s: adrift, he looks round this long, by picture
 adrift_most_s = 120.0          # s: adrift in a map he began with (the card's) or had before something threw him for this long, by the clock, he lets it go and the piece he has made since is his map. CHOSEN (item 569)
 no_card_s = 5.0                # s: no card for this long since it was first asked for: he begins without one, with no map (a card that comes later has its map read then). CHOSEN: longer than the card takes to answer after the power comes on
 save_every_s = 30               # s: the map goes onto the card when a keyframe was taken, no more often than this (and when he goes limp or into maintenance)
+place_rounds = 10              # times the one place that puts the landmarks of a picture where they are is worked out again when he looks for himself: from wherever he may have been ...
+say_rounds = 4                 # ... and when those he follows are asked where they have him by themselves, which is near where he holds himself to be
 found_min = 10                 # landmarks of a keyframe whose looks a picture must hold, and which must land where one place of his puts them, for him to be there
 
 # The grid of the floor (kernel/mind/map/grid.h): square cells about him in the map's frame, each free, blocked or unknown, kept as
