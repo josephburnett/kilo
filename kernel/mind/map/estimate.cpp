@@ -20,6 +20,7 @@ uint8_t u8(double v) { return (uint8_t)clamped(v, 0, 255); }
 
 constexpr float kRhoLeast = 1e-6f;  // a landmark is no further than a kilometre: its inverse distance stays positive
 constexpr int kHash = 4096;         // more than twice the landmarks
+constexpr int kSayRounds = 4;       // times over the place landmarks give by themselves is worked out: it lies near where he holds himself to be
 constexpr float kUnknown = 1e4f;    // a distance not known is taken to be unsure by a hundred times itself
 
 // Which landmark each track is, for one picture.
@@ -343,7 +344,7 @@ void take_in(const Adjusted& a, Estimate* e) {
       }
       l.rho = to.rho, l.var = to.var;
       if (l.flags & Landmark::kTold) l.flags |= Landmark::kTell | Landmark::kMoved;
-      else if (!l.placed() && to.placed) l.flags |= Landmark::kPlaced | Landmark::kTell;
+      else if (!l.placed() && to.placed) l.flags |= Landmark::kPlaced | Landmark::kTell, l.since_s = e->time_s;
     }
     e->told.adjusted = true, e->told.a = a.record;
   }
@@ -355,7 +356,7 @@ void take_in(const Adjusted& a, Estimate* e) {
       bool free = true;
       for (int j = 0; j < kLandmarks && free; j++) {
         const Landmark& has = e->landmark[j];
-        free = !(has.used() && has.track == b.track && has.placed() && !e->young(has));
+        free = !(has.used() && has.track == b.track && !e->older(l, has));
       }
       if (!free) continue;
       begun_since(e, b);
@@ -455,6 +456,8 @@ void carried(const ModelNumbers& n, const Seen& s, Estimate* e) {
   e->pushed += d_fabs(push);
   e->stepped.ahead += model_share(n) * push, e->stepped.turned += turn;
   if (!s.body) e->stepped.breaks++;
+  const bool handled = e->heard.tipped || (!s.stepping && d_fabs(turn) >= n.loops.footing.still_deg * kRad);
+  e->handled += handled, e->in_hand = e->in_hand || handled;
   e->stretch.pictures++, e->stretch.push += s.push_mm, e->stretch.gyro += s.body ? s.turned_rad : 0, e->stretch.s += s.dt_s;
 }
 
@@ -466,6 +469,7 @@ void thrown_off(const ModelNumbers& n, Estimate* e) {
   const auto& k = n.loops.map;
   e->thrown++;
   e->broke_s = Estimate::kNotHeld;
+  e->in_hand = false;
   bool map = false;
   for (int i = 0; i < kKeys; i++) {
     if (!e->key[i].used) continue;
@@ -536,6 +540,33 @@ void told_stretch(const ModelNumbers& n, const Seen& s, Estimate* e) {
   e->told.heading = true;
 }
 
+// Whether a landmark tells how far he has gone: it is placed, and surely not very far. (Of points whose distances are not
+// known, all a little nearer than they are, a slide is told as a part of itself.)
+bool tells(const Landmark& l) { return l.placed() && 2 * fsqrt(l.var) <= l.rho; }
+
+// Where the landmarks he follows that go back to a time (back_to) have him by themselves, those that miss with those that
+// hold (Estimate::says).
+void say(const state::Body& body, const Held* held, int helds, const Camera* keys, double since_s, Estimate* e) {
+  const ModelNumbers& n = body.numbers;
+  Sighted of[kSeen];
+  int m = 0;
+  for (int i = 0; i < helds; i++) {
+    const Landmark& l = e->landmark[held[i].slot];
+    if (tells(l) && e->back_to(l) <= since_s) of[m++] = {held[i].at, held[i].slot};
+  }
+  double P[9], at[3] = {e->x, e->y, e->th};
+  if (place_by(body, *e, keys, of, m, kSayRounds, at, P) < n.loops.map.held_min) return;
+  const double like = m > n.loops.map.seen_like ? (double)m / n.loops.map.seen_like : 1, leg = n.params.leg_lb_mm;
+  e->says[e->says_n++] = {since_s, at[0], at[1], at[2], d_sqrt(like * ((P[0] + P[4]) * e->scale * e->scale + P[8] * leg * leg))};
+}
+
+// Where he holds himself to be is where they have him. (What is begun from a place they do not bear out says nothing of the
+// time before.)
+bool as_held(const ModelNumbers& n, const Estimate& e) {
+  const double dx = e.held.x - e.x, dy = e.held.y - e.y;
+  return e.held_since_s < Estimate::kNotHeld && 2 * d_sqrt(dx * dx + dy * dy) * e.scale <= n.loops.footing.same_mm;
+}
+
 // A keyframe here: where he is, what each landmark in view looked like from here, and a landmark begun for every
 // track that has none.
 void take_key(const state::Body& body, const Seen& s, const Camera& cam, const Held* held, int helds,
@@ -547,7 +578,7 @@ void take_key(const state::Body& body, const Seen& s, const Camera& cam, const H
   told_stretch(n, s, e);
   Key& key = e->key[slot];
   key.used = true, key.adrift = e->adrift, key.tell = false, key.id = e->next_key++, key.frame = s.frame, key.time_s = e->time_s;
-  key.since_s = e->held_since_s < e->time_s ? e->held_since_s : e->time_s;
+  key.since_s = d_min(e->borne_since_s, e->time_s), key.doubted = false;
   key.x = e->x, key.y = e->y, key.th = e->th, key.view = s.view;
   in_world(*e, key.C);
   // as he saw from here, so its landmarks lie: the attitude's error then stays in them, and so does what he was off
@@ -582,15 +613,19 @@ void take_key(const state::Body& body, const Seen& s, const Camera& cam, const H
     const float edge = (float)k.refind_px;
     if (u < edge || v < edge || u > kWide - edge || v > kHigh - edge) continue;
     int best = kNone, least = k.look_bits + 1;
+    bool unsaid = false;  // (a track there whose look has not been said yet: whether it is the landmark nothing says)
     for (int j = 0; j < t.n; j++) {
       const float du = t.of[j].x / 16.0f - u, dv = t.of[j].y / 16.0f - v;
       if (du * du + dv * dv > edge * edge || e->is_aside(t.of[j].id)) continue;
-      if (!s.looks_of(j)) continue;
+      if (!s.looks_of(j)) {
+        unsaid = true;
+        continue;
+      }
       const int bits = unlike(l.look, s.looks[j]);
       if (bits < least) least = bits, best = j;
     }
     if (best != kNone) l.gone = 0;
-    else if (++l.gone >= k.gone_keys) forget_landmark(e, i);
+    else if (!unsaid && ++l.gone >= k.gone_keys) forget_landmark(e, i);
   }
   const float down = -fsin(k.floor_down_deg * kRad);
   // the numbers landmarks of the map have, once a new one may meet one of them
@@ -699,6 +734,38 @@ bool landing(const state::Body& body, const Camera& a, const Camera& c, const fl
   return true;
 }
 
+int place_by(const state::Body& body, const Estimate& e, const Camera* keys, const Sighted* of, int n, int rounds, double at[3], double P[9]) {
+  const auto& k = body.numbers.loops.map;
+  const double noise = k.seen_px * k.seen_px, gate = k.gate_sd * k.gate_sd;
+  int in = 0;
+  for (int round = 0; round < rounds; round++) {
+    const Camera cam = camera_at(at[0], at[1], at[2], e.last_view, e.scale);
+    double b[3] = {0, 0, 0};
+    for (int i = 0; i < 9; i++) P[i] = i % 4 == 0 ? 1e-9 : 0;
+    in = 0;
+    for (int p = 0; p < n; p++) {
+      const Landmark& l = e.landmark[of[p].slot];
+      float u, v, Jc[2][3], Jr[2];
+      if (!landing(body, keys[l.key], cam, l.m, l.rho, &u, &v, Jc, nullptr, Jr)) continue;
+      const double ru = e.last[of[p].at].u - u, rv = e.last[of[p].at].v - v;
+      const double sd2 = noise + l.var * (Jr[0] * Jr[0] + Jr[1] * Jr[1]), off = (ru * ru + rv * rv) / sd2;
+      in += off <= gate;
+      // (far from the answer nearly all miss: each counts for less the further off, none for nothing)
+      const double wt = 1 / (sd2 * (1 + off / gate));
+      for (int a = 0; a < 3; a++) {
+        b[a] += wt * (Jc[0][a] * ru + Jc[1][a] * rv);
+        for (int c = 0; c < 3; c++) P[a * 3 + c] += wt * (Jc[0][a] * Jc[0][c] + Jc[1][a] * Jc[1][c]);
+      }
+    }
+    double L[9];
+    for (int i = 0; i < 9; i++) L[i] = P[i];
+    if (!factor(L, 3)) break;
+    solve(L, 3, b);
+    at[0] += b[0], at[1] += b[1], at[2] = wrapped(at[2] + b[2]);
+  }
+  return invert(P, 3) ? in : 0;
+}
+
 void Estimate::world(double* x_mm, double* y_mm, double cov[3][3]) const {
   *x_mm = x * scale, *y_mm = y * scale;
   in_world(*this, cov);
@@ -745,7 +812,7 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
     carried(n, s, e);
   }
   e->frame = s.frame, e->pictures++, e->time_s += s.dt_s;
-  const bool thrown = s.thrown && !e->thrown_now;
+  const bool thrown = (s.thrown && !e->thrown_now) || (e->in_hand && e->lost);
   const uint8_t let_go_before = e->let_go;
   if (thrown) thrown_off(n, e);
   // (the piece he makes from here on begins where he comes to rest: in it that place is known exactly, as at a start. How
@@ -974,12 +1041,12 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
         const Camera& a = keys[l.key];
         const float bx = a.t[0] - cam.t[0], by = a.t[1] - cam.t[1], bz = a.t[2] - cam.t[2];
         const bool based = bx * bx + by * by + bz * bz >= base * (float)(e->P[0][0] + e->P[1][1]);
-        if (h.in && based && !l.placed()) {
+        if (h.in && based && !l.placed() && !e->in_hand) {
           const float gu = l.var * (h.Jr[0] * Si[0] + h.Jr[1] * Si[1]), gv = l.var * (h.Jr[0] * Si[1] + h.Jr[1] * Si[2]);
           const float left = 1 - (gu * h.Jr[0] + gv * h.Jr[1]);
           l.rho += gu * h.ru + gv * h.rv;  // (it may come out as beyond very far: that is very far, unsure)
           l.var *= left > 1e-4f ? left : 1e-4f;
-          if (!l.placed() && l.rho > kRhoLeast && fsqrt(l.var) * 100 <= (float)k.placed_pct * l.rho) l.flags |= Landmark::kPlaced | Landmark::kTell;
+          if (!l.placed() && l.rho > kRhoLeast && fsqrt(l.var) * 100 <= (float)k.placed_pct * l.rho) l.flags |= Landmark::kPlaced | Landmark::kTell, l.since_s = e->time_s;
         }
       } else {
         h.in = false;
@@ -1032,14 +1099,14 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   // had, when he finds himself in it again (FOUND), or those of the piece he has made since.
   // A picture counts only against a map that has landmarks (adrift: the piece he makes): with none placed there is nothing
   // to be lost in, and he is where his steps have him from where he began.
-  bool mapped = false;
-  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed() && e->by_now(e->landmark[i]);
-  e->unheld = !mapped || in >= k.held_min ? 0 : e->unheld + 1;
+  e->mapped = false;
+  for (int i = 0; i < kLandmarks && !e->mapped; i++) e->mapped = e->landmark[i].placed() && e->by_now(e->landmark[i]);
+  e->unheld = !e->mapped || in >= k.held_min ? 0 : e->unheld + 1;
   if (e->unheld >= (uint32_t)k.lost_pictures) {
     if (!e->lost && e->broke_s == Estimate::kNotHeld) e->broke_s = e->time_s;
     e->lost = true;
   }
-  if (!mapped) e->lost = false;
+  if (!e->mapped) e->lost = false;
   {
     int count[kKeys] = {}, best = kNone, placed = 0;
     for (int i = 0; i < helds; i++)
@@ -1051,14 +1118,69 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
       if (best == kNone || e->key[i].C[0][0] + e->key[i].C[1][1] < e->key[best].C[0][0] + e->key[best].C[1][1]) best = i;
     }
     if (best != kNone) e->ref = best;
-    e->held_since_s = Estimate::kNotHeld;
-    for (int i = 0; i < kKeys && placed >= k.held_min; i++) {
-      if (count[i] == 0 || e->key[i].since_s >= e->held_since_s) continue;
-      int by_then = 0;
-      for (int j = 0; j < kKeys; j++) by_then += e->key[j].since_s <= e->key[i].since_s ? count[j] : 0;
-      if (by_then >= k.held_min) e->held_since_s = e->key[i].since_s;
+    // as far back as those of them that go back so far are enough to say it: the oldest first, then twice as many each time
+    double since[kSeen];
+    int m = 0;
+    for (int i = 0; i < helds; i++) {
+      if (!held[i].in || !tells(e->landmark[held[i].slot])) continue;
+      const double at = e->back_to(e->landmark[held[i].slot]);
+      int j = m++;
+      for (; j > 0 && since[j - 1] > at; j--) since[j] = since[j - 1];
+      since[j] = at;
     }
+    e->says_n = 0, e->held_since_s = Estimate::kNotHeld;
+    for (int go = 0, of = k.held_min; go < Estimate::kSays && m >= k.held_min; go++, of *= 2) {
+      const bool all = of >= m || go == Estimate::kSays - 1;
+      say(body, held, helds, keys, since[all ? m - 1 : of - 1], e);
+      if (all) break;
+    }
+    for (int i = 0; i < e->says_n && e->held_since_s >= Estimate::kNotHeld; i++)
+      if (2 * e->says[i].sd_mm <= n.loops.footing.same_mm) e->held = e->says[i], e->held_since_s = e->held.since_s;
+    // They have him elsewhere than he holds himself to be, picture after picture, and surely: something moved him. He is
+    // where they have him, and what he holds from here on hangs on that.
+    const double apart = d_sqrt((e->held.x - e->x) * (e->held.x - e->x) + (e->held.y - e->y) * (e->held.y - e->y)) * e->scale;
+    const bool elsewhere = e->held_since_s < Estimate::kNotHeld && apart > n.loops.footing.same_mm && apart > k.gate_sd * e->held.sd_mm;
+    e->elsewhere = elsewhere ? e->elsewhere + 1 : 0;
+    if (e->elsewhere >= (uint32_t)k.lost_pictures) {
+      const double sd = e->held.sd_mm / e->scale, turn = e->held.sd_mm / n.params.leg_lb_mm;
+      e->x = e->held.x, e->y = e->held.y, e->th = e->held.th;
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < Estimate::kStates; j++) e->P[i][j] = e->P[j][i] = i != j ? 0 : i < 2 ? sd * sd : turn * turn;
+      cam = camera_at(e->x, e->y, e->th, s.view, e->scale);
+      e->stretch.flags |= KILO_MAP_RESIDUAL_FLAGS_LOST;  // (the stretch has a jump in it: sight says nothing of its steps)
+      // (and what was taken from where he held himself to be, and they never bore out, is no part of the map)
+      for (int i = 0; i < kKeys; i++)
+        if (e->key[i].used && e->by_now(e->key[i]) && e->key[i].since_s > e->held_since_s) forget_key(e, i);
+      for (int i = 0; i < kLandmarks; i++)
+        if (e->landmark[i].used() && e->by_now(e->landmark[i]) && e->back_to(e->landmark[i]) > e->held_since_s) forget_landmark(e, i);
+      if (e->newest != kNone && !e->key[e->newest].used) e->newest = kNone;
+      e->elsewhere = 0, e->handled++;
+    }
+    for (int i = Estimate::kBorne - 1; i > 0; i--) e->borne[i] = e->borne[i - 1];
+    e->borne[0] = as_held(n, *e) ? e->held_since_s : Estimate::kNotHeld;
+    e->borne_since_s = e->borne[0];
+    for (int i = 1; i < Estimate::kBorne && i < k.lost_pictures; i++) e->borne_since_s = d_max(e->borne_since_s, e->borne[i]);
+    // (what was begun, or had its distance told, with fewer of those in view, and holds now together with them, lies where
+    // they have it: it can say as far back as they can)
+    if (e->borne_since_s < Estimate::kNotHeld) {
+      for (int i = 0; i < helds; i++) {
+        Landmark& l = e->landmark[held[i].slot];
+        if (held[i].in && l.placed()) l.since_s = d_min(l.since_s, e->borne_since_s);
+      }
+      for (int i = 0; i < kKeys; i++)
+        if (count[i] >= k.held_min) e->key[i].since_s = d_min(e->key[i].since_s, e->borne_since_s), e->key[i].doubted = false;
+    }
+    if (e->newest != kNone && e->stretch.push == 0) {  // (no step since it)
+      Key& key = e->key[e->newest];
+      for (int i = 0; i < e->says_n && !key.doubted; i++) {
+        const Estimate::Says& at = e->says[i];
+        const double off = d_sqrt((at.x - key.x) * (at.x - key.x) + (at.y - key.y) * (at.y - key.y)) * e->scale;
+        key.doubted = at.since_s < key.since_s && off > n.loops.footing.same_mm && off > 2 * at.sd_mm;
+      }
+    }
+    e->held_lately = e->mapped && e->time_s - e->held_since_s < k.adrift_seek_s;
     if (e->held_since_s <= e->broke_s) e->broke_s = Estimate::kNotHeld;
+    if (!e->mapped || as_held(n, *e)) e->in_hand = false;  // (no keyframe is taken meanwhile: what holds is of before)
   }
 
   // ---- adrift in the map he began with for too long: it is let go, and the piece he made since is his map ----
@@ -1083,7 +1205,7 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
 
   // ---- a keyframe, when he has gone or turned enough or too little of the picture is in the map ----
   bool take = false;
-  if (view && t.n >= k.held_min) {
+  if (view && t.n >= k.held_min && !e->in_hand && e->elsewhere == 0) {
     if (e->newest == kNone) {
       take = true;
     } else if (e->stretch.pictures >= (uint32_t)k.key_gap) {

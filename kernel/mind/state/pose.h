@@ -55,6 +55,8 @@ struct Sent {
   };
   // The two ways a tick lies between and how far along, 0 to 1; after the newest: that one twice. False: before the oldest.
   bool between(uint16_t tick, const Way** a, const Way** b, double* u) const;
+  // The keys from one tick to another have his legs move, as far as they say.
+  bool legs_moved(uint16_t from, uint16_t to) const;
 
  private:
   static constexpr int kWays = 32;  // the keys the board queues, the servos' dead time, and room

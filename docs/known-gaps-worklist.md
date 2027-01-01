@@ -2037,7 +2037,8 @@ Where the code is not yet one path, one model and one stream.
       times is measured: the read at the start (no picture is taken before it is over), the save beside the recordings', and a power cut in the
       middle of it (tested on a made card: with the old one still there that is loaded; with only the whole new one, that is). While he has not found himself in a
       loaded map the slow side holds every track's look against every landmark's each picture: about 30 to 60 ms on the Pi by
-      the count, against its budget of 30, so it runs every other picture then.
+      the count, against its budget of 30, so it runs every other picture then; and so it does whenever what he follows has held him
+      for less than `adrift_seek_s` (`Estimate::held_lately`), which in the made rooms is often.
     - Why: a start that waits on the card, or a save that holds up the recordings, would show only on Kilo.
     - To close: the first boots with a card that has a map: `MAP_FILE`, `CARD` and `TIMING` of `map_adjust` in them.
 
@@ -2292,23 +2293,33 @@ Where the code is not yet one path, one model and one stream.
 568. **A lift kept level is seen only by sight.**
     - Gap: that he is picked up is judged through his own looks (`OWN_MOVE` what HEAD; `TouchExpected::judged_body`), so a
       hand that rocks him while the exploring mode looks about is said (`OFF_FEET` HAND). How far a look of his own tips
-      him is taken to be well under `pickup_deg`; no recording has measured it. A lift that keeps him level, and one
-      during a walk or a posture move of his own, is said by nothing of his body. Two things now let go of the floor he
-      knew all the same: sight no longer knowing where he is (in the made runs a level lift of 0.8 m had him lost within
-      the three seconds of the lift on tops that answer, and no foot went off), and the exploring mode beginning. A hand that
-      comes while sight does not know where he is has no witness either: what he took for floor then, and before, is set
-      aside until sight has him standing where he stood (`Footed::before`), and sight that has him further from there
-      than `same_mm` with no step of his lets it go (made carries of 42 cm while he was lost: no leg moved over ground
-      from before one). What is left: a level lift to a spot that looks the same to him, and one in the dark or with no landmark
-      placed yet, is noticed by nothing: he then holds the floor he knew where it is not.
+      him is taken to be well under `pickup_deg`; no recording has measured it. A lift that keeps him level, a slide, and one
+      during a walk or a posture move of his own, is said by nothing of his body but a turn read with his legs held still. What is left
+      is sight: the landmarks he has held since he came to stand, by themselves (`Estimate::says`; map/footing.h). While they cannot say
+      that he stands where he stood, the floor he knew holds no foot. In made rooms, slides of 30 to 100 mm and carries of 42 cm, on
+      floors that answer, answer steeply only and never: no leg moved over floor from before the hand, but for one place heard in the
+      last moment of a slide (1 run in 720), and no foot went off a small top after a slide (360 runs).
+    - What it costs there: on a floor that answers he goes half as far in ten minutes (0.6 m for 1.4 m); with his own neck's
+      model, begun with a map from the card, 0.3 m for 0.8 m in five minutes. These figures, and the slides' above, are to be measured anew
+      since two landmarks of one thing are no rivals (`same_thing`, map/adjust.cpp).
+      On a small top that answers, slid by 40 mm or more he mostly stands for the 90 s watched; at some places he stands for
+      minutes, since looking ahead to walk he sees nothing he held before. Where a hand turns him and the gyro does not read it he
+      mostly stands (Kilo's reads it).
+    - Not covered: a hand that slides him while his legs move (the floor is carried on by his steps, and sight is asked only about where
+      he stands); a level lift to a spot that looks the same to him; one with no landmark placed yet.
+    - Not known: what it costs on him. In the made rooms his neck turns as the model has it, and his own does not (item 671): landmarks that
+      land off as the head turns say he was moved when he was not, and then he stands and looks where he could walk.
     - To close: the attitude's way over `pickup_window_s` during looks in a recording with the mode on (a floor run); the motion
-      sensor's push upward as a second witness.
+      sensor's push upward as a second witness. A slide of 50 mm in a second pushes by some 0.03 g at most, by its arithmetic: whether the
+      board's readings show that over his own small moves is to be measured with him slid by hand. Then `FOOTING` UNSEEN and CLEARED over
+      the same recording, he standing: how often sight says he was moved when nobody touched him.
 
 569. **How long he stays adrift in a map he cannot find himself in is chosen.**
     - Gap: `[loops.map]` `adrift_most_s` (120 s of pictures) before the card's map is let go and the piece he made is his map; the
       card's file is then written over at the next save. In another room that is right; in the same room under other light it
       loses a good map. How long he looks round for it before he goes by the piece he makes is chosen too (`adrift_seek_s`, 15 s of
-      pictures): meanwhile his `WHERE` is of the piece and says neither LOST nor that it is not the old map's place.
+      pictures): meanwhile his `WHERE` is of the piece and says neither LOST nor that it is not the old map's place. The same time is
+      how long the floor about his feet waits for what he knew before, once sight has held him only since (map/footing.h).
       In made rooms he never saw he goes by the piece, and the first step comes some 35 to 55 s after he is set down.
     - To close: the first boots with a card's map: how long a find takes when it comes; then the old file kept beside the new.
 
@@ -3124,14 +3135,15 @@ Where the code is not yet one path, one model and one stream.
      - To close: what the watch held against the model in the second before each, and whether the model's own pose could hold
        at all; the two then leave `AFTER_THE_FALL` (`tools/tests/test_watch_stage.py`).
 
-674. **Set down in the room he knows, one find in four puts him in the wrong place.**
-     - Gap: 24 made lifts of 32 cm and 70 degrees after 100 s of exploring, on the real neck: found in the old map after 2 to
-       35 s, and 7 of the 24 more than 15 cm off at that moment (up to 39 cm), one of them with the heading it had
-       before the lift. In 16 rooms he had never seen he was not found in the old map once. The floor he walks on does not go by
-       it; where he goes, and what the grid holds, do.
-     - Why: not known. The landmarks that agree are few (found_min 10), and some lie far off, where 30 cm moves them little.
-     - To close: what the found place leaves of each landmark, near and far, in those seven; a find then believed only when
-       the landmarks that say it fix the place as well as it says.
+674. **Set down in the room he knows, one find in twelve puts him in the wrong place; lifted to another room, a quarter of the lifts leave both in one map.**
+     - Gap: 60 made lifts of up to 57 cm and 120 degrees in furnished rooms: found in the old map in all, 5 of them more than 15 cm off at that
+       moment. The map he had takes no keyframe from where a hand has him (`Estimate::in_hand`: tipped, or turned with his legs held
+       still; the made lifts all show one of the two before he is on his way), and one that landmarks from before it speak against
+       (`Key::doubted`) does not bend what the map held (`map/adjust.cpp`). 60 lifts into another room: in 14 the new room's keyframes went into the
+       old one's map, because he was neither said to be in a hand nor lost for long enough while he was tipped.
+     - Why: sight alone tells one room from another once he is level again, and lost he looks for himself in the map he has.
+     - To close: lost with nothing of the map he had in view for as long as he looks for himself adrift (`adrift_seek_s`), he goes by a piece
+       of his own, as when thrown. And a find believed only when the landmarks that say it fix the place as well as it says.
 
 675. **Set down near a thing, unsure of his place, he neither turns nor walks.**
      - Gap: on a made wood floor, set down with a box some 24 cm ahead to one side, with the floor known about his feet: what he is unsure

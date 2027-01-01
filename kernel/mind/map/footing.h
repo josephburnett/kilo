@@ -41,14 +41,20 @@
 // drawn in by what its two ends may be off across it. A place that may be further off than [loops.footing] carry_most_mm
 // is let go. So the floor he knows is not kept for long: it is renewed by looking (map/choose.h: the look down from side
 // to side at each stand). Everything is let go when something his steps do
-// not explain moves him (a fall, a hand, a trick, a get-up: Estimate::thrown), when nothing says how he went, whenever
-// he is tipped further off level than level_deg while no posture of his own has him so (a sit keeps his feet where they
-// stand: what he knew is kept, and nothing is taken until he is up again), when a mode that goes by this floor begins
-// (nothing watched it while the mode was off: state/reading.h OffFeet::began), and when sight stops knowing where he
-// is (Estimate::astray begins): a hand that lifts him and keeps him level shows in neither his steps nor his attitude,
-// and what he sees no longer fitting his map is the one witness there is to it. Until sight knows again there is none,
-// so what he takes for floor meanwhile is set aside with the rest (Footed::before) as it does; it is his again when sight has
-// him standing where he stood by landmarks it had then, and sight that has him carried with no step of his lets all go.
+// not explain moves him (a fall, a hand, a trick, a get-up: Estimate::thrown), when nothing says how he went, when he is
+// tipped or turned as only a hand does it (Estimate::handled; a sit keeps his feet where they stand: what he knew is kept,
+// and nothing is taken until he is up again), and when a mode that goes by this floor begins (nothing watched it while the
+// mode was off: state/reading.h OffFeet::began).
+//
+// A hand that lifts him and keeps him level, or slides him, shows in neither his steps nor his attitude. Sight is the one
+// witness to it: where the landmarks he has held since he came to stand have him by themselves (Estimate::says) against
+// where they had him then. So no foot goes on floor taken before a time in which a hand may have moved him unseen:
+//   he stands where he stood, to same_mm, by landmarks that fix it that well: it is his floor;
+//   he does not: it is let go;
+//   sight cannot say, for lost_pictures in a row (Footing::unseen): it holds no foot. It is his again when sight says
+//   as many times in a row that he stands where he stood, and is let go when sight has held him only since, for adrift_seek_s of looking round
+//   (or at once, had he been on his way): he looks down anew from where he stands now.
+// With nothing placed to go by yet, as at a start, there is no witness and the floor is taken as it is heard.
 //
 // What it holds, for whoever would move him (map/choose.h, behaviour/explore.h, the mind for the guard's back-off and
 // a trick): each of his four feet (the model's legs) is asked along its whole way, and a step's length further
@@ -100,22 +106,16 @@ struct Footed {
   bool between_tried = false, between_heard = false;
   uint32_t lifted = 0;           // Estimate::Heard::lifted as the last picture had it
   uint32_t mode_began = 0;       // ... and Estimate::Heard::mode_began
-  bool astray = false;           // ... and whether he then knew where he is (Estimate::astray)
   // Where sight had him at a moment: Estimate's place (map mm, rad) and time_s, and in which map (its adrift and let_go).
   struct At {
     bool any = false, adrift = false;
     uint8_t let_go = 0;
     double x = 0, y = 0, th = 0, time_s = 0;
   } at;                          // as he came to stand as he stands now: further from there with no step of his, he was carried
-  // What he knew of the floor when sight stopped knowing where he is, and what he took for floor until it knew again: a hand
-  // may have moved him meanwhile with nothing to show it. No foot goes by it, until sight has him standing where he stood by
-  // landmarks it had then. A step of his lets it go.
-  struct Before {
-    At at;
-    int n = 0;
-    Footing::Spot spot[Footing::kSpots];
-    Readings stood;
-  } before;
+  uint32_t unseen = 0;           // pictures in a row in which sight could not say whether he stands where he stood (Footing::unseen)
+  uint32_t stands = 0;           // ... and in which it said that he does
+  double unseen_from_s = 0;      // ... and when (time_s) the first of them was
+  uint32_t handled = 0;          // Estimate::handled as the last picture had it
   uint32_t let_go = 0;           // counts on each time all he knew was let go: what he looked at down at the floor is to be looked at again
   bool changed = false;          // its places or what they enclose are not as the picture before had them
   bool unsaid = false;           // ... nor as the record was last worked out from

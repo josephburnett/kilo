@@ -159,6 +159,8 @@ struct Footing {
   bool wide = false, smooth = false;
   bool silent = false;         // the steepest look, held from side to side, got no echo of it, and it has not answered since
   bool assumed = false;        // ... and what he knows rests on ground nothing has heard: taken on assumption about his feet, or where a mark on the floor is seen
+  // Sight cannot say just now whether he still stands where he took those places (map/footing.h): none of it holds a foot until it can.
+  bool unseen = false;
   int n = 0;
   Spot spot[kSpots];
   // The ground those places enclose, taken as floor (what lies between places that are floor is floor): the lines

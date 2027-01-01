@@ -1287,6 +1287,8 @@ same on Kilo and over a recording. Its state is where he is and the map.
   hangs on the rest of it by his steps and the gyro alone; until landmarks
   from before hold again, each picture's looks are held against them too,
   and a point he has begun anew and knew before is the old landmark again.
+  So are they whenever what he follows has held him for a short while only,
+  lost or not: what he knew before may be in the picture, not followed.
 - Thrown. A fall, a hand that lifts him, a trick and a get-up move him in
   ways his steps do not explain. The mind says so from what he is and who
   has his body (`OFF_FEET`: one more stream the estimator takes), and from
@@ -1305,6 +1307,21 @@ same on Kilo and over a recording. Its state is where he is and the map.
   the piece as in any map, and finds himself in it by looks the same way;
   the old map is looked through first, and only a find there ends the
   piece.
+- In a hand, before it is said. What only a hand does, or a fall (tipped in
+  no posture of his own, or turned with his legs held still:
+  `Estimate::handled`), is seen seconds before `OFF_FEET` says HAND, and
+  sometimes instead of it. From then until what he had placed before fixes
+  his place again (`in_hand`) no keyframe is taken and no distance is told,
+  so what is seen from a hand is no part of the map. Lost in it, he was
+  moved by what his steps do not explain, and it is taken as THROWN, said
+  or not. A slide shows in neither: a keyframe from after one, where he
+  stands and landmarks from before it have him elsewhere (`Key::doubted`),
+  does not move what the map held before (the slow side leaves that out).
+- Moved, and not by his steps. When the landmarks he has held longest have
+  him surely elsewhere than he holds himself to be, for `lost_pictures`
+  pictures in a row, he is put where they have him, and the keyframes and
+  landmarks taken since from the wrong place are dropped. It counts as a
+  hand's doing (`Estimate::handled`).
 - One meaning of "he does not know where he is": lost, or adrift in a map
   he has not found himself in and not done looking round for
   (`Estimate::astray`, `Here::lost`). He looks round for `adrift_seek_s` of
@@ -1505,17 +1522,30 @@ own body*. The rule:
   as it was. A place that may be too far off is
   let go. Everything is let go when something his steps do not explain moves
   him, when nothing says how he went, when he is tipped while no posture
-  of his own has him so, when the exploring mode begins (nothing watched the
-  floor while it was off), and when sight stops knowing where he is: a hand
-  that lifts him and keeps him level shows in neither his steps nor his
-  attitude, and what he sees no longer fitting his map is the one witness to
-  it. While sight does not know, there is no witness at all: so what he
-  takes for floor meanwhile is no floor to walk on either, once it knows
-  again. Both are set aside (`Footed::before`) until sight can say whether
-  he was moved. It can by landmarks it already held then, or by later ones
-  that hang on them without a break (`Key::since_s`): standing where he
-  stood, to `same_mm`, all of it is his floor again; anywhere else, or once
-  he has stepped, it is gone. Until then he looks down anew. A sit of his own keeps his feet where they stand
+  of his own has him so or the gyro turns him while his legs are held still
+  (a hand has him: `Estimate::handled`), and when the exploring mode begins
+  (nothing watched the floor while it was off).
+- A hand that lifts him and keeps him level, or slides him, shows in
+  neither his steps nor his attitude: a slide of 50 mm in a second would
+  tip what the board feels by a degree or two, no more than his own small
+  moves do. The one witness is sight, and what it is asked is where the
+  landmarks he has held since he came to stand have him *by themselves*
+  (`Estimate::says`). Where he holds himself to be is no answer: that his
+  steps took him nowhere is in it, and landmarks far off move too little in
+  a slide to speak against that. A landmark says so no further back than
+  its keyframe was taken and its distance was told from a place those
+  before it bear out picture after picture (`since_s`, `borne_since_s`), and says nothing while its own distance
+  is not surely known: of points all a little further off than he takes
+  them to be, a slide is told as a part of itself. Standing where he stood, to `same_mm`, by
+  landmarks that fix it that well, the floor is his. Further off than that,
+  and than they are unsure, it is let go. When they cannot say, for
+  `lost_pictures` pictures in a row, it holds no foot (`Footing::unseen`)
+  until they can, as many pictures in a row; and when he has been held for `adrift_seek_s` only by
+  what he saw since, or was on his way meanwhile, it is let go and he looks
+  down anew. So no foot goes on floor taken before a time in which a hand
+  may have moved him, unless it is sounded anew from where he stands. With
+  no landmark placed yet, as at a start, nothing watches, and the floor is
+  taken as it is heard. A sit of his own keeps his feet where they stand
   (`OFF_FEET` POSED): what he knew is kept for when he is up again.
 - A move is allowed when that floor holds all four feet, as the model has
   his legs: a walk ahead as far as his steps may really carry them (the way

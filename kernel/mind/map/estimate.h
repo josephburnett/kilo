@@ -82,6 +82,7 @@ struct Landmark {
   float rho = 0, var = 0;      // one over its distance along that (1 / map mm), and how unsure
   float floor_rho = 0;         // one over the distance at which that ray meets the floor (1 / mm); 0: it looks level or up
   float u = 0, v = 0;          // where it was in the keyframe's picture, px
+  double since_s = 0;          // since when its distance says where he is: as its keyframe's since_s, or later, when it was told only then
   Look look;
   bool used() const { return flags & kUsed; }
   bool placed() const { return flags & kPlaced; }
@@ -99,6 +100,9 @@ struct Key {
   uint32_t frame = 0;
   double time_s = 0;
   double since_s = 0;           // since when sight had held him as it was taken (Estimate::held_since_s), or time_s
+  // While it was the newest, he standing, landmarks from before it had him elsewhere by themselves, and none has borne him
+  // out since: a hand may have moved him, and it would bend what he knew to where he was not (map/adjust.cpp).
+  bool doubted = false;
   double x = 0, y = 0, th = 0;  // where he was: map mm, rad
   View view;
   double C[3][3] = {};          // how well that is known in the world (x, y, heading)
@@ -123,6 +127,7 @@ struct Seen {
   double push_mm = 0;            // how far his feet pushed him ahead since
   double turned_rad = 0;         // how far the gyro has him turned about up since (+ left), the model's offset taken off
   double rate_dps = 0;           // the fastest he turned about any axis since
+  bool stepping = true;          // his legs were on their way since, or came to rest no longer before than they swing out
   bool level = false;            // his attitude is to be believed, and the view with it
   float tilt_deg = 0;            // how far off level he is
   View view;                     // in real mm
@@ -205,7 +210,7 @@ struct Estimate {
   // He is not, or not yet, in the map he had: every picture is looked through for it (map/adjust.h).
   bool seeking() const { return lost || adrift; }
   // Whether the slow side has anything to do after this picture (map/adjust.h).
-  bool adjust_due() const { return key_new || seeking() || apart(); }
+  bool adjust_due() const { return key_new || seeking() || apart() || held_lately; }
   // Of the map he goes by now, in whose frame he says where he is: adrift, the piece he makes, and not the map he had.
   bool by_now(const Key& k) const { return k.used && k.adrift == adrift; }
   bool by_now(const Landmark& l) const { return by_now(key[l.key]); }
@@ -231,6 +236,12 @@ struct Estimate {
     uint16_t keys = 0, landmarks = 0;
     double scale = 1, scale_var = 0, gain = 0, gain_var = 0, pushed = 0;
   } loaded;
+  // Pictures that showed what only a hand does, or a fall: he was tipped further than he is on his feet ([loops.footing]
+  // level_deg) in no posture of his own, or the gyro turned him (still_deg a picture) while his legs were held still.
+  // in_hand: from such a picture on a hand may have him, until what he had placed before fixes his place again. Nothing he
+  // sees meanwhile is a part of the map; and lost in it, he was moved by what his steps do not explain, as if thrown.
+  uint32_t handled = 0;
+  bool in_hand = false;
   uint8_t finds = 0;
   uint32_t frame = 0;
   uint32_t pictures = 0;      // taken in so far
@@ -261,6 +272,7 @@ struct Estimate {
     bool range_fresh = false, range_echo = false;
     float range_mm = 0;
     state::Where how;      // his height, pitch and roll (x, y and heading are not read)
+    bool tipped = false;   // further from level than he is on his feet, and not by a posture of his own (posed)
     bool level = false;    // ... as the board's attitude has them at this picture (it is to be believed), whatever the picture shows
     state::Head head;
     // What each track looks like, as far as the front half has said: by its number, while that is the track's ...
@@ -300,11 +312,29 @@ struct Estimate {
   View last_view;
   bool key_new = false;  // a keyframe was taken at the last picture: the slow side has work
   uint8_t last_placed = 0;  // placed landmarks that held in the last picture
-  // Since when (time_s) sight has held him without a break: held_min of those are of keyframes whose place goes back to then
-  // (Key::since_s), so it can say where he stands now against where he stood at any moment since (map/footing.h). With fewer
-  // that hold: kNotHeld.
+  // What the landmarks he follows say of where he is by themselves, and since when they can say it: each of these is the
+  // place that those of them give that go back at least so far (time_s; Key::since_s, Landmark::since_s), and how unsure it
+  // is for a place as far from him as his hind feet are. In where he holds himself to be there is also that his steps took
+  // him nowhere, and a hand that slides him moves what lies far off too little to speak against that. The oldest few first,
+  // then twice as many each time, so the later ones are surer and go back less far (map/footing.h asks them).
+  struct Says {
+    double since_s = 0, x = 0, y = 0, th = 0;  // map mm, rad
+    double sd_mm = 0;                          // real mm
+  };
+  static constexpr int kSays = 4;
+  Says says[kSays];
+  int says_n = 0;
+  // The oldest of them that is sure to within [loops.footing] same_mm, and since when: kNotHeld with none.
   static constexpr double kNotHeld = 1e300;
   double held_since_s = kNotHeld;
+  // ... as it was at each of the last pictures (the newest first), kNotHeld where he did not hold himself to be there, and
+  // the latest of those: since when they have borne him out picture after picture, not by chance at one.
+  static constexpr int kBorne = 8;
+  double borne[kBorne] = {kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld, kNotHeld};
+  double borne_since_s = kNotHeld;
+  Says held;
+  uint32_t elsewhere = 0;   // pictures in a row in which it was further from where he holds himself to be than either is unsure
+  bool mapped = false;      // the map he goes by has a landmark with a place at all
   // When sight lost him, while nothing he took before then holds again: what he has taken since (young) is a part of the map
   // that hangs on the rest by his steps and the gyro alone, and its pictures are looked through for what he knew before
   // (map/adjust.h). Else kNotHeld.
@@ -312,6 +342,11 @@ struct Estimate {
   bool apart() const { return broke_s < kNotHeld; }
   bool young(const Key& k) const { return k.since_s > broke_s; }
   bool young(const Landmark& l) const { return young(key[l.key]); }
+  // What he follows says where he was since a short while ago only, or not at all: what he knew before may be in view, not followed.
+  bool held_lately = false;
+  // How far back a placed landmark can say where he was, and whether one says more of that than another.
+  double back_to(const Landmark& l) const { return l.since_s > key[l.key].since_s ? l.since_s : key[l.key].since_s; }
+  bool older(const Landmark& a, const Landmark& b) const { return !b.placed() || back_to(a) < back_to(b); }
   Camera last_camera;       // where the camera was at it, as he then held
 
   // ---- what the last picture made, as its records ----
@@ -367,6 +402,16 @@ Camera camera_at(double x, double y, double th, const View& v, double scale);
 // owner is (x, y, heading); Ja: by where the keyframe is; Jr: by the inverse distance. Any may be null.
 bool landing(const state::Body& body, const Camera& a, const Camera& c, const float m[3], float rho, float* u, float* v,
              float Jc[2][3], float Ja[2][3], float Jr[2]);
+
+// A track of the last picture (Estimate::last) that is taken to be a landmark.
+struct Sighted {
+  uint8_t at;
+  int16_t slot;
+};
+// The one place of his that puts landmarks where the last picture has them, worked out from them alone: nothing he held
+// before is in it. Looked for from `at` over some rounds, and put there, with how well they fix it (P, x, y and heading);
+// `keys`: the map's cameras. How many of them then land where they should; 0: they fix no place.
+int place_by(const state::Body& body, const Estimate& e, const Camera* keys, const Sighted* of, int n, int rounds, double at[3], double P[9]);
 
 }  // namespace map
 }  // namespace kilo
