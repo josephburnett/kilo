@@ -25,7 +25,7 @@ Kilo's model predicts how he moves, and his feedback gains are worked out from t
 
 Known so far: the simulator tells nearly all of his slow crawl's rocking, but little of the walk's and the trot's, and its balance corrects about half as much as his. So its gains can't be trusted yet. There is no recovery score until a known disturbance is recorded.
 
-This section answers "what's next?", and the panel beside the chat (`tools/kilo-hud`) shows its list as it stands in the file. Change "Now" and the marks (`[x]` done, `[>]` in hand, `[ ]` to come) as the work moves, in plain words, and commit them with the step they describe.
+This section answers "what's next?", and the panel beside the chat (`/hud`, kept in `.claude/skills/kilo-hud`) shows its list as it stands in the file. Change "Now" and the marks (`[x]` done, `[>]` in hand, `[ ]` to come) as the work moves, in plain words, and commit them with the step they describe.
 
 ## How we can tell it's working
 Three scores, on runs the model has not learned from. They show direction; a round that doesn't improve them still teaches us something.

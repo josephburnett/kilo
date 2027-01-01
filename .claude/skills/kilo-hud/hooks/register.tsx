@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Hud, PlanLine } from '../types'
 
@@ -101,14 +101,15 @@ const oneLine = (state: Hud): string => {
 let isBusy = false
 let repo = ''
 
-// The repository is the one the session runs in; its virtualenv holds the kilo command.
+// The main checkout of the repository the session runs in, also from a worktree: the plan is kept there,
+// and its virtualenv holds the kilo command.
 async function findRepo($: EngineInterface): Promise<string> {
   if (repo === '') {
     try {
-      const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { timeoutMs: 5000 })
+      const top = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { timeoutMs: 5000 })
 
       if (top.exitCode === 0) {
-        repo = top.stdout.trim()
+        repo = top.stdout.trim().replace(/\/\.git$/, '')
       }
     } catch {
       repo = ''
@@ -231,6 +232,29 @@ async function readPlan($: EngineInterface): Promise<void> {
   }
 }
 
+let timers: Timer[] = []
+
+function stopWatching(): void {
+  timers.forEach(timer => timer.cancel())
+  timers = []
+}
+
+// The plan and Kilo are looked at only while the panel is open.
+async function openPanel($: EngineInterface): Promise<void> {
+  stopWatching()
+  timers = [
+    $.clock.every(PLAN_MS, () => {
+      void readPlan($)
+    }),
+    $.clock.every(POLL_MS, () => {
+      void poll($, false)
+    }),
+  ]
+  await readPlan($)
+  await $.ui.open({ id: PANE, title: 'Kilo' })
+  void poll($, false)
+}
+
 function summary(state: Hud, now: number): string {
   const lines = [oneLine(state)]
 
@@ -260,32 +284,47 @@ function summary(state: Hud, now: number): string {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
+      name: 'hud',
+      description: 'Open the side panel with the overall progress: the goal, the plan and how Kilo is; /hud close',
+      argumentHint: '[close]',
+    })
+    await $.command.register({
       name: 'kilo',
-      description: "Kilo's status pane; /kilo up, /kilo down tell Claude whether he is powered and connected",
-      argumentHint: '[up | down | refresh | close]',
-    })
-    await readPlan($)
-    $.clock.every(PLAN_MS, () => {
-      void readPlan($)
-    })
-    void $.ui.open({ id: PANE, title: 'Kilo' })
-    void poll($, false)
-    $.clock.every(POLL_MS, () => {
-      void poll($, false)
+      description: 'Read how Kilo is; /kilo up, /kilo down tell Claude whether he is powered and connected',
+      argumentHint: '[up | down]',
     })
 
     return next(e)
   })
 
-  on('command.run', { command: 'kilo' }, async ($, e) => {
+  on('ui.close', { id: PANE }, async ($, e, next) => {
+    const closed = await next(e)
+    stopWatching()
+
+    return closed
+  })
+
+  on('command.run', { command: 'hud' }, async ($, e) => {
     const word = e.args.trim().toLowerCase()
-    const now = await $.clock.now()
 
     if (word === 'close') {
       await $.ui.close({ id: PANE })
 
-      return { text: 'Kilo pane closed. The status line stays.' }
+      return { text: 'Panel closed.' }
     }
+
+    if (word !== '') {
+      return { text: 'Use /hud or /hud close.' }
+    }
+
+    await openPanel($)
+
+    return { text: 'Panel open. /hud close closes it.' }
+  })
+
+  on('command.run', { command: 'kilo' }, async ($, e) => {
+    const word = e.args.trim().toLowerCase()
+    const now = await $.clock.now()
 
     if (word === 'up' || word === 'on') {
       await update($, hud, state => ({ ...state, owner: 'up' as const, ownerAt: now }))
@@ -307,11 +346,10 @@ export const register: Register = on => {
       }
     }
 
-    if (word !== '' && word !== 'refresh') {
-      return { text: 'Use /kilo, /kilo up, /kilo down, /kilo refresh or /kilo close.' }
+    if (word !== '') {
+      return { text: 'Use /kilo, /kilo up or /kilo down.' }
     }
 
-    await $.ui.open({ id: PANE, title: 'Kilo' })
     const state = await poll($, true)
 
     return { text: summary(state, now) }
@@ -369,7 +407,7 @@ export const register: Register = on => {
             <Text color={isStale ? 'warning' : 'success'}>{isStale ? `his build ${state.mindBuild} is not the newest code, ${state.repoHead}` : 'his build is the newest code'}</Text>
           )}
           {state.statusError !== '' && <Text color="error">{state.statusError}</Text>}
-          <Text dimColor>looked {ago(now, state.checkedAt)} · /kilo up · /kilo down · /kilo close</Text>
+          <Text dimColor>looked {ago(now, state.checkedAt)} · /kilo up · /kilo down · /hud close</Text>
         </Box>
       </Box>
     )

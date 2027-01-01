@@ -7,7 +7,7 @@ export type Hud = {
   address: string
   mindBuild: string
   checkedAt: number
-  /** From the last full status read (only on appearing, /kilo, /kilo up, /kilo refresh). */
+  /** From the last full status read (only on appearing, /kilo and /kilo up). */
   mode: string
   batteryMv: number
   firmware: string
