@@ -291,7 +291,7 @@ owed = [10]
 owed = [10000]
 
 ["kernel/mind/map/estimate.h"]
-"counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 32, 64, 64, 2048]
+"counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 16, 32, 64, 64, 2048]
 
 ["kernel/mind/map/footing.cpp"]
 "a ray that looks level or up meets no floor (as the grid's beam); a chord is twice the sine of half its angle" = [0.05, 2]
