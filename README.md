@@ -5,46 +5,35 @@ NyBoard. This repository is all of his software.
 
 ![How Kilo's sensors, board, mind and computer tools work together](docs/how-kilo-works.svg)
 
-Start at Kilo, on the left of the drawing. What he senses runs along the top
-and becomes an idea of where he is. That sets his goals, on the right. Goals
-become moves along the bottom, back to his legs. Blue arrows carry what he
-senses and knows, pink ones what he wants and does, and brown dashes the model
-of his body and what it learns.
+Blue arrows are what he senses and knows. Pink arrows are what he wants and
+does. Brown dashes are the model of his body and what it learns.
 
-Most parts predict what should happen, measure what did happen, and act on the
-difference. Balance, sight, the map and the learning all do this. There are no
-neural nets. The prediction comes from a model of his body with named numbers.
+Most parts predict what should happen, measure what did, and act on the
+difference. The predictions come from a hand-built model. There are no neural
+nets.
 
-## Five paths through the drawing
+## Examples
 
-**He wobbles.** The gyro and accelerometer feel him tip. The board compares his
-tilt with the tilt the plan expects and shifts the legs that are on the floor,
-50 times a second. The mind watches the same difference and stops the move if it
-grows past what balance can correct.
+**He wobbles.** The gyro feels him tip. The board compares his tilt with the
+plan and shifts his legs, 50 times a second. If he tips too far for that, the
+mind stops the move.
 
-**He finds where he is.** He follows the same spots from one camera picture to
-the next. His steps and the gyro predict where he is now, and the landmarks he
-sees correct that. One camera cannot tell a small near room from a large far
-one, so the distance sensor and the camera's height above the floor give the
-real lengths.
+**He finds where he is.** His steps and the gyro predict where he is. The
+landmarks he sees correct it. The distance sensor helps give the true scale.
 
-**He sets his own goal.** Key C7 on the remote puts him in exploring mode. He
-scores every look, turn and short walk by how much new he expects to learn for
-the seconds it takes. The best one becomes his goal, and it is planned and
-checked like a move you ask for.
+**He explores.** Key C7 starts it. He scores each look, turn and short walk by
+how much he expects to learn per second, and does the best one.
 
-**You press a key.** The board decodes the key and the mind works out what you
-want him to end up doing. The move is planned on the model, checked, and played
-while the mind watches. If he cannot do it, his eyes flash and the log says why.
+**You press a key.** The mind plans the move, checks it on the model, and
+watches while he does it. If he can't do it, his eyes flash.
 
-**He learns from a run.** Everything he sensed and decided is on his SD card. A
-computer runs the same program over the recording, finds where the model was
-wrong, and corrects the numbers. They are built into his next program.
+**He learns from a run.** Everything is recorded on his SD card. A computer
+replays it, finds where the model was wrong, and corrects the numbers for his
+next program.
 
 ## The parts
 
-Each name links to the file that does the job. Most of those files begin with a
-plain description of what they do.
+Each name links to its code.
 
 ### Sensors and servos
 
