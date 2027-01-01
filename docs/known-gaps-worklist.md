@@ -3083,9 +3083,14 @@ Where the code is not yet one path, one model and one stream.
        the pictures, though his feet had not moved. In 27 of the 29 times he is lost the landmarks are in the picture and land 20 to
        90 px from their place as the head turns. `seen_px` (0.6) allows a track 2 px; held to 4 px, 2 % of the tracks miss where
        43 % did, and he is lost half as much. The neck's numbers alone (`pan_scale`, `tilt_scale`, `late_ms`) do not mend it.
+     - Ruled out on boot 61, every track let in (`seen_px` 10), by what is left of the landmarks' places: the head's motion and its
+       lateness (6.4 px rms while the picture stands, 7.5 to 9 while it turns); one wrong number of the neck or the lens (shares,
+       axis, focal length, distortion, the camera turned on the head: none takes 7.1 px below 6.7); the servos' slack or his
+       attitude (what a whole picture shares, shift and roll, is about a quarter of the square in either boot). What is left is
+       each landmark's own: its distance, held as known from the few cm the camera swings on the neck, or a track that has crept.
      - Not shown: whether he is where he then says. A wide gate also hides a place that is wrong.
-     - To close: how far off the head's own turn leaves a landmark, measured from these boots and given to the gate as the view's
-       one uncertainty (all of a picture shares it), not as each track's own; then his place and heading over boot 61, where he
+     - To close: which of the two it is: each landmark's miss against how far off it is held to be and how long its track was
+       followed; then the landmark's own uncertainty made honest where that is wrong; then his place and heading over boot 61, where he
        stood still, as the check, with `test_map`'s made runs.
 
 672. **Propped on his nose he has no way up.**
