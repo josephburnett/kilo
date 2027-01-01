@@ -1313,7 +1313,7 @@ same on Kilo and over a recording. Its state is where he is and the map.
   picture is still looked through for the old map until he lets it go. The grid,
   the choice and the exploring mode all go by that one word: nothing is
   written into the grid, no turn and no walk is chosen or carried on, and
-  he looks with his head until he has found himself.
+  he looks with his head until he knows again.
 - What does not stay. A track that misses its landmark while the rest of
   the picture holds is set aside (`MOVING`) and its landmark forgotten; a
   placed landmark that is not where it should be, from several keyframes
