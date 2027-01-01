@@ -146,7 +146,44 @@ void forget(Footed* out) {
   for (int& edges : f.edges) edges = 0;
   f.assumed = false;
   out->stood_at = out->assumed_at = -1;
-  for (int k = 0; k < Footing::kLooks; k++) out->sounded[k] = out->echoed[k] = out->neared[k] = 0;
+  out->stood = Footed::Readings();
+}
+
+// Places of one list added to another, each once, as far as there is room; and the counts of a stand's readings.
+void add(const Footing::Spot* from, int n, Footing::Spot* to, int* of) {
+  for (int i = 0; i < n && *of < kSpots; i++) {
+    bool has = false;
+    for (int j = 0; j < *of && !has; j++) has = to[j].kind == from[i].kind && to[j].x == from[i].x && to[j].y == from[i].y;
+    if (!has) to[(*of)++] = from[i];
+  }
+}
+void add(const Footed::Readings& from, Footed::Readings* to) {
+  const auto sum = [](uint16_t a, uint16_t b) { return (uint16_t)(a + b < 0xFFFF ? a + b : 0xFFFF); };
+  for (int k = 0; k < Footing::kLooks; k++) {
+    to->sounded[k] = sum(to->sounded[k], from.sounded[k]), to->echoed[k] = sum(to->echoed[k], from.echoed[k]);
+    to->neared[k] = sum(to->neared[k], from.neared[k]);
+  }
+}
+
+// What sight says of whether he has been moved since it had him at a place, his feet having taken him nowhere. It can say so
+// only by what it has held in the same map since then (Estimate::held_since_s): MOVED when he is further from there than
+// same_mm, for a place as far from him as his hind feet are.
+enum class Since { UNSEEN, STANDS, MOVED };
+Since since(const ModelNumbers& n, const Estimate& e, const Footed::At& at) {
+  if (e.astray() || at.adrift != e.adrift || at.let_go != e.let_go || e.held_since_s > at.time_s) return Since::UNSEEN;
+  const double off = root((e.x - at.x) * (e.x - at.x) + (e.y - at.y) * (e.y - at.y)) * e.scale;
+  return off + d_fabs(wrapped(e.th - at.th)) * n.params.leg_lb_mm <= n.loops.footing.same_mm ? Since::STANDS : Since::MOVED;
+}
+
+Footed::At at_now(const Estimate& e) { return {true, e.adrift, e.let_go, e.x, e.y, e.th, e.time_s}; }
+
+// What he knows of the floor is set aside: from here on he may have been moved with nothing to show it. Where sight had him
+// stays as it was while something is still set aside from before.
+void set_aside(const Estimate& e, Footed* out) {
+  Footed::Before& b = out->before;
+  if (!b.at.any) b = Footed::Before(), b.at = at_now(e);
+  add(out->now.spot, out->now.n, b.spot, &b.n);
+  add(out->stood, &b.stood);
 }
 
 // The places of a kind are let go. True: there were some.
@@ -402,10 +439,19 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   const double turned = planted ? 0 : e.stepped.turned - out->turned;
   // Sight no longer knows where he is, where it did at the picture before: something may have moved him that neither
   // his steps nor his attitude show (a hand that lifts him and keeps him level). Sight does not place the floor he
-  // knows, but it is a witness to his having been moved, and the one there is for that.
-  const bool lost_now = e.astray() && !out->astray;
+  // knows, but it is a witness to his having been moved, and the one there is for that. While it does not know there is
+  // none: what he takes for floor then is no floor either once it knows again, until it has said that he was not moved.
+  const bool turned_astray = e.astray() != out->astray;
   out->astray = e.astray();
-  if (!out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || tipped || e.heard.mode_began != out->mode_began || lost_now) {
+  const bool moved = !out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || tipped || e.heard.mode_began != out->mode_began;
+  // ... and while it knows, it says so itself: his feet took him nowhere, and he is somewhere else.
+  const bool carried = out->at.any && planted && since(num, e, out->at) == Since::MOVED;
+  if (moved || carried || !planted) out->before = Footed::Before();
+  else if (turned_astray) set_aside(e, out);
+  const bool other_map = out->at.adrift != e.adrift || out->at.let_go != e.let_go;
+  if (moved || carried || turned_astray || !planted || other_map) out->at = Footed::At();
+  if (!out->at.any && !e.astray()) out->at = at_now(e);
+  if (moved || carried || turned_astray) {
     cleared = f.n > 0;
     forget(out);
     out->let_go++;
@@ -428,6 +474,12 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   }
   out->began = true, out->ahead = e.stepped.ahead, out->turned = e.stepped.turned, out->thrown = e.thrown, out->breaks = e.stepped.breaks;
   out->time_s = e.time_s;
+  // What is set aside is floor again where sight has him standing where he stood then, and gone for good where not.
+  const Since is = out->before.at.any ? since(num, e, out->before.at) : Since::UNSEEN;
+  if (is == Since::STANDS) add(out->before.spot, out->before.n, f.spot, &f.n), add(out->before.stood, &out->stood), changed = true;
+  if (is != Since::UNSEEN || (!e.astray() && (out->before.at.adrift != e.adrift || out->before.at.let_go != e.let_go))) out->before.at.any = false;
+  // (thrown, where he comes to rest is where he stands from then on)
+  if (e.astray() && !e.thrown_now && !out->before.at.any) set_aside(e, out);
   // ---- whether the floor answers (footing.h) ----
   constexpr int kSteep = Footing::kLooks - 1;
   if (e.heard.lifted != out->lifted) {  // a hand had him, or his servos were off: he may stand on another floor
@@ -439,7 +491,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   const bool stepped = ahead != 0 || d_fabs(turned) >= n.still_deg * kRad;
   if (stepped) {
     out->stepped = true;
-    for (int k = 0; k < Footing::kLooks; k++) out->sounded[k] = out->echoed[k] = out->neared[k] = 0;
+    out->stood = Footed::Readings();
   }
   // (whether this look's echo is taken for the floor is judged before this reading is counted in: one echo makes no floor)
   const bool taken = echo.fresh && echo.any && answers(num, f, echo.look);
@@ -447,12 +499,12 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     float& share = f.heard_share[echo.look];
     share += (float)(((echo.any ? 1.0 : 0.0) - share) / (n.answer_readings > 1 ? n.answer_readings : 1));
     f.looked[echo.look] = true, f.looked_at[echo.look] = f.carried;
-    if (out->sounded[echo.look] < 0xFFFF)
-      out->sounded[echo.look]++, out->echoed[echo.look] = (uint16_t)(out->echoed[echo.look] + echo.any), out->neared[echo.look] = (uint16_t)(out->neared[echo.look] + echo.near);
+    if (out->stood.sounded[echo.look] < 0xFFFF)
+      out->stood.sounded[echo.look]++, out->stood.echoed[echo.look] = (uint16_t)(out->stood.echoed[echo.look] + echo.any), out->stood.neared[echo.look] = (uint16_t)(out->stood.neared[echo.look] + echo.near);
     // It does answer: the steepest look has its echo (little else can stand where that is expected), or a shallower one
     // has had it over as many readings at one stand as a silent floor is assumed after (nothing that stands is so wide).
     // What was assumed of it is let go; what may still be assumed of a smooth one is below.
-    const bool sure = echo.look == kSteep ? answers(num, f, kSteep) : out->echoed[echo.look] >= n.assume_readings;
+    const bool sure = echo.look == kSteep ? answers(num, f, kSteep) : out->stood.echoed[echo.look] >= n.assume_readings;
     if (!f.answers && echo.any && sure) {
       f.answers = true;
       f.assumed = f.silent = false;
@@ -462,12 +514,12 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     // ... and it is heard a leg ahead, as wide as he goes, once the shallowest look has answered so.
     if (!f.wide && echo.any && echo.look == 0 && sure) f.wide = true, f.smooth = false;
     // ... and smooth where that look, held from side to side at this stand, has had not one echo of the floor.
-    if (!f.wide && echo.look == 0 && out->sounded[0] >= n.assume_readings && out->echoed[0] == 0) f.smooth = true;
+    if (!f.wide && echo.look == 0 && out->stood.sounded[0] >= n.assume_readings && out->stood.echoed[0] == 0) f.smooth = true;
     if (echo.look > 0 && echo.look < kSteep) {
-      out->between_tried = out->between_tried || out->sounded[echo.look] >= n.assume_readings;
+      out->between_tried = out->between_tried || out->stood.sounded[echo.look] >= n.assume_readings;
       // (heard is more than now and then: over a corner it hears the floor in part of its way from side to side, on a smooth
       // floor nowhere. What was assumed until then is let go.)
-      const bool heard = sure || (out->sounded[echo.look] >= n.assume_readings && out->echoed[echo.look] > n.end_share * out->sounded[echo.look]);
+      const bool heard = sure || (out->stood.sounded[echo.look] >= n.assume_readings && out->stood.echoed[echo.look] > n.end_share * out->stood.sounded[echo.look]);
       if (echo.any && heard && !out->between_heard) out->between_heard = true, changed = drop(out, Footing::ASSUMED) || changed;
     }
   }
@@ -507,8 +559,9 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     }
     if (more) enclose(out, n.stood_mm), more = false, changed = true;
     // A mark is known to lie on the floor only through the map and where it has him: never where the sensor can say
-    // floor. On a floor that has been looked at steeply and stayed silent, marks widen what is taken on assumption.
-    if (f.silent && !e.astray() && e.last_level && !e.heard.posed && marks(body, e, out)) enclose(out, n.stood_mm), changed = true;
+    // floor, and only while enough of the map holds to say where he is. On a floor that has been looked at steeply
+    // and stayed silent, marks widen what is taken on assumption.
+    if (f.silent && !e.astray() && e.held_since_s < Estimate::kNotHeld && e.last_level && !e.heard.posed && marks(body, e, out)) enclose(out, n.stood_mm), changed = true;
     // A floor that has never answered: once the steepest look has been held from side to side at this stand
     // (assume_readings new readings of it) with no echo from where a floor could answer from, the ground assumed_mm
     // about his feet is taken as floor on assumption. (An echo from there that is not his own floor's, by the narrow
@@ -522,10 +575,10 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     // And only where the look between the two has been tried and has had the floor's echo in no more than end_share of its
     // readings: a floor that answers that one is no smooth one, and where it heard nothing it looked past the floor's end,
     // over an edge or a corner he was set down before. On such a floor he goes by what he hears alone.
-    const double looked = out->sounded[kSteep], beyond = looked - out->neared[kSteep];
-    const bool never = !f.answers && out->neared[kSteep] == 0;
-    const bool below = heard_near(f) && out->between_tried && !out->between_heard && out->echoed[kSteep] >= n.answer_share * looked && beyond <= n.end_share * looked;
-    if ((never || below) && !stepped && stands(body, e) && out->sounded[kSteep] >= n.assume_readings && out->assumed_at != f.carried) {
+    const double looked = out->stood.sounded[kSteep], beyond = looked - out->stood.neared[kSteep];
+    const bool never = !f.answers && out->stood.neared[kSteep] == 0;
+    const bool below = heard_near(f) && out->between_tried && !out->between_heard && out->stood.echoed[kSteep] >= n.answer_share * looked && beyond <= n.end_share * looked;
+    if ((never || below) && !stepped && stands(body, e) && out->stood.sounded[kSteep] >= n.assume_readings && out->assumed_at != f.carried) {
       const double about = n.assumed_mm, back = num.params.leg_lb_mm + about, half = num.params.leg_w_mm / 2.0 + about;
       const double corner[4][2] = {{about, half}, {about, -half}, {-back, half}, {-back, -half}};
       if (drop(out, Footing::ASSUMED)) enclose(out, n.stood_mm);  // (what was assumed at the last stand is taken anew from this one)

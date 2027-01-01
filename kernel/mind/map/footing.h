@@ -46,7 +46,9 @@
 // stand: what he knew is kept, and nothing is taken until he is up again), when a mode that goes by this floor begins
 // (nothing watched it while the mode was off: state/reading.h OffFeet::began), and when sight stops knowing where he
 // is (Estimate::astray begins): a hand that lifts him and keeps him level shows in neither his steps nor his attitude,
-// and what he sees no longer fitting his map is the one witness there is to it.
+// and what he sees no longer fitting his map is the one witness there is to it. Until sight knows again there is none,
+// so what he takes for floor meanwhile is set aside with the rest (Footed::before) as it does; it is his again when sight has
+// him standing where he stood by landmarks it had then, and sight that has him carried with no step of his lets all go.
 //
 // What it holds, for whoever would move him (map/choose.h, behaviour/explore.h, the mind for the guard's back-off and
 // a trick): each of his four feet (the model's legs) is asked along its whole way, and a step's length further
@@ -77,6 +79,11 @@ struct Sounding {
 
 // What the stage keeps from picture to picture.
 struct Footed {
+  // The new readings taken in each look down at one stand, how many of them were the floor's echo, and how many came from
+  // where a floor could answer from at all (Sounding::near): a floor is silent only when none did.
+  struct Readings {
+    uint16_t sounded[Footing::kLooks] = {}, echoed[Footing::kLooks] = {}, neared[Footing::kLooks] = {};
+  };
   Footing now;
   bool began = false;
   double ahead = 0, turned = 0;  // Estimate::stepped as the last picture had it
@@ -87,16 +94,28 @@ struct Footed {
   bool stepped = false;          // his feet have pushed him, or he has turned, since then: the next stand is another one
   double assumed_at = -1;        // ... and when the ground about them was last taken as floor on assumption
   bool vertex[Footing::kSpots] = {};
-  // Since he last stepped: the new readings taken in each look down, and how many of them were the floor's echo
-  uint16_t sounded[Footing::kLooks] = {}, echoed[Footing::kLooks] = {};
-  // ... and how many came from where a floor could answer from at all (Sounding::near): a floor is silent only when none did
-  uint16_t neared[Footing::kLooks] = {};
+  Readings stood;                // since he last stepped
   // Since a hand last had him, of the looks between the shallowest and the steepest: whether each has been held from side
   // to side at one stand (assume_readings readings), and whether one of them had the floor's echo over as many
   bool between_tried = false, between_heard = false;
   uint32_t lifted = 0;           // Estimate::Heard::lifted as the last picture had it
   uint32_t mode_began = 0;       // ... and Estimate::Heard::mode_began
   bool astray = false;           // ... and whether he then knew where he is (Estimate::astray)
+  // Where sight had him at a moment: Estimate's place (map mm, rad) and time_s, and in which map (its adrift and let_go).
+  struct At {
+    bool any = false, adrift = false;
+    uint8_t let_go = 0;
+    double x = 0, y = 0, th = 0, time_s = 0;
+  } at;                          // as he came to stand as he stands now: further from there with no step of his, he was carried
+  // What he knew of the floor when sight stopped knowing where he is, and what he took for floor until it knew again: a hand
+  // may have moved him meanwhile with nothing to show it. No foot goes by it, until sight has him standing where he stood by
+  // landmarks it had then. A step of his lets it go.
+  struct Before {
+    At at;
+    int n = 0;
+    Footing::Spot spot[Footing::kSpots];
+    Readings stood;
+  } before;
   uint32_t let_go = 0;           // counts on each time all he knew was let go: what he looked at down at the floor is to be looked at again
   bool changed = false;          // its places or what they enclose are not as the picture before had them
   bool unsaid = false;           // ... nor as the record was last worked out from

@@ -1283,7 +1283,10 @@ same on Kilo and over a recording. Its state is where he is and the map.
   looks of a picture's tracks against those of placed landmarks he does
   not follow, and one place of his that puts enough of them where the
   tracks are (`FOUND` says from where to where: whoever keeps a place from
-  before moves it by that).
+  before moves it by that). What he takes into the map while he is lost
+  hangs on the rest of it by his steps and the gyro alone; until landmarks
+  from before hold again, each picture's looks are held against them too,
+  and a point he has begun anew and knew before is the old landmark again.
 - Thrown. A fall, a hand that lifts him, a trick and a get-up move him in
   ways his steps do not explain. The mind says so from what he is and who
   has his body (`OFF_FEET`: one more stream the estimator takes), and from
@@ -1295,13 +1298,13 @@ same on Kilo and over a recording. Its state is where he is and the map.
   such a map he lets it go at once (`WHERE` `LET_GO`) and begins anew from
   where he is, as at a start. And adrift for `adrift_most_s`, by the clock
   whatever his pictures show (a dark room gives none he could use), he lets
-  the map go too. That
-  piece does not use up the map he is looking for himself in: when the map
-  is full it takes the place of no more of its keyframes than an adjustment
-  holds (`adjust_keys`), those furthest from where he last knew himself to
-  be (he is most likely still near there, and what he could see from there
-  is what finds him), and from then on its own keyframes make room for each
-  other.
+  the map go too, and the piece with its grid is his map. That
+  piece does not use up the map he is looking for himself in: it has room
+  of its own beside it (`kPieceKeys` keyframes), and when that is full its
+  own make room for each other. His head turning, he loses his place in
+  the piece as in any map, and finds himself in it by looks the same way;
+  the old map is looked through first, and only a find there ends the
+  piece.
 - One meaning of "he does not know where he is": lost, or adrift in a map
   he has not found himself in and not done looking round for
   (`Estimate::astray`, `Here::lost`). He looks round for `adrift_seek_s` of
@@ -1506,7 +1509,13 @@ own body*. The rule:
   floor while it was off), and when sight stops knowing where he is: a hand
   that lifts him and keeps him level shows in neither his steps nor his
   attitude, and what he sees no longer fitting his map is the one witness to
-  it. A sit of his own keeps his feet where they stand
+  it. While sight does not know, there is no witness at all: so what he
+  takes for floor meanwhile is no floor to walk on either, once it knows
+  again. Both are set aside (`Footed::before`) until sight can say whether
+  he was moved. It can by landmarks it already held then, or by later ones
+  that hang on them without a break (`Key::since_s`): standing where he
+  stood, to `same_mm`, all of it is his floor again; anywhere else, or once
+  he has stepped, it is gone. Until then he looks down anew. A sit of his own keeps his feet where they stand
   (`OFF_FEET` POSED): what he knew is kept for when he is up again.
 - A move is allowed when that floor holds all four feet, as the model has
   his legs: a walk ahead as far as his steps may really carry them (the way

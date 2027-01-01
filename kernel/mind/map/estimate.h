@@ -55,7 +55,9 @@ namespace kilo {
 namespace map {
 
 constexpr int kLandmarks = 2048;               // the map's most: what goes when it is full is forget_*'s rule
-constexpr int kKeys = 64;
+constexpr int kMapKeys = 64;                   // keyframes a map holds ...
+constexpr int kPieceKeys = 16;                 // ... and the piece he makes while he looks for himself in one (adrift), beside it
+constexpr int kKeys = kMapKeys + kPieceKeys;
 constexpr int kSeen = vision::Tracks::kMost;   // tracks in a picture
 using vision::kNoTrack;
 constexpr int kNone = -1;
@@ -96,6 +98,7 @@ struct Key {
   uint16_t id = 0;
   uint32_t frame = 0;
   double time_s = 0;
+  double since_s = 0;           // since when sight had held him as it was taken (Estimate::held_since_s), or time_s
   double x = 0, y = 0, th = 0;  // where he was: map mm, rad
   View view;
   double C[3][3] = {};          // how well that is known in the world (x, y, heading)
@@ -188,12 +191,12 @@ struct Estimate {
   double share_sd() const { return d_sqrt(scale * scale * P[4][4] + gain * gain * scale_var); }
   bool began = false;
   bool lost = false;
-  // He began with a map from the card (map/store.h) and has not found himself in it yet: where he says he is, is where
-  // his steps and the piece of map he has made since the start have him from where he began, not a place in that map.
+  // He has a map (the card's: map/store.h; or his own, since something threw him) and has not found himself in it yet: where
+  // he says he is, is where his steps and the piece of map he has made since have him from where he began it, not a place in that map.
   // What he takes meanwhile (Key::adrift) is no part of that map, and is let go when a picture's looks find him in it.
   bool adrift = false;
   // He does not know where he is in the map: the one meaning of it, for everything that goes by his place (state/around.h
-  // Here::lost): the grid is not written, no walk or turn is chosen or carried on, and he looks until he finds himself.
+  // Here::lost): the grid is not written, no walk or turn is chosen or carried on, and he looks until he knows again.
   // With no landmark placed there is no map to be lost in: he is where his steps have him from where he began, and what he
   // needs is for the camera to move (a step), so that the points he follows get a distance (map/choose.h offers it).
   // Adrift, he first looks round for the map he had; when he has for [loops.map] adrift_seek_s of pictures and is not found
@@ -201,6 +204,11 @@ struct Estimate {
   bool astray() const { return lost || (adrift && !sought); }
   // He is not, or not yet, in the map he had: every picture is looked through for it (map/adjust.h).
   bool seeking() const { return lost || adrift; }
+  // Whether the slow side has anything to do after this picture (map/adjust.h).
+  bool adjust_due() const { return key_new || seeking() || apart(); }
+  // Of the map he goes by now, in whose frame he says where he is: adrift, the piece he makes, and not the map he had.
+  bool by_now(const Key& k) const { return k.used && k.adrift == adrift; }
+  bool by_now(const Landmark& l) const { return by_now(key[l.key]); }
   // Something his steps do not explain has moved him (Seen::thrown): counted, and whether it still does. From its first
   // picture he is adrift in the map he had, as at a start with a map from the card, until a picture's looks find him in it.
   uint32_t thrown = 0;
@@ -292,6 +300,18 @@ struct Estimate {
   View last_view;
   bool key_new = false;  // a keyframe was taken at the last picture: the slow side has work
   uint8_t last_placed = 0;  // placed landmarks that held in the last picture
+  // Since when (time_s) sight has held him without a break: held_min of those are of keyframes whose place goes back to then
+  // (Key::since_s), so it can say where he stands now against where he stood at any moment since (map/footing.h). With fewer
+  // that hold: kNotHeld.
+  static constexpr double kNotHeld = 1e300;
+  double held_since_s = kNotHeld;
+  // When sight lost him, while nothing he took before then holds again: what he has taken since (young) is a part of the map
+  // that hangs on the rest by his steps and the gyro alone, and its pictures are looked through for what he knew before
+  // (map/adjust.h). Else kNotHeld.
+  double broke_s = kNotHeld;
+  bool apart() const { return broke_s < kNotHeld; }
+  bool young(const Key& k) const { return k.since_s > broke_s; }
+  bool young(const Landmark& l) const { return young(key[l.key]); }
   Camera last_camera;       // where the camera was at it, as he then held
 
   // ---- what the last picture made, as its records ----

@@ -48,7 +48,8 @@
 //
 // With a map from the card (map/store.h) comes its grid, and when something his steps do not explain moves him
 // (Estimate::thrown) the grid he had is kept the same way. Until he has found himself in that map he is adrift in it and
-// writes none; found, the kept one is his. What the card's grid holds as floor is floor of an earlier boot: every cell's
+// writes none; found, the kept one is his; that map let go (Estimate::let_go), the kept one goes with it, and the grid he
+// has made with the piece stays his. What the card's grid holds as floor is floor of an earlier boot: every cell's
 // floor is taken back, and is floor again when it is heard, seen or stood on in this one; his own grid of this boot keeps
 // its floor. With no map to find himself in, the grid begins anew.
 #ifndef KILO_MIND_MAP_GRID_H

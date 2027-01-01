@@ -239,7 +239,7 @@ void landmarks(const ModelNumbers& num, const Estimate& e, bool silent, Pen& pen
     const Landmark& l = e.landmark[*at];
     *at = (uint16_t)((*at + 1) % kLandmarks);
     float p[3];
-    if (!l.placed() || l.track == kNoTrack || e.key[l.key].adrift != e.adrift || !e.place(l, p)) continue;
+    if (!l.placed() || l.track == kNoTrack || !e.by_now(l) || !e.place(l, p)) continue;
     const double far = e.scale / l.rho, sd = far * root(l.var) / l.rho;
     int i, j;
     if (!(sd <= n.landmark_sd_mm) || !cell_at(pen.g, p[0] / e.scale, p[1] / e.scale, &i, &j)) continue;
@@ -366,9 +366,11 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
     say_at(out->own, e.frame, e.adrift ? KILO_GRID_EVENT_KEPT : KILO_GRID_EVENT_BEGAN, &out->told);
   }
   out->thrown = e.thrown;
-  if (e.let_go != out->let_go) out->kept_any = false, out->let_go = e.let_go;  // (the map he let go of: its grid with it)
+  // The map he was adrift in let go: its grid with it. The piece he made is his map now, and the grid of it stays his.
+  const bool let_go = e.let_go != out->let_go;
+  if (let_go) out->kept_any = false, out->let_go = e.let_go;
   // found in the map he was adrift in: the grid kept for it is his
-  const bool found = out->adrift && !e.adrift;
+  const bool found = out->adrift && !e.adrift && !let_go;
   bool card = false;  // the grid that becomes his came with the card's map
   if (found) {
     const bool kept = out->kept_any;

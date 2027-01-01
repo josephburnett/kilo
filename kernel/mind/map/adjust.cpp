@@ -186,11 +186,13 @@ bool bundle(const state::Body& body, const Estimate& e, AdjustWork* w, Adjusted*
   return true;
 }
 
-// Himself found again: the looks of the picture's tracks against the looks of the landmarks he does not follow.
-bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted* out) {
+// Himself found again: the looks of the picture's tracks against the looks of the landmarks he does not follow, in the map he
+// goes by now (had: adrift, in the one he had, where nothing says where he is).
+bool find(const state::Body& body, const Estimate& e, bool had, AdjustWork* work, Adjusted* out) {
   const ModelNumbers& n = body.numbers;
   const auto& k = n.loops.map;
   if (!e.last_looks || !e.last_level || e.last_n < k.found_min) return false;
+  const bool anywhere = had || e.lost;  // he may be anywhere in it
   // the landmarks tried: placed ones he does not follow, which should be in the picture or near it from where he
   // holds himself to be; lost, any of them
   Camera cams[kKeys];
@@ -200,9 +202,8 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
   bool* tried = work->free_rho;
   for (int j = 0; j < kLandmarks; j++) {
     const Landmark& l = e.landmark[j];
-    // (adrift, he looks for himself in the map he was given, not in the piece he has made since)
-    tried[j] = l.placed() && (l.flags & Landmark::kLook) && (e.adrift ? !e.key[l.key].adrift : l.track == kNoTrack);
-    if (!tried[j] || e.seeking()) continue;
+    tried[j] = l.placed() && (l.flags & Landmark::kLook) && e.by_now(l) != had && (had || (l.track == kNoTrack && (anywhere || !e.young(l))));
+    if (!tried[j] || anywhere) continue;
     float u, v;
     tried[j] = landing(body, cams[l.key], here, l.m, l.rho, &u, &v, nullptr, nullptr, nullptr) && u > -kWide / 4 && u < kWide * 5 / 4 &&
                v > -kHigh / 4 && v < kHigh * 5 / 4;
@@ -214,8 +215,9 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
   } pair[kSeen];
   int pairs = 0, of_key[kKeys] = {};
   for (int i = 0; i < e.last_n; i++) {
-    // (it holds on to the map already)
-    if (!e.last_looked[i] || (!e.adrift && e.last[i].slot != kNone && e.landmark[e.last[i].slot].placed())) continue;
+    // (it holds on to the map already, and not to the part of it that is to be joined to the rest)
+    const Landmark* l = e.last[i].slot != kNone ? &e.landmark[e.last[i].slot] : nullptr;
+    if (!e.last_looked[i] || (!had && l != nullptr && l->placed() && !e.young(*l))) continue;
     int best = kNone, least = 257, next = 257;
     for (int j = 0; j < kLandmarks; j++) {
       if (!tried[j]) continue;
@@ -277,8 +279,8 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
   const double dx = best[0] - e.x, dy = best[1] - e.y, dth = wrapped(best[2] - e.th);
   const double far2 = k.gate_sd * k.gate_sd * (e.P[0][0] + e.P[1][1] + best_P[0] + best_P[4] + k.key_place_mm * k.key_place_mm / (e.scale * e.scale));
   const double turn2 = k.gate_sd * k.gate_sd * (e.P[2][2] + best_P[8] + e.view_var);
-  out->again = !e.seeking() && dx * dx + dy * dy <= far2 && dth * dth <= turn2;
-  if (!out->again && !e.seeking()) {
+  out->again = !anywhere && dx * dx + dy * dy <= far2 && dth * dth <= turn2;
+  if (!out->again && !anywhere) {
     // (not lost, he is believed to be somewhere else only where he says he may be, and by twice what holds now)
     const double jump2 = k.gate_sd * k.gate_sd * (cov[0][0] + cov[1][1]) / (e.scale * e.scale);
     if (best_in < 2 * e.last_placed || dx * dx + dy * dy > jump2 + far2 || dth * dth > k.gate_sd * k.gate_sd * cov[2][2] + turn2) return false;
@@ -303,11 +305,12 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
 }  // namespace
 
 bool adjust(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted* out) {
-  if (!e.key_new && !e.seeking()) return false;
+  if (!e.adjust_due()) return false;
   out->adjusted = out->found = out->again = false;
   bool any = false;
   if (e.key_new) any = bundle(body, e, work, out);
-  any = find(body, e, work, out) || any;
+  // (the map he had first: found there, he has both)
+  any = (e.adrift && find(body, e, true, work, out)) || ((e.key_new || e.lost || e.apart()) && find(body, e, false, work, out)) || any;
   if (any) out->serial++;
   return any;
 }

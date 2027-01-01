@@ -453,7 +453,7 @@ void same_again_and_bounded() {
   // more keyframes were taken than the map holds: the rest were forgotten, and said so
   int taken = 0, forgotten = 0;
   for (const auto& k : a.keyframes) taken += (k.flags & KILO_MAP_ITEM_FLAGS_NEW) != 0, forgotten += (k.flags & KILO_MAP_ITEM_FLAGS_FORGOTTEN) != 0;
-  CHECKF(taken > map::kKeys && taken - forgotten <= map::kKeys && a.keys <= map::kKeys, "%d taken, %d forgotten, %d held", taken, forgotten, a.keys);
+  CHECKF(taken > map::kMapKeys && taken - forgotten <= map::kMapKeys && a.keys <= map::kMapKeys, "%d taken, %d forgotten, %d held", taken, forgotten, a.keys);
   CHECK(a.e->key[0].used && a.e->key[0].id == 1);  // the first one stays
   // its memory is fixed and of this size: the estimate with the whole map, what the slow side hands back, what it works in
   CHECKF(sizeof(map::Estimate) < 512 * 1024 && sizeof(map::Adjusted) < 64 * 1024 && sizeof(map::AdjustWork) < 512 * 1024, "%zu %zu %zu",

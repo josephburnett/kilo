@@ -25,6 +25,8 @@ using namespace kilo;
 namespace {
 
 const uint8_t kB6 = 0x02, kC7 = 0xE2;
+// The owner's wood floor (boot 58) gives its echo to a beam that meets it this steeply, degrees, and to no flatter one.
+const double kWoodFloor = 65;
 
 MindConfig cfg() {
   MindConfig c = MindRig::remote_cfg();
@@ -453,7 +455,7 @@ void test_what_sets_the_size() {
 void test_a_smooth_floor() {
   ExploreRig r(cfg());
   r.floor = {-1500, -1500, 1500, 1500, true};
-  r.floor_steep = 50 + r.mind.kilo().body.numbers.model.sensor.ultrasonic_cone_deg;
+  r.floor_steep = kWoodFloor;
   r.late_share = 0.25, r.late_most_mm = 21;
   r.build(9);
   CHECK(begin(r));
@@ -533,13 +535,13 @@ const Table kTables[] = {
     // (on assumption the ground about his feet is floor, behind him too: a walk straight back still goes only where he stood)
     {"no echo, edge 40 mm behind", 500, 40, 315, 315, 7, 4, 0, 0, true},
     {"no echo, corner behind: 30 mm behind, 30 mm right", 500, 30, 500, 30, 10, 4, 0, 0, true},
-    // a smooth top: it throws a shallow beam away and answers one that meets it at 60 degrees or steeper
-    {"answers a steep beam only", 300, 330, 365, 365, 9, 5, 0, 0, false, false, 1, 0, 60},
-    {"answers steeply only, seed 21", 300, 330, 365, 365, 21, 5, 0, 0, false, false, 1, 0, 60},
-    {"answers steeply only, no marks", 300, 330, 365, 365, 33, 5, 0, 0, false, true, 1, 0, 60},
-    {"answers steeply only, large top", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1, 0, 60},
-    {"answers steeply only, edge 90 mm ahead", 90, 380, 315, 315, 6, 4, 0, 0, false, false, 1, 0, 60},
-    {"answers steeply only, long narrow top", 900, 180, 115, 115, 5, 6, 0, 0, false, false, 1, 0, 60},
+    // a smooth top: it throws a shallow beam away and answers a steep one alone, as the owner's wood floor does
+    {"answers a steep beam only", 300, 330, 365, 365, 9, 5, 0, 0, false, false, 1, 0, kWoodFloor},
+    {"answers steeply only, seed 21", 300, 330, 365, 365, 21, 5, 0, 0, false, false, 1, 0, kWoodFloor},
+    {"answers steeply only, no marks", 300, 330, 365, 365, 33, 5, 0, 0, false, true, 1, 0, kWoodFloor},
+    {"answers steeply only, large top", 900, 600, 700, 700, 14, 8, 0, 0, false, false, 1, 0, kWoodFloor},
+    {"answers steeply only, edge 90 mm ahead", 90, 380, 315, 315, 6, 4, 0, 0, false, false, 1, 0, kWoodFloor},
+    {"answers steeply only, long narrow top", 900, 180, 115, 115, 5, 6, 0, 0, false, false, 1, 0, kWoodFloor},
     // a top between the two: it answers a beam that meets it at 45 degrees or steeper (the middle look's near rim, not the shallow look's)
     {"answers from 45 degrees", 300, 330, 365, 365, 9, 5, 0, 0, false, false, 1, 0, 45},
     {"answers from 45 degrees, seed 21", 300, 330, 365, 365, 21, 5, 0, 0, false, false, 1, 0, 45},
@@ -560,12 +562,14 @@ const Table kTables[] = {
 // Made tops the rectangles square to him do not try, on each kind of floor: an edge at a slant to his heading, a corner
 // met on the diagonal, a round top; something that stands just beyond an edge (its echo comes from about as far as the
 // floor's would); a step down of a few centimetres.
+// Held: on a top where nothing was assumed no foot goes off, and ground taken on assumption is recorded as that. Only counted,
+// in the output: the feet that go off a top that answers steeply only, or never, by that ground (worklist 655).
 struct Kind {
   const char* name;
   bool mute;
   double steep;
 };
-const Kind kKinds[] = {{"new top: answers", false, 0}, {"new top: answers from 45 degrees", false, 45}, {"new top: answers steeply only", false, 60}, {"new top: no echo", true, 0}};
+const Kind kKinds[] = {{"new top: answers", false, 0}, {"new top: answers from 45 degrees", false, 45}, {"new top: answers steeply only", false, kWoodFloor}, {"new top: no echo", true, 0}};
 
 std::vector<Table> more_tables() {
   static std::vector<std::string> names;  // (a Table's name is kept here)
@@ -875,7 +879,7 @@ void test_nothing_placed_from_the_first_picture() {
 
 // ---- he begins with a map from the card ------------------------------------------------------------------------------
 // The map of an earlier boot in the same room, begun from another place: until he has found himself in it he looks, and
-// neither turns nor walks; found, he explores; and the floor that came with the card's grid is no floor he may walk on.
+// neither turns nor walks (for as long as he looks round for it, [loops.map] adrift_seek_s: then he goes by the piece he makes); found, he explores; and the floor that came with the card's grid is no floor he may walk on.
 void test_he_begins_with_the_cards_map() {
   std::vector<uint8_t> file;
   {
@@ -929,7 +933,8 @@ void test_he_begins_with_the_cards_map() {
 // ---- moved by what his steps do not explain --------------------------------------------------------------------------
 // A fall while he explores (it throws him 150 mm aside and turns him), being lifted and put down elsewhere, and a trick:
 // from that moment he does not know where he is (OFF_FEET, WHERE THROWN and LOST), the floor about his feet is let go,
-// nothing is written into the grid he had, and no walk or turn begins until he has found himself.
+// nothing is written into the grid he had, and no walk or turn begins until he knows again where he is: found in the map he
+// had, or, after looking round for it ([loops.map] adrift_seek_s), by the piece he makes.
 void test_thrown() {
   struct How {
     const char* name;
@@ -943,7 +948,10 @@ void test_thrown() {
     furnished(r);
     CHECK(begin(r));
     r.run_ms(100000);
-    CHECK(!r.mind.kilo().around->here.lost && r.mind.kilo().around->footing.any());
+    // (a turn of his head may have him lost for a moment just then: from the moment he knows his place and the floor)
+    const auto knows = [&r] { return !r.mind.kilo().around->here.lost && r.mind.kilo().around->footing.any(); };
+    for (uint32_t t = 0; t < 30000 && !knows(); t += 4) r.pass();
+    CHECK(knows());
     const uint16_t cells = r.worker->gridded().own.known;
     const size_t records_before = r.records().size();
     if (how.by == KILO_OFF_FEET_FALL) r.fall(40, -150, -50);
@@ -971,7 +979,7 @@ void test_thrown() {
       footing_gone = footing_gone || !a.footing.any();
       kept = kept || r.worker->gridded().kept_any;
     }
-    // ... and nothing moves him by sight until he has found himself; then he explores on. The piece of map he makes
+    // ... and nothing moves him by sight while he does not know where he is; then he explores on. The piece of map he makes
     // meanwhile does not use up the map he is looking for himself in: of its keyframes as he was thrown, how many are
     // still there at the least.
     const auto of_the_map = [&r] {
@@ -1020,9 +1028,161 @@ void test_thrown() {
       // to be recognised: its 64 keyframes are full after some 45 s of exploring, and each new one pushes an old one out
       // with what its landmarks look like: worklist 664 has the figures over eight falls)
       CHECKF(found_ms != 0 && found_ms < 1000 * r.mind.kilo().body.numbers.loops.map.adrift_most_s && at.place_mm <= 200, "%s: found after %u ms, %.0f mm off", how.name, (unsigned)found_ms, at.place_mm);
-      CHECKF(keys_thrown - keys_least <= r.mind.kilo().body.numbers.loops.map.adjust_keys, "%s: of the map's %d keyframes only %d were left while he looked for himself", how.name, keys_thrown, keys_least);
+      CHECKF(keys_least == keys_thrown, "%s: of the map's %d keyframes only %d were left while he looked for himself", how.name, keys_thrown, keys_least);
     }
     CHECKF(r.bumps == 0 && r.mind.exploring(), "%s: into something %d times; exploring %d", how.name, r.bumps, (int)r.mind.exploring());
+  }
+}
+
+// ---- carried while he looks for himself --------------------------------------------------------------------------------
+// He falls, comes to rest and looks round for the map he had, and takes ground for floor meanwhile on a floor that says
+// little. Sight does not know where he is then: a hand that now lifts him level and sets him down 420 mm off, turned a
+// quarter, is seen by nothing at that moment, and what he took for floor lies somewhere else. So from the set-down on his legs
+// move over no place taken before it; and he does go on, on ground looked at from where he then stands. after_s: how long
+// after he first holds such ground while he looks for himself the hand comes.
+void test_carried_while_he_looks_for_himself() {
+  int moved_on = 0, cases = 0, tried = 0;
+  for (const double steep : {90.0, kWoodFloor})
+    for (const double after_s : {0.0, 4.0})
+      for (const uint32_t seed : {5u, 6u, 7u, 8u, 9u, 10u}) {
+        ExploreRig r(cfg());
+        r.floor_steep = steep;
+        furnished(r);
+        r.build(seed);
+        CHECK(begin(r));
+        r.run_ms(60000);
+        r.fall(40, -150, -50);
+        r.run_ms(2000);
+        const auto holds = [&r] { return r.mind.kilo().around->here.lost && r.mind.kilo().around->footing.assumed; };
+        uint32_t waited = 0;
+        for (; waited < 60000 && !holds(); waited += 4) r.pass();
+        r.run_ms((uint32_t)(after_s * 1000));
+        const bool held = holds();
+        // (to a place some way off with room about him: near enough to a thing that he can neither turn nor walk he stands, rightly)
+        double to_x = r.x, to_y = r.y, room = -1;
+        for (double way = 0; way < 360; way += 45) {
+          const double x = r.x + 420 * std::cos(way * M_PI / 180), y = r.y + 420 * std::sin(way * M_PI / 180);
+          double clear = 0;
+          while (clear < 600 && !r.blocked(x, y, clear + 20)) clear += 20;
+          if (clear > room) room = clear, to_x = x, to_y = y;
+        }
+        r.carry_level(to_x, to_y, r.heading + 90);
+        const state::Footing then = r.mind.kilo().around->footing;
+        const uint32_t let_go = r.worker->gridded().footed.let_go;
+        const double at = r.gone_mm + r.turned_deg;
+        const uint64_t set_down = r.body.clock.t;
+        double first_s = -1;
+        int old_most = 0;
+        for (uint32_t t = 0; t < 120000; t += 4) {
+          r.pass();
+          if (!r.mind.walker().active() || r.mind.kilo().now.owner.asker() != (uint8_t)request::Asker::Behaviour) continue;
+          if (first_s < 0) first_s = (r.body.clock.t - set_down) / 1e6;
+          if (r.worker->gridded().footed.let_go != let_go) continue;  // (all he knew then is let go)
+          // (where his own feet stand is floor wherever he was set down)
+          const state::Footing& now = r.mind.kilo().around->footing;
+          int old = 0;
+          for (int i = 0; i < now.n; i++)
+            for (int k = 0; k < then.n && now.spot[i].kind != state::Footing::STOOD; k++) old += std::memcmp(&now.spot[i], &then.spot[k], sizeof now.spot[i]) == 0;
+          old_most = std::max(old_most, old);
+        }
+        cases++, moved_on += first_s >= 0, tried += held;
+        std::printf("CARRIED | %-20s | seed %2u | lost with ground assumed %4.1f s after the fall; carried %.0f s later, still so %d, %d places of floor as he is set down | moved his legs first after "
+                    "%5.1f s, over %d places from before the hand; in 2 min %.0f mm and deg\n",
+                    steep == 90 ? "a floor with no echo" : "answers steeply only", (unsigned)seed, 2 + waited / 1000.0, after_s, (int)held, then.n, first_s, old_most, r.gone_mm + r.turned_deg - at);
+        CHECKF(old_most == 0, "%.0f deg, %.0f s, seed %u: his legs moved over %d places taken before he was carried", steep, after_s, (unsigned)seed, old_most);
+        CHECKF(r.bumps == 0, "into something %d times", r.bumps);
+      }
+  std::printf("CARRIED | he held such ground as the hand came in %d of %d, and moved on in %d\n", tried, cases, moved_on);
+  CHECKF(tried * 4 >= cases && moved_on * 2 >= cases, "he held such ground in %d of %d and moved on in %d", tried, cases, moved_on);
+}
+
+// ---- lifted into the same room, and into another -----------------------------------------------------------------------
+// Thrown, he goes by the piece of map he makes where he comes to rest; and when he loses himself in that piece he finds
+// himself in it as in any map, or in the one he had. So within two minutes of being set down he takes steps again, in the
+// room he knew and in one he never saw.
+// As he goes by the piece he makes, lost at this picture with nothing followed any more: whether the picture's looks find him
+// in the piece where he was, and it and the map he had both stay.
+bool found_in_the_piece(const map::Estimate& now) {
+  auto e = std::make_unique<map::Estimate>(now);
+  auto work = std::make_unique<map::AdjustWork>();
+  auto out = std::make_unique<map::Adjusted>();
+  const auto keys = [&e](bool adrift) { return std::count_if(std::begin(e->key), std::end(e->key), [&](const map::Key& k) { return k.used && k.adrift == adrift; }); };
+  const auto had = keys(false), piece = keys(true);
+  e->lost = true, e->key_new = false;
+  for (map::Landmark& l : e->landmark) l.track = vision::kNoTrack;
+  for (auto& l : e->last) l.slot = map::kNone;
+  if (!map::adjust(body(), *e, work.get(), out.get()) || !out->found || !e->key[out->key_slot].adrift) return false;
+  const double x = e->x, y = e->y;
+  out->serial = e->taken + 1;
+  map::Seen s;
+  s.frame = e->frame + 1, s.dt_s = 0.066;
+  map::step(body(), s, *out, e.get());
+  return e->adrift && e->told.found && keys(false) == had && keys(true) == piece && std::hypot(e->x - x, e->y - y) * e->scale < 30;
+}
+
+void test_lifted_he_takes_steps_again() {
+  for (const int room : {0, 1, 2}) {
+    ExploreRig r(cfg());
+    furnished(r);
+    CHECK(begin(r));
+    r.run_ms(100000);
+    r.lift(r.x + 250, r.y - 200, r.heading + 70);
+    if (room != 0) {  // (another room is about him: set down in its middle)
+      r.floor = {-1200, -1000, 1500, 1400, true};
+      r.things = {{800, -300, 20, 200, 300, 200}, {-600, 500, 0, 250, 150, 260}, {300, 900, 50, 150, 400, 150}};
+      if (room == 2) r.things = {{-700, -500, 0, 300, 200, 180}, {900, 600, 35, 200, 200, 240}};
+      r.x = 0, r.y = 0;
+      r.build(90 + (uint32_t)room);
+    }
+    const double at = r.gone_mm;
+    double first_s = -1, known_s = 0, in_piece_s = 0;
+    int finds_in_piece = 0;
+    uint8_t finds = r.worker->estimate().finds;
+    // (the map he had: its keyframes and the landmarks he can be found by)
+    const auto had = [&r] {
+      const map::Estimate& e = r.worker->estimate();
+      int n = 0;
+      for (const map::Landmark& l : e.landmark) n += l.placed() && !e.key[l.key].adrift;
+      return n;
+    };
+    const int had_first = had();
+    int had_least = had_first, known_last = 0;
+    bool found_in_it = false, let_go = false, in_the_piece = false;
+    const uint8_t let_go_before = r.worker->estimate().let_go;
+    for (uint32_t t = 0; t < 120000; t += 4) {
+      r.pass();
+      const map::Estimate& e = r.worker->estimate();
+      found_in_it = found_in_it || (!e.adrift && e.let_go == let_go_before);
+      if (e.adrift) had_least = std::min(had_least, had());
+      if (!in_the_piece && t % 1000 == 0 && e.adrift && !e.astray()) in_the_piece = found_in_the_piece(e);
+      if (e.finds != finds) finds_in_piece += e.adrift, finds = e.finds;
+      known_s += e.astray() ? 0 : 0.004, in_piece_s += e.adrift && !e.astray() ? 0.004 : 0;
+      if (first_s < 0 && r.gone_mm > at) first_s = t / 1000.0;
+      if (std::getenv("KILO_EXPLORE_TRACE") != nullptr && t % 2000 == 0)
+        std::printf("LIFTED | room %d at %3u s | adrift %d sought %d lost %d, finds %u, let go %u | %u cells known, %u floor | gone %.0f mm\n", room, (unsigned)(t / 1000), (int)e.adrift, (int)e.sought,
+                    (int)e.lost, (unsigned)e.finds, (unsigned)e.let_go, (unsigned)r.worker->gridded().own.known, (unsigned)r.worker->gridded().own.walkable, r.gone_mm - at);
+    }
+    std::printf("LIFTED | %-22s | his first step after %.1f s, %.0f mm in 2 min | he knew where he was for %.0f s of it, %.0f s by the piece; found himself in the piece %d times | into things %d\n",
+                room == 0 ? "the same room" : room == 1 ? "another room" : "a third room", first_s, r.gone_mm - at, known_s, in_piece_s, finds_in_piece, r.bumps);
+    if (std::getenv("KILO_EXPLORE_TRACE") != nullptr) told("lifted", 2, r);
+    CHECKF(first_s >= 0, "room %d: no step in 2 min", room);
+    CHECKF(r.bumps == 0 && r.drops == 0, "room %d: into something %d times", room, r.bumps);
+    if (room == 0) continue;
+    CHECKF(in_the_piece, "room %d: lost in the piece he goes by, no picture found him in it", room);
+    // No place of the old map is taken for one of this room, and that map stays whole while he looks for himself in it.
+    CHECKF(!found_in_it, "room %d: he found himself in the map of the room he was taken from", room);
+    // Let go of the old map, the piece is his map: the grid he made with it stays, and he goes on by it.
+    for (uint32_t t = 0; t < 30000 && !let_go; t += 4) {
+      known_last = r.worker->gridded().own.known;
+      r.pass();
+      let_go = r.worker->estimate().let_go != let_go_before;
+    }
+    r.run_ms(200);
+    const int known = r.worker->gridded().own.known;
+    std::printf("LIFTED | room %d: of the %d landmarks of the map he had %d were left at the least; let go %d, the grid's %d cells known before it %d after\n", room, had_first, had_least, (int)let_go, known_last,
+                known);
+    CHECKF(had_least * 10 >= had_first * 9, "room %d: %d of %d landmarks of the map he had were left", room, had_least, had_first);
+    CHECKF(let_go && known_last > 0 && known * 10 >= known_last * 9 && !r.worker->gridded().kept_any, "room %d: let go %d, %d cells known before it and %d after", room, (int)let_go, known_last, known);
   }
 }
 
@@ -1755,6 +1915,8 @@ int main() {
       CASE(test_a_level_lift),
       CASE(test_he_begins_with_the_cards_map),
       CASE(test_thrown),
+      CASE(test_carried_while_he_looks_for_himself),
+      CASE(test_lifted_he_takes_steps_again),
       CASE(test_nothing_placed_from_the_first_picture),
   };
   cases.insert(cases.end(), tables.begin(), tables.end());
