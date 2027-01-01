@@ -4,7 +4,7 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
-- **Now:** stopping him from thinking he's lost when he turns his head, and after a tumble. The reviewer's fixes are in, and every test passes.
+- **Now:** an independent reviewer is checking everything since the last review: the fixes, and that a tumble no longer leaves him stuck.
 - **How it fits:** a detour. He wouldn't explore; once a safe build is ready we go back to the main plan.
 - **Needed from you:** nothing for now, and no build is ready for Kilo. Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
 
@@ -12,8 +12,9 @@ Kilo's model predicts how he moves, and his feedback gains are worked out from t
 - [>] Detour: get him exploring
   - [x] His map no longer shrinks to nothing
   - [x] The reviewer's fixes: table corners, head and floor numbers, deleting from the card
-  - [>] Stop him thinking he's lost when he turns his head (known-gaps 671)
-  - [ ] A new review, then a build for the card
+  - [x] After a tumble he starts a fresh piece of map and explores from there
+  - [>] A new review, then a build for the card
+  - [ ] Stop him thinking he's lost when he turns his head (known-gaps 671)
 - [ ] Make the simulator rock the way he does: what it leaves out, then sensor delay and noise
 - [ ] A recovery test, the same small lean on Kilo and in the simulator
 - [ ] Choose the first new balance gains with it

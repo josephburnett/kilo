@@ -2304,7 +2304,8 @@ Where the code is not yet one path, one model and one stream.
 569. **How long he stays adrift in a map he cannot find himself in is chosen.**
     - Gap: `[loops.map]` `adrift_most_s` (120 s of pictures) before the card's map is let go and the piece he made is his map; the
       card's file is then written over at the next save. In another room that is right; in the same room under other light it
-      loses a good map.
+      loses a good map. How long he looks round for it before he goes by the piece he makes is chosen too (`adrift_seek_s`, 15 s of
+      pictures): meanwhile his `WHERE` is of the piece and says neither LOST nor that it is not the old map's place.
     - To close: the first boots with a card's map: how long a find takes when it comes; then the old file kept beside the new.
 
 570. **After a trick he knows no floor but under his feet.**
@@ -3085,14 +3086,17 @@ Where the code is not yet one path, one model and one stream.
        has turned 2 degrees or more from the view a point was first seen in, 35 to 60 % of the squared miss is shared by all
        points of that keyframe: which way the camera looked when they were placed is off by about a degree (5 to 6 px), and
        nothing allows for it. The rest is a heavy tail of few points (the middle one misses by 1.5 to 3 px).
-     - Boot 60: lost in 97 % whatever is allowed for. After a trick or a tumble he holds his old map as lost, follows 20 to 40
-       points well, and stays lost until he finds the old map or has the distance of enough points, which he cannot get
-       standing still; he does not walk while lost.
+     - Boot 60 was lost for another reason as well: after a throw the doubt of his place in the old map went into the new piece, and
+       nothing he saw could get a distance. That is mended; what he would then have done his recordings do not show, as he
+       did not walk.
      - Not shown: whether he is where he then says. A wide gate also hides a place that is wrong.
-     - To close: the doubt of a keyframe's view, shared by its points, in the gate and the noise, as a number of the model
-       measured from the recordings (tried at 4 px: lost 33 % of boot 61, not 80 %, his place and heading as steady while he
-       stood); then, lost with points well followed and the old map not found, a new map from where he stands, sooner. The
-       check is his place and heading over boot 61, where he stood still, with `test_map`'s made runs.
+     - Tried, and not in force: the keyframe's doubt as noise of each point (boot 61 lost 26 to 33 %, but on a made second boot
+       he held himself to be up to 2.8 m off, and the gyro's drift is no longer found); the same in the gate alone (his heading
+       wanders by 6 degrees where he stands); his heading let go a little by each degree the neck turns, 0.03 to 0.1 deg^2 a
+       degree, and the same up and down (boot 61 lost 27 to 40 %, heading steady to 0.8 to 1.5 degrees, half as many landmarks
+       again; but made runs, where the neck is perfect, go past their limits).
+     - To close: the last of these, with made runs whose neck is off by as much as his own, so that what it costs and what it
+       buys are both seen; the check on Kilo's recordings is his place and heading over boot 61, where he stood still.
 
 672. **Propped on his nose he has no way up.**
      - Gap: after the angry trick in boot 61 he was on end, nose down 63 degrees, and every way to a stand was refused ("no step

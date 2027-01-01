@@ -1303,7 +1303,11 @@ same on Kilo and over a recording. Its state is where he is and the map.
   is what finds him), and from then on its own keyframes make room for each
   other.
 - One meaning of "he does not know where he is": lost, or adrift in a map
-  he has not found himself in (`Estimate::astray`, `Here::lost`). The grid,
+  he has not found himself in and not done looking round for
+  (`Estimate::astray`, `Here::lost`). He looks round for `adrift_seek_s` of
+  pictures that show something; after that he goes by the piece of map he
+  makes from where he came to rest, as at a start, and explores in it. Each
+  picture is still looked through for the old map until he lets it go. The grid,
   the choice and the exploring mode all go by that one word: nothing is
   written into the grid, no turn and no walk is chosen or carried on, and
   he looks with his head until he has found himself.

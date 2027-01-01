@@ -366,7 +366,7 @@ void take_in(const Adjusted& a, Estimate* e) {
     f.frame = a.found_frame, f.key = e->key[a.key_slot].id, f.alike = a.alike, f.held = a.held;
     f.was_x = s32(e->x * e->scale * 10), f.was_y = s32(e->y * e->scale * 10), f.was_heading = s16(e->th / kRad * 100);
     f.x = s32(a.x * e->scale * 10), f.y = s32(a.y * e->scale * 10), f.heading = s16(a.th / kRad * 100);
-    f.lost = e->astray();
+    f.lost = e->seeking();
     e->told.found = true;
     // The piece of map he made while adrift hangs on a place that was never in the map: it is let go, and what he sees
     // from here on is added to the map he was given, from where he is in it.
@@ -497,7 +497,6 @@ void thrown_off(const ModelNumbers& n, Estimate* e) {
   e->lost = map, e->unheld = map ? (uint32_t)k.lost_pictures : 0;
   e->stretch = Estimate::Stretch();
   e->stretch.flags = KILO_MAP_RESIDUAL_FLAGS_LOST;
-  e->P[0][0] += k.tossed_mm * k.tossed_mm, e->P[1][1] += k.tossed_mm * k.tossed_mm, e->P[2][2] += kPi * kPi;
 }
 
 // The stretch since the last keyframe, as its two residuals: his steps against sight, the gyro against sight.
@@ -749,6 +748,12 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   const bool thrown = s.thrown && !e->thrown_now;
   const uint8_t let_go_before = e->let_go;
   if (thrown) thrown_off(n, e);
+  // (the piece he makes from here on begins where he comes to rest: in it that place is known exactly, as at a start. How
+  // far off he is in the map he had is what being adrift in it says, and a doubt of that size here would keep every
+  // landmark he sees from ever getting a distance)
+  if (s.thrown)
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < Estimate::kStates; j++) e->P[i][j] = e->P[j][i] = 0;
   e->thrown_now = s.thrown;
 
   // ---- the picture against the map ----
@@ -1025,10 +1030,10 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   // ---- lost, or not; which keyframe he hangs on ----
   // Lost once too few landmarks hold for lost_pictures; no longer once enough placed ones do: those of the map he
   // had, when he finds himself in it again (FOUND), or those of the piece he has made since.
-  // A picture counts only against a map that has landmarks: with none placed there is nothing to be lost in, and he is where
-  // his steps have him from where he began.
+  // A picture counts only against a map that has landmarks (adrift: the piece he makes): with none placed there is nothing
+  // to be lost in, and he is where his steps have him from where he began.
   bool mapped = false;
-  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed();
+  for (int i = 0; i < kLandmarks && !mapped; i++) mapped = e->landmark[i].placed() && e->key[e->landmark[i].key].adrift == e->adrift;
   e->unheld = !mapped || in >= k.held_min ? 0 : e->unheld + 1;
   if (e->unheld >= (uint32_t)k.lost_pictures) e->lost = true;
   if (!mapped) e->lost = false;
@@ -1049,6 +1054,8 @@ void step(const state::Body& body, const Seen& s, const Adjusted& adjusted, Esti
   bool let_go = e->let_go != let_go_before;  // (thrown with nothing placed: thrown_off)
   // (by the clock, whatever the pictures show: in a dark room none can be held against it, and he would wait for good)
   e->adrift_s = e->adrift && !s.thrown ? e->adrift_s + s.dt_s : 0;
+  e->sought_s = !e->adrift || s.thrown ? 0 : e->sought_s + (view ? s.dt_s : 0);
+  e->sought = e->sought_s >= k.adrift_seek_s;
   if (e->adrift && e->adrift_s >= k.adrift_most_s) {
     for (int i = 0; i < kKeys; i++) {
       if (!e->key[i].used) continue;

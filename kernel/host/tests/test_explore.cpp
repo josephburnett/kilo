@@ -379,6 +379,39 @@ void test_thrown_with_nothing_placed() {
   }
 }
 
+// Thrown with a map he could find himself in: in the piece he then makes he is where it begins, known exactly (a doubt of
+// how far off he is in the old map would keep all he sees from getting a distance). He looks round for the old map for
+// adrift_seek_s of pictures that show something, dark ones not counted; then he goes by the piece, and is still looked for.
+void test_thrown_he_goes_on_by_the_piece() {
+  static const map::Adjusted none = {};
+  const auto& k = body().numbers.loops.map;
+  vision::Tracks tracks = {}, none_seen = {};
+  tracks.say = vision::TracksSay::OK, none_seen.say = vision::TracksSay::DARK;
+  auto e = std::make_unique<map::Estimate>();
+  const auto picture = [&](bool thrown, bool dark) {
+    map::Seen s;
+    s.frame = e->frame + 1, s.dt_s = 1.0 / 15, s.thrown = thrown, s.level = true, s.tracks = dark ? &none_seen : &tracks;
+    map::step(body(), s, none, e.get());
+  };
+  for (int i = 0; i < 5; i++) picture(false, false);
+  e->key[0].used = true, e->key[0].id = 1;
+  e->landmark[0].flags = (uint8_t)(map::Landmark::kUsed | map::Landmark::kPlaced);
+  for (int i = 0; i < 20; i++) picture(true, false);
+  CHECKF(e->adrift && e->astray() && e->P[0][0] == 0 && e->P[1][1] == 0 && e->P[2][2] == 0, "thrown: adrift %d, his place in the piece known to %.1f mm", (int)e->adrift, std::sqrt(e->P[0][0]));
+  e->landmark[0].track = map::kNoTrack;
+  const double sought = e->sought_s;
+  CHECKF(sought == 0, "while something has him he looks for nothing: %.1f s", sought);
+  int seen = 0;
+  for (; seen < (int)(2 * k.adrift_seek_s * 15) && e->astray(); seen++) picture(false, false);
+  CHECKF(std::fabs(seen / 15.0 - k.adrift_seek_s) < 0.2, "he goes by the piece after %.1f s (%.0f)", seen / 15.0, k.adrift_seek_s);
+  CHECKF(e->adrift && e->seeking() && e->key[0].used && e->landmark[0].placed(), "the map he had is kept and looked for: adrift %d", (int)e->adrift);
+  CHECKF(std::sqrt(e->P[0][0]) * e->scale < 10, "his place in the piece is known to %.1f mm", std::sqrt(e->P[0][0]) * e->scale);
+  picture(true, false);
+  CHECKF(e->astray() && e->sought_s == 0, "thrown again he looks round again");
+  for (int i = 0; i < 5 * 15; i++) picture(false, true);
+  CHECKF(e->astray() && e->sought_s == 0, "dark pictures are no looking round: %.1f s", e->sought_s);
+}
+
 // ---- who may say how large the map is -------------------------------------------------------------------------------
 // Boot 60: lost, the distance sensor's readings were held against landmarks that were not before him, and reading by
 // reading the map shrank to nothing. Four landmarks stand 2 m ahead in the beam: a reading near that sets the size when he
@@ -958,7 +991,7 @@ void test_thrown() {
       if (r.worker->estimate().adrift) keys_least = std::min(keys_least, of_the_map());
       if (walking && r.mind.kilo().around->here.lost) moved_lost += r.gone_mm + r.turned_deg - mark;
       mark = r.gone_mm + r.turned_deg;
-      if (r.worker->estimate().thrown > 0 && !r.worker->estimate().astray() && !r.mind.kilo().now.off_feet.by) found_ms = t + 4;
+      if (r.worker->estimate().thrown > 0 && !r.worker->estimate().seeking() && !r.mind.kilo().now.off_feet.by) found_ms = t + 4;
     }
     const std::vector<Rec> rs = r.records();
     int said = 0, said_any = 0, thrown = 0;
@@ -1704,6 +1737,7 @@ int main() {
       CASE(test_a_furnished_room),
       CASE(test_a_smooth_floor),
       CASE(test_thrown_with_nothing_placed),
+      CASE(test_thrown_he_goes_on_by_the_piece),
       CASE(test_what_sets_the_size),
       CASE(test_a_look_onto_something_near),
       CASE(test_a_box_is_moved),

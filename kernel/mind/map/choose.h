@@ -33,7 +33,7 @@
 // far as leg_most_mm and goes on while the floor keeps answering ahead (behaviour/explore.h). A look down is worth the
 // ground it would add to that floor.
 // While he does not know where he is in the map (Estimate::astray: lost, or adrift in a map he has not found himself
-// in) only FIND is scored, and FIND is a look: no turn and no walk.
+// in and not done looking round for) only FIND is scored, and FIND is a look: no turn and no walk.
 //
 // What it predicts (the gain) is held against what the act then gave by the mode that carried it out (ACT).
 #ifndef KILO_MIND_MAP_CHOOSE_H

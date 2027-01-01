@@ -24,7 +24,7 @@ namespace state {
 struct Here {
   bool any = false;            // the estimator has said where he is; false: nothing below means anything
   // He does not know where he is in the map (map/estimate.h Estimate::astray, the one meaning of it): too few landmarks hold, or he
-  // has a map (the card's, or his own before something threw him) and has not found himself in it yet. What he says of his place is
+  // has a map (the card's, or his own before something threw him) and has not found himself in it yet and is still looking round for it. What he says of his place is
   // then his steps' and the gyro's alone, and nothing may go by it.
   bool lost = false;
   uint8_t jumps = 0;           // counts on each time his place was moved by more than his steps carry him (map/grid.h): he found himself, the map's size was told anew

@@ -196,7 +196,11 @@ struct Estimate {
   // Here::lost): the grid is not written, no walk or turn is chosen or carried on, and he looks until he finds himself.
   // With no landmark placed there is no map to be lost in: he is where his steps have him from where he began, and what he
   // needs is for the camera to move (a step), so that the points he follows get a distance (map/choose.h offers it).
-  bool astray() const { return lost || adrift; }
+  // Adrift, he first looks round for the map he had; when he has for [loops.map] adrift_seek_s of pictures and is not found
+  // in it, he goes by the piece he makes, as at a start with no map.
+  bool astray() const { return lost || (adrift && !sought); }
+  // He is not, or not yet, in the map he had: every picture is looked through for it (map/adjust.h).
+  bool seeking() const { return lost || adrift; }
   // Something his steps do not explain has moved him (Seen::thrown): counted, and whether it still does. From its first
   // picture he is adrift in the map he had, as at a start with a map from the card, until a picture's looks find him in it.
   uint32_t thrown = 0;
@@ -204,6 +208,8 @@ struct Estimate {
   // Adrift for this long of pictures that could be held against the map; and how often he has let go of a map he could
   // not find himself in ([loops.map] adrift_most_s): the piece he made meanwhile is then his map.
   double adrift_s = 0;
+  double sought_s = 0;  // ... and of it with a picture he could have been found by
+  bool sought = false;
   uint8_t let_go = 0;
   // How far his steps have carried and turned him so far, by themselves (real mm ahead as he then headed, at the model's
   // share of his feet's push: nothing of sight is in it; rad + left), and how often nothing said how he went: for what is
