@@ -123,8 +123,6 @@ void arbiter_reflex(Arbiter& a, uint8_t posture, uint8_t ticks) {
 
 void arbiter_reflex_release(Arbiter& a) { a.reflex_active = 0; }
 
-
-
 void arbiter_run(Arbiter& a, uint16_t counts[JOINT_COUNT], const Balance* bal,
                  const int16_t* j, bool stream, EventQueue* ev, uint16_t tick, uint8_t epoch) {
   const int16_t* legs = (j && !stream) ? j + 3 : 0;  // STANCE's

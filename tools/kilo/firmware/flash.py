@@ -36,8 +36,7 @@ from typing import Any, Callable, Sequence
 
 from kilo import protocol
 
-MIND_DIR = Path(__file__).resolve().parents[2]
-REPO_DIR = MIND_DIR.parent
+REPO_DIR = Path(__file__).resolve().parents[3]
 DEFAULT_SKETCH = REPO_DIR / "body"
 DEFAULT_BUILD_DIR = Path.home() / ".cache" / "kilo-build"
 FQBN = "arduino:avr:uno"

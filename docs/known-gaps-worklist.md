@@ -3041,3 +3041,15 @@ Where the code is not yet one path, one model and one stream.
      - Why: a thing 20 to 45 cm off is seen late while his head is on its way up. The near limit, where he stops, is as
        it was, and with the head level nothing changed.
      - To close: the slow nod's readings between level and 49 degrees.
+
+667. **The push-up is still the original's.**
+     - Gap: the owner asked for it to be redesigned; it is played from the original's poses, past what his leg servos
+       were seen to hold (item 442).
+     - Why: it ends in a stop or a fall where a push-up he can do would be a trick.
+     - To close: a push-up made on the model, within what the recordings show he holds; the owner watches it once.
+
+668. **Getting up after being switched on lying on his side has not been seen in a recording.**
+     - Gap: he is to refuse to get up by himself then (`LEFT_LYING`, `state/owner.cpp`) and to get up when a person
+       presses B1. It is tested on the computer only.
+     - Why: it is the rule that keeps him from thrashing while somebody works on him.
+     - To close: one boot switched on on his side, left a minute, then B1.

@@ -7,15 +7,16 @@ today.
 
 ## Capturing
 
-Pull first. Then fetch, before any write to the card or update:
+On the server only: what shows the owner's home stays on the computer that
+fetches it. Pull first. Then fetch, before any update:
 
-- On the laptop, with his SD card in the reader:
-  `make move-recordings` (or `kilo card CARD --fetch`).
-- On the server, over the network: `kilo fetch --host IP`.
+- With his SD card in the reader: `make move-recordings`, which also takes
+  them off the card; then `make learn`.
+- Over the network: `kilo fetch --host IP`, which learns from them itself.
 
 Both bring every boot this folder does not have yet, the same files byte
-for byte, refresh `index.json`, and print each new boot's run card
-(`python -m kilo.logs card FILE` prints it again). Then check the index, commit the new
+for byte. Learning refreshes `index.json`; `python -m kilo.logs card FILE`
+prints a boot's run card. Then check the index, commit the new
 files and push, so the other machine has them.
 
 No picture is in here, and nothing from which the room Kilo lives in could be

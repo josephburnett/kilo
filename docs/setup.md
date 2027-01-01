@@ -222,7 +222,8 @@ To enlarge the partition of a card in use: move the recordings off it first
 (`make move-recordings`, on the server) and check that it names no boot it
 could not copy, because the next step erases everything, his map too. Make one
 32 GB FAT32 partition labelled `BOOTFS` with any partition tool, then write
-the card as a new one: `make write-build`.
+it as the new, empty card it is, by the two commands above
+(`make write-build` takes only a card that already has a build).
 
 Eject the card before pulling it out.
 
