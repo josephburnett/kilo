@@ -702,7 +702,7 @@ owed = [90]
 "a record's words for none measured" = [255, 32767, 65535]
 
 ["tools/kilo/logs/proto2.py"]
-"units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [3, 4, 6, 11, 17, 255]
+"units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [3, 4, 6, 11, 255]
 
 ["tools/kilo/logs/reader.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [16]
