@@ -4,9 +4,9 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
-- **Now:** a new build is ready for Kilo, reviewed for free floor only: when a hand moves him he drops the floor he knew, and when he can't tell he sets off after 2 seconds. Next: stop him thinking he's lost when he turns his head. That now decides how far he goes and whether he keeps a map.
+- **Now:** a build is ready for Kilo (steps in Todoist). Meanwhile: stop him thinking he's lost when he turns his head. Two causes found: his motion sensor reads a little wrong for a while in some runs, and his neck turns about a degree off from his model. The first has a fix, but the review found two faults in it, so it's being mended. The second needs a short measuring session with him.
 - **How it fits:** a detour. He wouldn't explore; once a safe build is ready we go back to the main plan.
-- **Needed from you:** a run with the new build, on free floor only (steps in Todoist). Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
+- **Needed from you:** a run with the new build, on free floor only (steps in Todoist). A short session to measure his neck, which I drive over the network cable. Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
 
 - [x] Score how well the simulator predicts his rocking (`make steady`)
 - [>] Detour: get him exploring
