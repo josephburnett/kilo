@@ -178,6 +178,7 @@ def footing(s: flight.Stream) -> dict[str, Any] | None:
             "turn_most_deg": max((max(f["left"], f["right"]) for f in held), default=0), "room_most_mm": max((f["room"] for f in held), default=0),
             "could_walk": sum(f["ahead"] > 0 for f in held), "could_turn": sum(max(f["left"], f["right"]) > 0 for f in held),
             "answered": sum(bool(f["flags"] & G.ANSWERS) for f in fs), "assumed": sum(bool(f["flags"] & G.ASSUMED) for f in fs),
+            "unseen": sum(bool(f["flags"] & G.UNSEEN) for f in fs),
             "last": ({k: fs[-1][k] for k in ("frame", "stood", "heard", "seen", "assumed", "ahead", "back", "left", "right", "room", "carried")} if fs else None),
             "off_feet": dict(Counter(P.OffFeet(o["by"]).name for o in off if o["by"] not in (P.OffFeet.NONE, P.OffFeet.POSED)))}
 
@@ -297,7 +298,7 @@ def text(r: dict[str, Any]) -> str:
                        f"{f['could_walk']} and turn in {f['could_turn']}; at most {f['ahead_most_mm']} mm ahead, {f['back_most_mm']} back, a turn of {f['turn_most_deg']:.0f} deg; "
                        f"at the end {x['ahead']} mm ahead, {x['back']} back, {x['left']:.0f} deg left, {x['right']:.0f} right, from {x['stood']} places stood on, "
                        f"{x['heard']} heard, {x['seen']} seen and {x['assumed']} assumed; the floor had answered in {f['answered']} of them, and the ground was taken on "
-                       f"assumption in {f['assumed']}")
+                       f"assumption in {f['assumed']}; in {f['unseen']} sight could not say whether he still stood where he took it, and it held no foot")
         if f["off_feet"]:
             out.append("  off feet   moved by what his steps do not explain: " + ", ".join(f"{v} by a {k.lower()}" for k, v in f["off_feet"].items()))
     if (a := r["acts"]) is not None:

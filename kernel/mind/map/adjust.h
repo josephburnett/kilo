@@ -9,7 +9,7 @@
 //     unknown, so its part of the equations is taken out one landmark at a time (the Schur complement) and what is
 //     left to solve is three numbers a keyframe: at most 21 x 21.
 //   Finding himself again, when he is lost, has just taken a keyframe, or follows only what he took since he was last
-//     lost (Estimate::apart): the looks of the picture's tracks against the looks of placed landmarks he does not
+//     lost (Estimate::apart) or what has held him for a short while only (Estimate::held_lately): the looks of the picture's tracks against the looks of placed landmarks he does not
 //     follow now: those that should be in the picture or near it from where he holds himself to be, and all of them
 //     when he is lost. Adrift, every picture is looked through for the map he had, where he may be anywhere, and then
 //     for the piece he makes, as for any map he goes by: found in the piece, he goes on by it. Where enough are alike (found_min), one place

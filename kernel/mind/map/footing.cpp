@@ -61,6 +61,7 @@ void enclose(Footed* out, double stood_mm) {
   };
   for (int level = 0; level < Footing::kHulls; level++) {
     f.edges[level] = 0;
+    if (f.unseen) continue;  // (whether he still stands where he took them nothing says: they hold no foot)
     const bool all = level == Footing::kLevels - 1, stood = level == Footing::kStood;
     uint8_t of[kSpots], hull[2 * kSpots];
     int m = 0, k = 0;
@@ -149,41 +150,21 @@ void forget(Footed* out) {
   out->stood = Footed::Readings();
 }
 
-// Places of one list added to another, each once, as far as there is room; and the counts of a stand's readings.
-void add(const Footing::Spot* from, int n, Footing::Spot* to, int* of) {
-  for (int i = 0; i < n && *of < kSpots; i++) {
-    bool has = false;
-    for (int j = 0; j < *of && !has; j++) has = to[j].kind == from[i].kind && to[j].x == from[i].x && to[j].y == from[i].y;
-    if (!has) to[(*of)++] = from[i];
-  }
-}
-void add(const Footed::Readings& from, Footed::Readings* to) {
-  const auto sum = [](uint16_t a, uint16_t b) { return (uint16_t)(a + b < 0xFFFF ? a + b : 0xFFFF); };
-  for (int k = 0; k < Footing::kLooks; k++) {
-    to->sounded[k] = sum(to->sounded[k], from.sounded[k]), to->echoed[k] = sum(to->echoed[k], from.echoed[k]);
-    to->neared[k] = sum(to->neared[k], from.neared[k]);
-  }
-}
-
 // What sight says of whether he has been moved since it had him at a place, his feet having taken him nowhere. It can say so
-// only by what it has held in the same map since then (Estimate::held_since_s): MOVED when he is further from there than
-// same_mm, for a place as far from him as his hind feet are.
+// only by what it has held in the same map since then (Estimate::says). MOVED: any of that has him further from there than
+// same_mm, and than it is unsure, for a place as far from him as his hind feet are. STANDS: it is sure to that, and has him there.
 enum class Since { UNSEEN, STANDS, MOVED };
-Since since(const ModelNumbers& n, const Estimate& e, const Footed::At& at) {
-  if (e.astray() || at.adrift != e.adrift || at.let_go != e.let_go || e.held_since_s > at.time_s) return Since::UNSEEN;
-  const double off = root((e.x - at.x) * (e.x - at.x) + (e.y - at.y) * (e.y - at.y)) * e.scale;
-  return off + d_fabs(wrapped(e.th - at.th)) * n.params.leg_lb_mm <= n.loops.footing.same_mm ? Since::STANDS : Since::MOVED;
-}
-
-Footed::At at_now(const Estimate& e) { return {true, e.adrift, e.let_go, e.x, e.y, e.th, e.time_s}; }
-
-// What he knows of the floor is set aside: from here on he may have been moved with nothing to show it. Where sight had him
-// stays as it was while something is still set aside from before.
-void set_aside(const Estimate& e, Footed* out) {
-  Footed::Before& b = out->before;
-  if (!b.at.any) b = Footed::Before(), b.at = at_now(e);
-  add(out->now.spot, out->now.n, b.spot, &b.n);
-  add(out->stood, &b.stood);
+Since since_then(const ModelNumbers& n, const Estimate& e, const Footed::At& at) {
+  Since is = Since::UNSEEN;
+  if (!at.any || at.adrift != e.adrift || at.let_go != e.let_go) return is;
+  for (int i = 0; i < e.says_n; i++) {
+    const Estimate::Says& s = e.says[i];
+    if (s.since_s > at.time_s) continue;
+    const double dx = s.x - at.x, dy = s.y - at.y, off = root(dx * dx + dy * dy) * e.scale + d_fabs(wrapped(s.th - at.th)) * n.params.leg_lb_mm;
+    if (off > n.loops.footing.same_mm && off > n.loops.map.gate_sd * s.sd_mm) return Since::MOVED;
+    if (off <= n.loops.footing.same_mm && 2 * s.sd_mm <= n.loops.footing.same_mm) is = Since::STANDS;
+  }
+  return is;
 }
 
 // The places of a kind are let go. True: there were some.
@@ -426,10 +407,6 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   out->told = false;
   bool changed = false, cleared = false;
   // ---- his steps since the last picture carry him on in it ----
-  // (tipped further than he ever is on his feet: a hand has him, or he sits or lies; what he knew is of before it)
-  const double level = n.level_deg;
-  // (not while a posture of his own has him sit: his feet stay where they stand, and what he knew is kept for when he is up)
-  const bool tipped = !e.heard.posed && (d_fabs(e.heard.how.pitch) > level || d_fabs(e.heard.how.roll) > level);
   const double ahead = e.stepped.ahead - out->ahead;
   // While his feet push him nowhere and the gyro turns him less than a turn on the spot does (still_deg a picture), his
   // feet stand where they stood: he has not turned, whatever the gyro reads (what it reads at rest is not known to the
@@ -437,21 +414,34 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   // move of his own).
   const bool planted = ahead == 0 && d_fabs(e.stepped.turned - out->turned) < n.still_deg * kRad;
   const double turned = planted ? 0 : e.stepped.turned - out->turned;
-  // Sight no longer knows where he is, where it did at the picture before: something may have moved him that neither
-  // his steps nor his attitude show (a hand that lifts him and keeps him level). Sight does not place the floor he
-  // knows, but it is a witness to his having been moved, and the one there is for that. While it does not know there is
-  // none: what he takes for floor then is no floor either once it knows again, until it has said that he was not moved.
-  const bool turned_astray = e.astray() != out->astray;
-  out->astray = e.astray();
-  const bool moved = !out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || tipped || e.heard.mode_began != out->mode_began;
-  // ... and while it knows, it says so itself: his feet took him nowhere, and he is somewhere else.
-  const bool carried = out->at.any && planted && since(num, e, out->at) == Since::MOVED;
-  if (moved || carried || !planted) out->before = Footed::Before();
-  else if (turned_astray) set_aside(e, out);
-  const bool other_map = out->at.adrift != e.adrift || out->at.let_go != e.let_go;
-  if (moved || carried || turned_astray || !planted || other_map) out->at = Footed::At();
-  if (!out->at.any && !e.astray()) out->at = at_now(e);
-  if (moved || carried || turned_astray) {
+  // Sight does not place the floor he knows, but it is the one witness to a hand that lifts him and keeps him level, or
+  // slides him: neither his steps nor his attitude show that (a turn with his legs held still is a hand's, and the gyro
+  // says it). While sight cannot say that he stands where he stood, a hand may have moved him, and no foot goes by any
+  // floor (unseen), for as long as he gives sight to say so (unseen_wait_s). What says he was moved lets all of it go;
+  // what says he stands there, or nothing either way, makes it his again. (Not let go for want of an answer: a look down
+  // takes his eyes off all he stood by, so what it hears would be let go by the look itself, and he would only look.)
+  // (found in another map at a picture, he is at another place of it where he stands)
+  if (!planted || (out->unseen == 0 && (out->at.adrift != e.adrift || out->at.let_go != e.let_go))) out->at = Footed::At();
+  const Since since = since_then(num, e, out->at);
+  const bool sees = e.held_since_s < Estimate::kNotHeld, before_any = !e.mapped && !e.astray();
+  const uint32_t most = (uint32_t)num.loops.map.lost_pictures;
+  // (once it could not be said, one picture that says he stands there is not enough: it takes as many in a row)
+  out->stands = since == Since::STANDS ? out->stands + 1 : 0, out->moves = since == Since::MOVED ? out->moves + 1 : 0;
+  const bool there = out->stands >= (out->unseen < most ? 1 : most);
+  if (there || (!out->at.any && (sees || before_any) && out->unseen < most)) out->unseen = 0;
+  else if (out->unseen++ == 0) out->unseen_from_s = e.time_s;
+  if (there) out->at.time_s = e.time_s;  // (there he stood then too: what goes back to now is enough to say so next)
+  const bool moved = !out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || e.heard.mode_began != out->mode_began ||
+                     e.handled != out->handled;
+  // (one picture is not enough to say he was moved either: of his head turning, it mostly is of landmarks badly placed)
+  const bool waited = out->unseen > 0 && out->moves == 0 && e.time_s - out->unseen_from_s >= num.loops.map.unseen_wait_s;
+  if (waited && !planted) out->unseen = 0;  // (he goes by it as by any floor of his: it goes with him)
+  const bool gone = out->unseen >= most && (out->moves >= most || before_any || (sees && !out->at.any));
+  if (moved || gone) out->at = Footed::At(), out->unseen = 0;
+  if (planted && !out->at.any && sees) out->at = {true, e.adrift, e.let_go, e.held.x, e.held.y, e.held.th, e.time_s};
+  const bool unseen = out->unseen >= most && !waited;
+  if (f.unseen != unseen) f.unseen = unseen, changed = true;
+  if (moved || gone) {
     cleared = f.n > 0;
     forget(out);
     out->let_go++;
@@ -473,13 +463,8 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
     if (out->swung_said > kRad / 2) out->swung_said = 0, changed = true;
   }
   out->began = true, out->ahead = e.stepped.ahead, out->turned = e.stepped.turned, out->thrown = e.thrown, out->breaks = e.stepped.breaks;
+  out->handled = e.handled;
   out->time_s = e.time_s;
-  // What is set aside is floor again where sight has him standing where he stood then, and gone for good where not.
-  const Since is = out->before.at.any ? since(num, e, out->before.at) : Since::UNSEEN;
-  if (is == Since::STANDS) add(out->before.spot, out->before.n, f.spot, &f.n), add(out->before.stood, &out->stood), changed = true;
-  if (is != Since::UNSEEN || (!e.astray() && (out->before.at.adrift != e.adrift || out->before.at.let_go != e.let_go))) out->before.at.any = false;
-  // (thrown, where he comes to rest is where he stands from then on)
-  if (e.astray() && !e.thrown_now && !out->before.at.any) set_aside(e, out);
   // ---- whether the floor answers (footing.h) ----
   constexpr int kSteep = Footing::kLooks - 1;
   if (e.heard.lifted != out->lifted) {  // a hand had him, or his servos were off: he may stand on another floor
@@ -615,7 +600,7 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   r.left = u16(footing_turn(num, f, 180) * 10), r.right = u16(footing_turn(num, f, -180) * 10);
   r.room = u16(footing_about(num, f)), r.carried = u16(f.carried);
   r.flags = (uint8_t)((f.any() ? KILO_FOOTING_FLAGS_ANY : 0) | (cleared ? KILO_FOOTING_FLAGS_CLEARED : 0) | (f.answers ? KILO_FOOTING_FLAGS_ANSWERS : 0) |
-                      (f.assumed ? KILO_FOOTING_FLAGS_ASSUMED : 0));
+                      (f.assumed ? KILO_FOOTING_FLAGS_ASSUMED : 0) | (f.unseen ? KILO_FOOTING_FLAGS_UNSEEN : 0));
   const kilo_rec_footing_t& was = out->last;
   const auto far = [](uint16_t a, uint16_t b, double by) { return d_fabs((double)a - b) >= by; };
   if (out->said && !cleared && r.flags == was.flags && !far(r.ahead, was.ahead, n.told_mm) && !far(r.back, was.back, n.told_mm) && !far(r.left, was.left, n.told_deg * 10) &&

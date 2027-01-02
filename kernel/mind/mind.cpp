@@ -463,7 +463,8 @@ bool Mind::may_back(double mm) {
 // than [loops.range] own_sweep_deg within the time an approach is judged over (perception/approach.h: past that the
 // readings are of different things). He looked at it, it did not come.
 bool Mind::looked_at() {
-  return exploring() && req_.head_asked() && req_.head_asker() == KILO_REQUEST_ASKER_BEHAVIOUR &&
+  const bool own = (req_.head_asked() && req_.head_asker() == KILO_REQUEST_ASKER_BEHAVIOUR) || alive_.moves_from() == intent::State::Standing;
+  return exploring() && own &&
          kilo_.now.sensed.approach.beam_deg() > kilo_.body.numbers.loops.range.own_sweep_deg;
 }
 
@@ -580,8 +581,9 @@ void Mind::poll() {
   righting_step();
   blind_step();
   // something close while a standing move of the alive layer plays: the move gives way first (back to
-  // standing over a few ticks), and the guard reacts to him standing still (still(): not while it stops)
-  if (guard_.zone() != guard::Zone::Green) alive_.give_way();
+  // standing over a few ticks), and the guard reacts to him standing still (still(): not while it stops). Not while it is
+  // the move's own turn of the head that has the beam on it: nothing came close.
+  if (guard_.zone() != guard::Zone::Green && !looked_at()) alive_.give_way();
   guard_.poll();
   lap("the guard");
   recorder_.poll(player_);

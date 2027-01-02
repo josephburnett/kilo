@@ -172,7 +172,8 @@ struct Scorer {
       // assumption: worth the ground ahead that he does not hold as floor now)
       if (look == steep && !floor.answers && floor.looked[look]) {
         const double cell = body.numbers.loops.grid.cell_mm;
-        for (double at = cell / 2; at <= fn.assumed_mm; at += cell) gain += n.floor_gain * (footing_room(floor, at, 0) < 0);
+        const double half = body.numbers.params.leg_w_mm / 2.0;  // (by where his front feet go: one mark straight ahead holds neither)
+        for (double at = cell / 2; at <= fn.assumed_mm; at += cell) gain += n.floor_gain * (footing_room(floor, at, half) < 0 || footing_room(floor, at, -half) < 0);
       }
       if (!(gain > 0)) continue;
       const double at = e.heard.head.pan;

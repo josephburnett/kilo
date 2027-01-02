@@ -73,6 +73,8 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
     });
     s.turned_rad = turned * kRad, s.rate_dps = fastest;
     s.push_mm = s.body ? ahead - heard.ahead_mm : 0;
+    const double from = imu_raw.tick_at(heard.t_us) - 2 * behind, to = tick - behind;
+    s.stepping = from < 0 || pose.legs_moved((uint16_t)(int64_t)from, (uint16_t)(int64_t)to);
   }
   if (dated) heard.any = true, heard.t_us = t_us, heard.ahead_mm = ahead;
   if (s.level) {
@@ -96,6 +98,8 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
   heard.level = s.level;
   s.thrown = off_feet.moves() || off_feet.count != heard.off_feet;
   heard.posed = off_feet.by == KILO_OFF_FEET_POSED;
+  const double level = n.loops.footing.level_deg;
+  heard.tipped = !heard.posed && (d_fabs(heard.how.pitch) > level || d_fabs(heard.how.roll) > level);
   const bool in_hand = off_feet.by == KILO_OFF_FEET_HAND || off_feet.by == KILO_OFF_FEET_LIMP;
   if (in_hand && !heard.in_hand) heard.lifted++;
   heard.in_hand = in_hand;

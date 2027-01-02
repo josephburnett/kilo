@@ -144,6 +144,17 @@ bool Sent::between(uint16_t tick, const Way** a, const Way** b, double* u) const
   return true;
 }
 
+bool Sent::legs_moved(uint16_t from, uint16_t to) const {
+  for (int i = 1; i < n_; i++) {
+    const Way &a = ways_[i - 1], &b = ways_[i];
+    if (!later(b.tick, from) || !later(to, a.tick)) continue;  // (over before then, or begun after)
+    bool same = a.legs == b.legs && a.flags == b.flags;
+    for (int k = 0; k < 8; k++) same = same && a.leg[k] == b.leg[k];
+    if (!same) return true;
+  }
+  return false;
+}
+
 Sent::Own Sent::at(uint16_t tick) const {
   Own o;
   const Way *a, *b;

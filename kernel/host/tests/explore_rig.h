@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -163,6 +164,8 @@ struct ExploreRig : MindRig {
   bool no_floor(double px_, double py_) const { return floor.inside(px_, py_) < 0; }
 
   // ---- where he is: now, or (t_us != 0) as he was at an earlier moment of the last half second ----
+  // Something before his sensor wherever his head turns, this far from it (a hand that comes at his face); 0: nothing.
+  double comes_mm = 0;
   struct Was {
     uint64_t t_us;
     double x, y, heading;
@@ -215,25 +218,25 @@ struct ExploreRig : MindRig {
     body.event(KILO_EVENT_FELL, -1);
     x += dx, y += dy, heading += turned_deg;
   }
+  // A hand takes him from where he is to somewhere else, evenly in so long (truth_tick moves him). felt: his gyro reads the
+  // turn, as Kilo's would.
+  struct Hand {
+    double x = 0, y = 0, heading = 0, left_ms = 0;
+    bool felt = true;
+  } hand;
   // A hand lifts him, tipped as a hand tips him, and puts him down elsewhere.
-  void lift(double to_x, double to_y, double to_heading) {
-    for (int k = 0; k < 24; k++) {  // (rocked in the hand, some degrees each way, for six seconds)
+  void lift(double to_x, double to_y, double to_heading, bool felt = true) {
+    for (int k = 0; k < 24; k++) {  // (rocked in the hand, some degrees each way, for six seconds; on his way for the middle three)
+      if (k == 6) hand = {to_x, to_y, to_heading, 3000, felt};
       body.pitch = (int16_t)((k % 2 != 0 ? 22 : 3) * 16), body.roll = (int16_t)((k % 3 - 1) * 10 * 16);
       run_ms(250);
-      if (k == 12) x = to_x, y = to_y, heading = to_heading;
     }
     body.pitch = body.roll = 0;
   }
-
-  // A hand lifts him and sets him down elsewhere, kept level all the while: nothing of his attitude says it.
-  void carry_level(double to_x, double to_y, double to_heading, uint32_t ms = 3000) {
-    const double x0 = x, y0 = y, h0 = heading;
-    for (uint32_t t = 0; t < ms; t += 100) {
-      const double u = (t + 100.0) / ms;
-      x = x0 + u * (to_x - x0), y = y0 + u * (to_y - y0), heading = h0 + u * (to_heading - h0);
-      was.clear();  // (where he was a moment ago says nothing of where he is)
-      run_ms(100);
-    }
+  // A hand lifts him, or slides him, and sets him down elsewhere, kept level all the while: nothing of his attitude says it.
+  void carry_level(double to_x, double to_y, double to_heading, uint32_t ms = 3000, bool felt = true) {
+    hand = {to_x, to_y, to_heading, (double)ms, felt};
+    while (hand.left_ms > 0) pass();
   }
 
   // What the walker planned in this pass: how far each new tick of its plan carries and turns him, by its own odometer and sway.
@@ -266,10 +269,16 @@ struct ExploreRig : MindRig {
       travel += steps.front().travel, turned += steps.front().turned;
       steps.erase(steps.begin());
     }
-    const double turn_dps = turned * 1000 / KILO_TICK_MS;
+    double turn_dps = turned * 1000 / KILO_TICK_MS;
     const double mid = (heading + turned / 2) * M_PI / 180;
     x += travel * std::cos(mid), y += travel * std::sin(mid), heading += turned;
     gone_mm += std::fabs(travel), turned_deg += std::fabs(turned);
+    const bool in_hand = hand.left_ms > 0;
+    if (in_hand) {
+      const double part = std::min(1.0, KILO_TICK_MS / hand.left_ms), turn = (hand.heading - heading) * part;
+      x += (hand.x - x) * part, y += (hand.y - y) * part, heading += turn, hand.left_ms -= KILO_TICK_MS;
+      if (hand.felt) turn_dps += turn * 1000 / KILO_TICK_MS;
+    }
     was.push_back({body.clock.t + 4000, x, y, heading});  // (the reading of this pass is taken then)
     if (was.size() > 32) was.erase(was.begin());
     body.rate_yaw = (int16_t)std::lround(turn_dps * 16);
@@ -278,12 +287,14 @@ struct ExploreRig : MindRig {
       bool of_floor = false;
       double mm = made::echo_mm(room, mind.kilo().body, where(), head(), &of_floor);
       if (mm > mind.kilo().body.numbers.loops.range.max_mm) mm = 0;
+      if (comes_mm > 0 && (mm <= 0 || comes_mm < mm)) mm = comes_mm, of_floor = false;
       mm += made::late_waves(late_share, late_most_mm, of_floor, late_dice.even());
       body.dist_mm = (uint16_t)std::lround(mm);
       body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
     } else {
       body.flags &= (uint16_t)~KILO_TELEMETRY_FLAGS_DIST_FRESH;
     }
+    if (in_hand) return;  // (where a hand has him over is none of his doing)
     // what he came to stand in: his feet's middle, half his feet's width about it
     const auto& p = mind.kilo().body.numbers.params;
     const double a = heading * M_PI / 180, fx = x - std::cos(a) * p.leg_lb_mm / 2, fy = y - std::sin(a) * p.leg_lb_mm / 2;
@@ -333,6 +344,7 @@ struct ExploreRig : MindRig {
     // its light is as much earlier than its stamp as the model has the camera late
     const uint64_t light = t_us - (uint64_t)std::max(0.0, b.numbers.sources.camera.lag_ms * 1000.0);
     const state::Where at_light = where(light);
+    stood[(uint16_t)frame_] = {at_light.x, at_light.y};
     const map::View view = map::view_of(b, at_light, head(light));
     const map::Camera cam = map::camera_at(at_light.x, at_light.y, at_light.heading * M_PI / 180, view, 1);
     const made::P3 lens = {cam.t[0], cam.t[1], cam.t[2]};
@@ -492,6 +504,7 @@ struct ExploreRig : MindRig {
   };
   std::vector<Point> points;
   std::vector<Followed> followed;
+  std::map<uint16_t, std::pair<double, double>> stood;  // where he truly was at each picture, by its number
 
  private:
   uint64_t next_picture_ = 0;
