@@ -2305,7 +2305,7 @@ Where the code is not yet one path, one model and one stream.
     - What it buys: in ten minutes he goes as far as without the check or further (medians of 12 runs each: 1.3 m for 1.4 on a floor
       that answers every look, 1.2 for 1.1 and 1.3 for 1.0 on the others), and on a small top nobody touches he goes in 116 of 120
       runs (120). After a slide on a top that answers every look he stands in 85 of 120, where without the check he walked in all:
-      what he then hears of the floor ahead is less than a leg there.
+      in the two looked into, what he then heard of the floor ahead was less than a leg.
       `where_now` takes some 1.8 times as long a picture on the server, its worst picture up to a third longer; on the Pi it is not
       measured.
     - Not covered: a hand that slides him while his legs move (item 677); a level lift to a spot that looks the same to him; one with no
