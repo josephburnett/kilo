@@ -6,7 +6,7 @@ Kilo's model predicts how he moves, and his feedback gains are worked out from t
 ## What's next (kept current)
 - **Now:** the fix for when a hand moves him works in the simulator, but it made him stand still a lot. You chose that he sets off sooner when he can't tell whether he was moved, so that is being built and measured. After that, all the tests and an independent review.
 - **How it fits:** a detour. He wouldn't explore; once a safe build is ready we go back to the main plan.
-- **Needed from you:** nothing for now, and no build is ready for Kilo. Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
+- **Needed from you:** a run with the new build, on free floor only (steps in Todoist). Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
 
 - [x] Score how well the simulator predicts his rocking (`make steady`)
 - [>] Detour: get him exploring
