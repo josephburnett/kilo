@@ -1,0 +1,6 @@
+{
+  "name": "kilo-hud",
+  "version": "0.1.0",
+  "description": "/hud opens a side panel with the overall progress: the goal, the plan and how Kilo is; /kilo up and /kilo down tell Claude his state",
+  "types": "./types/index.d.ts"
+}

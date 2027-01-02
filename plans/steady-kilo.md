@@ -4,7 +4,7 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
-- **Now:** fixing what the second review found. Slid a few centimetres by a hand, he can still trust floor he knew before; and what he sees while he is held gets into his old map.
+- **Now:** finishing the fix for when a hand moves him: he stops trusting the floor he knew, and what he sees in the hand stays out of his old map. An unfinished version was safer in the simulator, but he walked less on some floors. Being done now: the last faults, then new measurements. After that, an independent review.
 - **How it fits:** a detour. He wouldn't explore; once a safe build is ready we go back to the main plan.
 - **Needed from you:** nothing for now, and no build is ready for Kilo. Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
 
@@ -25,7 +25,7 @@ Kilo's model predicts how he moves, and his feedback gains are worked out from t
 
 Known so far: the simulator tells nearly all of his slow crawl's rocking, but little of the walk's and the trot's, and its balance corrects about half as much as his. So its gains can't be trusted yet. There is no recovery score until a known disturbance is recorded.
 
-This section answers "what's next?", and the panel beside the chat (`tools/kilo-hud`) shows its list as it stands in the file. Change "Now" and the marks (`[x]` done, `[>]` in hand, `[ ]` to come) as the work moves, in plain words, and commit them with the step they describe.
+This section answers "what's next?", and the panel beside the chat (`/hud`, kept in `.claude/skills/kilo-hud`) shows its list as it stands in the file. Change "Now" and the marks (`[x]` done, `[>]` in hand, `[ ]` to come) as the work moves, in plain words, and commit them with the step they describe.
 
 ## How we can tell it's working
 Three scores, on runs the model has not learned from. They show direction; a round that doesn't improve them still teaches us something.
