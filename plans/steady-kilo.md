@@ -4,7 +4,7 @@
 Kilo's model predicts how he moves, and his feedback gains are worked out from that model instead of picked by hand. We measure the real Kilo to make the model more accurate, and use the better model to make better gains. Over time, the error goes down.
 
 ## What's next (kept current)
-- **Now:** the fix for when a hand moves him works in the simulator, but it made him stand still a lot. You chose that he sets off sooner when he can't tell whether he was moved, so that is being built and measured. After that, all the tests and an independent review.
+- **Now:** a new build is ready for Kilo, reviewed for free floor only: when a hand moves him he drops the floor he knew, and when he can't tell he sets off after 2 seconds. Next: stop him thinking he's lost when he turns his head. That now decides how far he goes and whether he keeps a map.
 - **How it fits:** a detour. He wouldn't explore; once a safe build is ready we go back to the main plan.
 - **Needed from you:** a run with the new build, on free floor only (steps in Todoist). Any time: weighing him, the walks on free floor and the pushes (all in Todoist).
 
@@ -12,11 +12,11 @@ Kilo's model predicts how he moves, and his feedback gains are worked out from t
 - [>] Detour: get him exploring
   - [x] His map no longer shrinks to nothing
   - [x] The reviewer's fixes: table corners, head and floor numbers, deleting from the card
-  - [>] Moved by a hand, he no longer trusts floor he knew before (long carries done; short slides still open)
+  - [x] Moved by a hand, he no longer trusts floor he knew before (still open: a slide while he walks)
   - [x] After a tumble he starts a fresh piece of map and explores from there (most times; on a floor that gives no echo he sometimes stays put)
-  - [>] What he sees while he is held stays out of his old map
-  - [ ] A new review, then a build for the card
-  - [ ] Stop him thinking he's lost when he turns his head (known-gaps 671)
+  - [x] What he sees while he is held stays out of his old map (not always, when he's carried level into another room)
+  - [x] A new review, then a build for the card
+  - [>] Stop him thinking he's lost when he turns his head (known-gaps 671)
 - [ ] Make the simulator rock the way he does: what it leaves out, then sensor delay and noise
 - [ ] A recovery test, the same small lean on Kilo and in the simulator
 - [ ] Choose the first new balance gains with it
