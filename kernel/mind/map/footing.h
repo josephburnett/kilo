@@ -52,7 +52,7 @@
 //   he stands where he stood, to same_mm, by landmarks that fix it that well: it is his floor;
 //   he does not, for lost_pictures in a row: it is let go, and he looks down anew from where he stands now;
 //   sight cannot say, for as many in a row (Footing::unseen): it holds no foot. It is his again when sight says as many
-//   times in a row that he stands where he stood, or has said nothing either way for [loops.map] unseen_wait_s: that he
+//   times in a row that he stands where he stood, or cannot say now and first could not [loops.map] unseen_wait_s ago: that he
 //   then sets off on floor a hand may have moved him from is the owner's choice. (Had he been on his way, it is let go.)
 // With nothing placed to go by yet, as at a start, there is no witness and the floor is taken as it is heard.
 //

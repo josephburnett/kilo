@@ -2315,6 +2315,14 @@ Where the code is not yet one path, one model and one stream.
       his own does not (item 671). Even there, nobody touching him, it
       said so 123 times in 48 runs of ten minutes, in 25 of them; 178 times what he knew was let go for sight had lost him on his way; and
       the floor he knew held no foot for 10 % of the time he stood.
+    - All of that is with a neck that turns as the model has it. In made rooms with the neck a degree off, slid by 60 mm, he had old floor
+      under his legs in 14 of 30 runs, for 8 of 30 without the check, where he mostly did not move at all. And by floor the gain in a room is
+      where the floor answers every look (5 of 160 for 76); where it never answers it is none (34 of 160 for 29, other runs than those above).
+    - The wait counts from the first picture that could not say, not from the last that said he was moved: of pictures that say now the
+      one and now the other the floor is never let go, and is his again at each that cannot say. Counted from the last that said so, the made
+      runs with the neck off came out as they were (13 of 30 for 14). To do with a case of its own in `test_the_floor_about_his_feet`.
+    - A picture in which he turned half a degree with his legs still, while lost, is taken for a hand (boot 58 run again: once, as a
+      play came to rest). To ask for more than one.
     - Tried, and not in force: the floor let go when sight cannot say, for him to look down anew. The look down takes his eyes off what he
       stood by, so its own floor is let go again: with no wait he mostly only looks, and with any wait he goes less far than with the
       floor kept. Pictures of his head turning left out of what says he was moved: no fewer false ones than asking for
@@ -2331,6 +2339,9 @@ Where the code is not yet one path, one model and one stream.
       pictures): meanwhile his `WHERE` is of the piece and says neither LOST nor that it is not the old map's place. The same time
       is how long he looks, lost and not adrift, before he takes himself to be elsewhere and begins a piece.
       In made rooms he never saw he goes by the piece, and the first step comes some 40 to 70 s after he is set down.
+    - What it costs until item 671 is done: on his own neck he is lost where he stands, so he begins a piece again and again (made
+      rooms, neck a degree off: 3 to 5 times in five minutes) and lets good maps go, the card's too: no map of his lasts. What it
+      buys: boots 57 and 58 run again, he does not know where he is in 27 % and 20 % of the pictures, for 95 % and 76 %.
     - To close: the first boots with a card's map: how long a find takes when it comes; then the old file kept beside the new.
 
 570. **After a trick he knows no floor but under his feet.**
