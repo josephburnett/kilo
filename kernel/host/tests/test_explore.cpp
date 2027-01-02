@@ -1868,6 +1868,7 @@ void test_the_floor_about_his_feet() {
          (unsigned)(g->footed.let_go - let_go), f.n);
   // ---- what sight says of a hand that keeps him level: the places his landmarks give by themselves, as they come ----
   const int most = num.loops.map.lost_pictures;
+  CHECKF(most <= map::Estimate::kBorne, "lost_pictures is %d, and only %d pictures are kept", most, map::Estimate::kBorne);
   const double same = num.loops.footing.same_mm;
   double t = 17;
   e->mapped = true;

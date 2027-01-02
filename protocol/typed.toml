@@ -292,7 +292,7 @@ owed = [10000]
 
 ["kernel/mind/map/estimate.h"]
 "counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 16, 32, 64, 64, 2048]
-"room in a table: the answers of his landmarks (the oldest held_min of them, twice and four times as many, all), and the pictures [loops.map] lost_pictures can ask for (held to it where they are read)" = [4, 8]
+"room in a table: the answers of his landmarks (the oldest held_min of them, twice and four times as many, all), and the pictures [loops.map] lost_pictures can ask for (test_explore holds it to that)" = [4, 8]
 
 ["kernel/mind/map/footing.cpp"]
 "a ray that looks level or up meets no floor (as the grid's beam); a chord is twice the sine of half its angle" = [0.05, 2]

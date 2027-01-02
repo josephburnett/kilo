@@ -560,7 +560,6 @@ void say(const state::Body& body, const Held* held, int helds, const Camera* key
   e->says[e->says_n++] = {since_s, at[0], at[1], at[2], d_sqrt(like * ((P[0] + P[4]) * e->scale * e->scale + P[8] * leg * leg))};
 }
 
-static_assert(kSpec.loops.map.lost_pictures <= Estimate::kBorne, "as many pictures are kept as it takes");
 // Where he holds himself to be is where they have him. (What is begun from a place they do not bear out says nothing of the
 // time before.)
 bool as_held(const ModelNumbers& n, const Estimate& e) {
