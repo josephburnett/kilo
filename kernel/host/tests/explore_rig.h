@@ -164,6 +164,8 @@ struct ExploreRig : MindRig {
   bool no_floor(double px_, double py_) const { return floor.inside(px_, py_) < 0; }
 
   // ---- where he is: now, or (t_us != 0) as he was at an earlier moment of the last half second ----
+  // Something before his sensor wherever his head turns, this far from it (a hand that comes at his face); 0: nothing.
+  double comes_mm = 0;
   struct Was {
     uint64_t t_us;
     double x, y, heading;
@@ -285,6 +287,7 @@ struct ExploreRig : MindRig {
       bool of_floor = false;
       double mm = made::echo_mm(room, mind.kilo().body, where(), head(), &of_floor);
       if (mm > mind.kilo().body.numbers.loops.range.max_mm) mm = 0;
+      if (comes_mm > 0 && (mm <= 0 || comes_mm < mm)) mm = comes_mm, of_floor = false;
       mm += made::late_waves(late_share, late_most_mm, of_floor, late_dice.even());
       body.dist_mm = (uint16_t)std::lround(mm);
       body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;

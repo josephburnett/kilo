@@ -1544,12 +1544,15 @@ own body*. The rule:
   is not surely known: of points all a little further off than he takes
   them to be, a slide is told as a part of itself. Standing where he stood, to `same_mm`, by
   landmarks that fix it that well, the floor is his. Further off than that,
-  and than they are unsure, it is let go. When they cannot say, for
-  `lost_pictures` pictures in a row, it holds no foot (`Footing::unseen`)
-  until they can, as many pictures in a row; and when he has been held for `adrift_seek_s` only by
-  what he saw since, or was on his way meanwhile, it is let go and he looks
-  down anew. So, standing, no foot goes on floor taken before a time in which
-  a hand may have moved him, unless it is sounded anew from where he stands.
+  and than they are unsure, for `lost_pictures` pictures in a row, it is let
+  go and he looks down anew; so too when a hand's turn is felt, at once.
+  When they cannot say, for as many in a row, it holds no foot
+  (`Footing::unseen`) until they can, or until he has waited
+  `unseen_wait_s`: then it is his again and he sets off on it. That is a
+  choice, the owner's: he sets off sooner, and a hand that moved him
+  unseen may have him put a foot over an edge. The floor is not let go
+  for want of an answer, for a look down takes his eyes off what he stood by:
+  each look would let go what it heard, and he would look and never walk.
   As he walks it is not so: his steps carry the floor he knows along, sight
   is not asked, and a hand that slides him then goes unnoticed. With
   no landmark placed yet, as at a start, nothing watches, and the floor is

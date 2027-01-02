@@ -417,25 +417,30 @@ void footing_now(const state::Body& body, const Estimate& e, const Sounding& ech
   // Sight does not place the floor he knows, but it is the one witness to a hand that lifts him and keeps him level, or
   // slides him: neither his steps nor his attitude show that (a turn with his legs held still is a hand's, and the gyro
   // says it). While sight cannot say that he stands where he stood, a hand may have moved him, and no foot goes by any
-  // floor (unseen). Then all of it is his floor again, or none. And none when sight has held him only since (he looks
-  // round for what he knew as long as he does adrift, and then down anew): what he knew is of before a time nothing watched.
+  // floor (unseen), for as long as he gives sight to say so (unseen_wait_s). What says he was moved lets all of it go;
+  // what says he stands there, or nothing either way, makes it his again. (Not let go for want of an answer: a look down
+  // takes his eyes off all he stood by, so what it hears would be let go by the look itself, and he would only look.)
   // (found in another map at a picture, he is at another place of it where he stands)
   if (!planted || (out->unseen == 0 && (out->at.adrift != e.adrift || out->at.let_go != e.let_go))) out->at = Footed::At();
   const Since since = since_then(num, e, out->at);
   const bool sees = e.held_since_s < Estimate::kNotHeld, before_any = !e.mapped && !e.astray();
   const uint32_t most = (uint32_t)num.loops.map.lost_pictures;
   // (once it could not be said, one picture that says he stands there is not enough: it takes as many in a row)
-  out->stands = since == Since::STANDS ? out->stands + 1 : 0;
+  out->stands = since == Since::STANDS ? out->stands + 1 : 0, out->moves = since == Since::MOVED ? out->moves + 1 : 0;
   const bool there = out->stands >= (out->unseen < most ? 1 : most);
   if (there || (!out->at.any && (sees || before_any) && out->unseen < most)) out->unseen = 0;
   else if (out->unseen++ == 0) out->unseen_from_s = e.time_s;
   if (there) out->at.time_s = e.time_s;  // (there he stood then too: what goes back to now is enough to say so next)
   const bool moved = !out->began || e.thrown != out->thrown || e.stepped.breaks != out->breaks || e.heard.mode_began != out->mode_began ||
                      e.handled != out->handled;
-  const bool gone = out->unseen >= most && (since == Since::MOVED || ((sees || before_any) && (!out->at.any || before_any || e.time_s - out->unseen_from_s >= num.loops.map.adrift_seek_s)));
+  // (one picture is not enough to say he was moved either: of his head turning, it mostly is of landmarks badly placed)
+  const bool waited = out->unseen > 0 && out->moves == 0 && e.time_s - out->unseen_from_s >= num.loops.map.unseen_wait_s;
+  if (waited && !planted) out->unseen = 0;  // (he goes by it as by any floor of his: it goes with him)
+  const bool gone = out->unseen >= most && (out->moves >= most || before_any || (sees && !out->at.any));
   if (moved || gone) out->at = Footed::At(), out->unseen = 0;
   if (planted && !out->at.any && sees) out->at = {true, e.adrift, e.let_go, e.held.x, e.held.y, e.held.th, e.time_s};
-  if (f.unseen != (out->unseen >= most)) f.unseen = out->unseen >= most, changed = true;
+  const bool unseen = out->unseen >= most && !waited;
+  if (f.unseen != unseen) f.unseen = unseen, changed = true;
   if (moved || gone) {
     cleared = f.n > 0;
     forget(out);

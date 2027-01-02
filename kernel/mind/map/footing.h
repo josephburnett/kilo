@@ -50,10 +50,10 @@
 // witness to it: where the landmarks he has held since he came to stand have him by themselves (Estimate::says) against
 // where they had him then. So no foot goes on floor taken before a time in which a hand may have moved him unseen:
 //   he stands where he stood, to same_mm, by landmarks that fix it that well: it is his floor;
-//   he does not: it is let go;
-//   sight cannot say, for lost_pictures in a row (Footing::unseen): it holds no foot. It is his again when sight says
-//   as many times in a row that he stands where he stood, and is let go when sight has held him only since, for adrift_seek_s of looking round
-//   (or at once, had he been on his way): he looks down anew from where he stands now.
+//   he does not, for lost_pictures in a row: it is let go, and he looks down anew from where he stands now;
+//   sight cannot say, for as many in a row (Footing::unseen): it holds no foot. It is his again when sight says as many
+//   times in a row that he stands where he stood, or has said nothing either way for [loops.map] unseen_wait_s: that he
+//   then sets off on floor a hand may have moved him from is the owner's choice. (Had he been on his way, it is let go.)
 // With nothing placed to go by yet, as at a start, there is no witness and the floor is taken as it is heard.
 //
 // What it holds, for whoever would move him (map/choose.h, behaviour/explore.h, the mind for the guard's back-off and
@@ -113,7 +113,8 @@ struct Footed {
     double x = 0, y = 0, th = 0, time_s = 0;
   } at;                          // as he came to stand as he stands now: further from there with no step of his, he was carried
   uint32_t unseen = 0;           // pictures in a row in which sight could not say whether he stands where he stood (Footing::unseen)
-  uint32_t stands = 0;           // ... and in which it said that he does
+  uint32_t stands = 0;           // ... and in which it said that he does ...
+  uint32_t moves = 0;            // ... and that he does not
   double unseen_from_s = 0;      // ... and when (time_s) the first of them was
   uint32_t handled = 0;          // Estimate::handled as the last picture had it
   uint32_t let_go = 0;           // counts on each time all he knew was let go: what he looked at down at the floor is to be looked at again

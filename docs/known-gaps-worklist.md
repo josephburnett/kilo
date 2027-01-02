@@ -2296,21 +2296,28 @@ Where the code is not yet one path, one model and one stream.
       him is taken to be well under `pickup_deg`; no recording has measured it. A lift that keeps him level, a slide, and one
       during a walk or a posture move of his own, is said by nothing of his body but a turn read with his legs held still. What is left
       is sight: the landmarks he has held since he came to stand, by themselves (`Estimate::says`; map/footing.h). While they cannot say
-      that he stands where he stood, the floor he knew holds no foot. In made rooms, he standing: slid by 30 to 100 mm, his legs moved
-      over floor from before the hand in 2 of 472 runs (one place in each; without the check 103 of 464), and carried 42 cm and turned a
-      quarter in none of 240 (24). On small tops, slid by 40 to 80 mm, a foot went off in 2 of 360 runs (142).
-    - What it costs there: on a floor that answers every look he goes some 0.9 m in ten minutes for 1.4 m, on the others as far as
-      before (12 runs each). On a small top he goes less or not at all: untouched, in 88 of 120 runs for 120 of 120, and after a slide
-      in 71 of 360 for all; looking ahead to walk he sees nothing there that he held before. Set down in a room he knows he steps within
-      2 minutes at 17 places of 20, for 20 of 20. `where_now` takes some 1.8 times as long a picture on the server, its worst
-      picture up to a third longer; on the Pi it is not measured.
+      that he stands where he stood, the floor he knew holds no foot, for `[loops.map]` `unseen_wait_s` at the most; then he sets off on
+      it all the same, by the owner's choice (he sets off sooner, and more feet go over edges). In made rooms, he standing: slid by 30
+      to 100 mm, his legs moved over floor from before the hand in 35 of 476 runs (without the check 104 of 489), 30 of them on a floor
+      that never answers. On small tops, slid by 40 to 80 mm, a foot went off in 57 of 360 runs (142): none of 120 on a top that
+      answers every look, 20 on one that answers steeply only, 37 on one that never does; untouched in 6 of 120 (22). A wait of 5 s for 2 gives 48 of 360 and 4 of
+      120, and the first step after a slide on a floor that answers every look at 35 s for 22.
+    - What it buys: in ten minutes he goes as far as without the check or further (medians of 12 runs each: 1.3 m for 1.4 on a floor
+      that answers every look, 1.2 for 1.1 and 1.3 for 1.0 on the others), and on a small top nobody touches he goes in 116 of 120
+      runs (120). After a slide on a top that answers every look he stands in 85 of 120, where without the check he walked in all:
+      what he then hears of the floor ahead is less than a leg there.
+      `where_now` takes some 1.8 times as long a picture on the server, its worst picture up to a third longer; on the Pi it is not
+      measured.
     - Not covered: a hand that slides him while his legs move (item 677); a level lift to a spot that looks the same to him; one with no
       landmark placed yet.
-    - Not known: what it costs on him. In the made rooms his neck turns as the model has it, and his own does not (item 671): landmarks that
-      land off as the head turns say he was moved when he was not, and then he stands and looks where he could walk.
-      Even there, nobody touching him, the check says now and then that he was moved: 145 times in 48 runs of ten minutes, in 33 of them;
-      303 times what he knew is let go because nothing he held before came into view for `adrift_seek_s`; and the floor he knows
-      holds no foot for 34 % of the time he stands.
+    - Not known: how often sight says on him that he was moved when he was not. In the made rooms his neck turns as the model has it, and
+      his own does not (item 671). Even there, nobody touching him, it
+      said so 123 times in 48 runs of ten minutes, in 25 of them; 178 times what he knew was let go for sight had lost him on his way; and
+      the floor he knew held no foot for 10 % of the time he stood.
+    - Tried, and not in force: the floor let go when sight cannot say, for him to look down anew. The look down takes his eyes off what he
+      stood by, so its own floor is let go again: with no wait he mostly only looks, and with any wait he goes less far than with the
+      floor kept. Pictures of his head turning left out of what says he was moved: no fewer false ones than asking for
+      `lost_pictures` in a row alone.
     - To close: the attitude's way over `pickup_window_s` during looks in a recording with the mode on (a floor run); the motion
       sensor's push upward as a second witness. A slide of 50 mm in a second pushes by some 0.03 g at most, by its arithmetic: whether the
       board's readings show that over his own small moves is to be measured with him slid by hand. Then `FOOTING` UNSEEN and CLEARED over
@@ -2320,9 +2327,8 @@ Where the code is not yet one path, one model and one stream.
     - Gap: `[loops.map]` `adrift_most_s` (120 s of pictures) before the card's map is let go and the piece he made is his map; the
       card's file is then written over at the next save. In another room that is right; in the same room under other light it
       loses a good map. How long he looks round for it before he goes by the piece he makes is chosen too (`adrift_seek_s`, 15 s of
-      pictures): meanwhile his `WHERE` is of the piece and says neither LOST nor that it is not the old map's place. The same time is
-      how long the floor about his feet waits for what he knew before, once sight has held him only since (map/footing.h).
-      The same time again is how long he looks, lost and not adrift, before he takes himself to be elsewhere and begins a piece.
+      pictures): meanwhile his `WHERE` is of the piece and says neither LOST nor that it is not the old map's place. The same time
+      is how long he looks, lost and not adrift, before he takes himself to be elsewhere and begins a piece.
       In made rooms he never saw he goes by the piece, and the first step comes some 40 to 70 s after he is set down.
     - To close: the first boots with a card's map: how long a find takes when it comes; then the old file kept beside the new.
 
@@ -3153,12 +3159,14 @@ Where the code is not yet one path, one model and one stream.
        sees from where he stands now by what that is unsure of, not by his place's.
 
 676. **Carried to another room, what he sees there may still go into the map he had.**
-     - Gap: kept level, and he not turned: in 3 of 20 made carries the landmarks he begins in the new room hold him before he has missed
-       those he had for `lost_pictures`; he is never lost, nothing says he is elsewhere, and both rooms are one map (6 to 47 keyframes
-       in two minutes). In the other 17 he goes by a piece of his own, most within 15 s. Rocked in the hand on the way, one
+     - Gap: kept level, and he not turned: in 22 of 48 made carries, begun at different moments of his looking about, the landmarks he begins in the
+       new room hold him before he has missed those he had for `lost_pictures`; he is not lost as he is set down, nothing says he is
+       elsewhere, and both rooms are one map. In the other 26 he goes by a piece of his own within 15 s. Of the 22, 3 told him so later,
+       within two minutes; while the floor he knew was held back for longer (`unseen_wait_s` 15 s and the floor then let go) it was 13 of 20,
+       for he stood and looked where now he walks on. Rocked in the hand on the way, one
        keyframe of the new room stays in the old map in 5 of 60, taken in the moment before he was lost.
      - Ruled out: counting what he has taken from the last picture tied by landmarks to all before it. It takes the one keyframe
-       out (0 of 60) and none of the 3 in 20, and where the floor answers steeply only or never he explores a fifth to two fifths
+       out (0 of 60) and none of the others, and where the floor answers steeply only or never he explores a fifth to two fifths
        as far, since a fast look round breaks that tie too.
      - To close: that all he followed is gone from one picture to the next while his head hardly turned is a reading nothing takes.
        With his own head's turn explained (item 671) it would say he was moved.
@@ -3169,3 +3177,13 @@ Where the code is not yet one path, one model and one stream.
        about two thirds. At an edge that is a foot off it. `test_slid_as_he_walks` counts it.
      - To close: what sight says of each picture's step held against the step his feet give: a slide is the part no step explains, and
        the floor is let go when that is more than a step may be off.
+
+678. **Exploring, a hand that stops at his face is often not answered.**
+     - Gap: what the beam reads just after a turn of his own head is taken for what he turned to (`Mind::looked_at`), and a zone entered
+       then is not looked at again: the guard acts on entering it. In the exploring mode his head turns most of the time. In made runs a
+       hand came to 60 mm before his sensor in a small move of his and stayed there 8 s, wherever his head turned: the guard or his
+       startle answered 109 of 227 (81 of 226 while the small move's own turn of the head did not count as a look). The small move itself
+       gives way 0.2 s later in the middle for a hand at 400 mm/s and 0.9 s later at 1000, 5.7 s after the hand is near at the latest (3.3).
+       A walk at it stops as for anything.
+     - To close: what entered a zone during a look of his own asked again once the beam rests: nearer than his grid has anything
+       there, it came.

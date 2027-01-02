@@ -1587,7 +1587,7 @@ ANY = 0                        # there is floor he knows from where he stands
 CLEARED = 1                    # what he knew was let go at this picture: something his steps do not explain moved him, or nothing said how he went
 ANSWERS = 2                    # the floor he is on has answered the steepest look down since a hand last had him: a foot goes only where it was heard, and where it stops answering it ends
 ASSUMED = 3                    # it rests on ground nothing has heard. Without ANSWERS: the floor here gives the distance sensor no echo, and he walks on assumption (the ground about his feet after a silent steep look, and where a mark on the floor is seen). With ANSWERS: a smooth floor, which answers the steepest look alone: that echo is of the ground under his head, and the ground his feet go on is assumed
-UNSEEN = 4                     # sight cannot say just now whether he still stands where he took it: a hand may have moved him, and it holds no foot until sight can
+UNSEEN = 4                     # sight cannot say just now whether he still stands where he took it: a hand may have moved him, and it holds no foot until sight can or he has waited for it ([loops.map] unseen_wait_s)
 
 [enums.act]                    # rec_act_choice.act, rec_act.act (kernel/mind/map/choose.h)
 NONE = 0                       # nothing is worth its cost now

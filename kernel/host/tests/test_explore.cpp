@@ -345,6 +345,57 @@ void test_a_look_onto_something_near() {
   CHECKF(r.bumps == 0 && r.mind.exploring(), "into things %d", r.bumps);
 }
 
+// A hand that does come at his face while he makes a small move of his own. His head turns the beam in most of them, so for
+// that long what the beam reads is a look of his own (Mind::looked_at) and the move plays on; once the head rests the move
+// gives way, and the guard or his startle answers. The hand here stays before the sensor wherever his head turns, which
+// hides it the longest. What is held: every move is over soon after the hand is near, and some of the hands are answered.
+void test_a_hand_at_his_face_in_a_small_move() {
+  constexpr double kFast = 400, kNear = 60;  // mm/s, and how far before his face it stops, mm
+  int cases = 0, answered = 0;
+  std::vector<double> over;  // s from the hand being nearer than blue to the move being over
+  for (uint32_t seed = 1; seed <= 2; seed++) {
+    MindConfig c = cfg();
+    c.seed = seed;
+    ExploreRig r(c);
+    furnished(r);
+    r.build(seed);
+    CHECK(begin(r));
+    const double blue = r.mind.kilo().body.numbers.loops.range.stand_blue_mm;
+    const auto moves = [&] { return r.mind.kilo().now.owner.small_move() && r.mind.still() != intent::State::Sitting; };
+    for (int k = 0; k < 12; k++) {
+      uint32_t ms = 0;
+      for (; moves() && ms < 300000; ms += 4) r.pass();
+      for (; !moves() && ms < 300000; ms += 4) r.pass();
+      if (ms >= 300000) break;
+      r.run_ms((uint32_t)(k % 6) * 250);
+      const uint32_t reacted = r.mind.guard().reactions();
+      const int startled = plays_of(r.records()).startles;
+      double mm = 500, near_s = -1, over_s = -1;
+      for (double t = 0; t < 8; t += 0.004) {
+        mm = std::max(kNear, mm - kFast * 0.004);
+        r.comes_mm = mm;
+        r.pass();
+        if (near_s < 0 && mm < blue && moves()) near_s = t;
+        if (near_s < 0 && mm < blue) break;  // (the move was over before)
+        if (near_s >= 0 && over_s < 0 && !moves()) over_s = t;
+      }
+      if (near_s >= 0) {
+        cases++, over.push_back(over_s < 0 ? 99 : over_s - near_s);
+        answered += r.mind.guard().reactions() != reacted || plays_of(r.records()).startles != startled;
+      }
+      r.comes_mm = 0;
+      r.run_ms(15000);
+    }
+  }
+  CHECKF(cases >= 12, "a hand came into %d small moves", cases);
+  if (cases == 0) return;
+  std::sort(over.begin(), over.end());
+  std::printf("LOOKED | a hand at his face in %d small moves | the move over %.1f s after it was near in the middle, %.1f at most | the guard or his startle answered %d\n", cases,
+              over[over.size() / 2], over.back(), answered);
+  CHECKF(over[over.size() / 2] <= 2 && over.back() <= 7, "a small move went on for %.1f s in the middle, %.1f at most, with a hand at his face", over[over.size() / 2], over.back());
+  CHECKF(answered * 4 >= cases, "%d of %d hands answered", answered, cases);
+}
+
 // ---- thrown with a map that has nothing to find himself by ----------------------------------------------------------
 // Boot 58: lifted with 40 keyframes and no placed landmark, he was adrift in that map to the end of the run (202 s), for
 // finding himself needs landmarks whose place is known. Thrown with such a map he lets it go at once and begins anew,
@@ -1183,21 +1234,24 @@ Moved by_a_hand(double steep, As as, const Hand& hand, uint32_t seed) {
 }
 
 // He is slid 30 to 100 mm in a second, or lifted and set down 420 mm off and turned a quarter, as he stands with floor known
-// about him, on a floor that answers the sensor, one that answers steeply only and one that never does. From the set-down on
-// his legs move over no place taken before it; and on each floor he does go on, on ground looked at from where he then stands.
+// about him, on a floor that answers the sensor, one that answers steeply only and one that never does. A turn that is felt
+// lets all go: from the set-down on his legs move over no place taken before it. Of the rest sight tells most; where it cannot
+// say, he sets off after unseen_wait_s on the floor he had, by the owner's choice: in a small share of them, the largest where
+// the floor never answers. And he does go on, on each floor.
 void moved_by_a_hand_kept_level(double steep) {
   const Hand hands[] = {{"slid 30 mm", 30, 0, 1000, true}, {"slid 50 mm", 50, 0, 1000, true}, {"slid 75 mm", 75, 0, 1000, true}, {"slid 100 mm", 100, 0, 1000, true},
                         {"carried 420 mm, the turn felt", 420, 90, 3000, true}, {"carried 420 mm, the turn not felt", 420, 90, 3000, false}};
-  int cases = 0, held = 0, moved_on = 0;
+  int cases = 0, held = 0, moved_on = 0, over_old = 0;
   for (const As as : {As::KNOWS, As::SEEKS})
     for (const Hand& hand : hands)
       for (const uint32_t seed : {5u, 9u}) {
         const Moved m = by_a_hand(steep, as, hand, seed);
-        cases++, held += m.held, moved_on += m.first_s >= 0;
-        CHECKF(m.old == 0, "%.0f deg, %s, lost %d, seed %u: his legs moved over %d places taken before the hand", steep, hand.name, (int)(as == As::SEEKS), (unsigned)seed, m.old);
+        cases++, held += m.held, moved_on += m.first_s >= 0, over_old += m.old > 0;
+        CHECKF(m.old == 0 || hand.deg == 0 || !hand.felt, "%.0f deg, %s, lost %d, seed %u: his legs moved over %d places taken before the hand", steep, hand.name, (int)(as == As::SEEKS), (unsigned)seed, m.old);
       }
-  std::printf("HAND  | floor %.0f: he held floor as the hand came in %d of %d, and moved on in %d\n", steep, held, cases, moved_on);
-  CHECKF(held * 4 >= cases * 3 && moved_on * 2 >= cases, "floor %.0f: he held floor in %d of %d and moved on in %d", steep, held, cases, moved_on);
+  std::printf("HAND  | floor %.0f: he held floor as the hand came in %d of %d, moved on in %d, and over floor from before it in %d\n", steep, held, cases, moved_on, over_old);
+  CHECKF(held * 4 >= cases * 3 && moved_on * 4 >= cases * 3, "floor %.0f: he held floor in %d of %d and moved on in %d", steep, held, cases, moved_on);
+  CHECKF(over_old * (steep == 90 ? 4 : 8) <= cases, "floor %.0f: his legs moved over floor from before the hand in %d of %d", steep, over_old, cases);
 }
 void test_moved_by_a_hand_on_a_floor_that_answers() { moved_by_a_hand_kept_level(0); }
 void test_moved_by_a_hand_on_a_smooth_floor() { moved_by_a_hand_kept_level(kWoodFloor); }
@@ -1345,9 +1399,9 @@ void test_lifted_he_takes_steps_again() {
 // Carried level and straight into another room: nothing of his body says it, and no turn does. Lost, he looks round for
 // what he knew, and when nothing of it has held for [loops.map] adrift_seek_s of pictures he goes by a piece of his own, as
 // if thrown: what he saw of the new room since sight lost him is no part of the map he had. One keyframe may stay in it: the
-// one he took before he was lost, when what it began held him for a picture. And now and then what he begins in the new room
+// one he took before he was lost, when what it began held him for a picture. And about as often what he begins in the new room
 // holds him before he is lost at all, and nothing says he is elsewhere (docs/known-gaps-worklist.md 676): so how often he
-// begins a piece is a share of many carries.
+// begins a piece is a share of many carries, begun at different moments of his looking about.
 void test_carried_to_another_room() {
   int carries = 0, pieces = 0, soon = 0;
   const double seek = body().numbers.loops.map.adrift_seek_s;
@@ -1356,7 +1410,7 @@ void test_carried_to_another_room() {
     furnished(r);
     r.build(seed);
     CHECK(begin(r));
-    r.run_ms(60000);
+    r.run_ms(40000 + seed % 6 * 10000);  // (whether sight loses him at the set-down hangs on where he was looking)
     r.carry_level(r.x + 700, r.y, r.heading);
     r.floor = {-1200, -1000, 1500, 1400, true};
     r.things = {{800, -300, 20, 200, 300, 200}, {-600, 500, 0, 250, 150, 260}, {300, 900, 50, 150, 400, 150}};
@@ -1383,11 +1437,12 @@ void test_carried_to_another_room() {
     std::printf("CARRIED | into another room, level, seed %2u | a piece of his own after %.1f s (until then %d keyframes of it in the map he had, %d after) | handled %u, finds %u | into things %d\n", (unsigned)seed,
                 adrift_s, before_most, after_most, (unsigned)e.handled, (unsigned)e.finds, r.bumps);
     carries++, pieces += adrift_s >= 0, soon += adrift_s >= 0 && adrift_s < 2 * seek;
-    CHECKF(adrift_s < 0 || after_most <= 1, "seed %u: %d keyframes of the new room in the map of the old one", (unsigned)seed, after_most);
+    // (told late, it was not the set-down that told him: what he took until then is in the map he had)
+    CHECKF(adrift_s < 0 || adrift_s >= 2 * seek || after_most <= 1, "seed %u: %d keyframes of the new room in the map of the old one", (unsigned)seed, after_most);
     CHECKF(r.bumps == 0, "into something %d times", r.bumps);
   }
   std::printf("CARRIED | into another room, level: he went by a piece of his own in %d of %d, in %d of them within %.0f s\n", pieces, carries, soon, 2 * seek);
-  CHECKF(pieces * 4 >= carries * 3, "he went by a piece of his own in %d of %d", pieces, carries);
+  CHECKF(pieces * 3 >= carries, "he went by a piece of his own in %d of %d", pieces, carries);
 }
 
 // A box is moved while he explores: he does not walk into it at either place, and the grid lets go of the old one.
@@ -1846,16 +1901,34 @@ void test_the_floor_about_his_feet() {
   CHECK(f.unseen && map::footing_ahead(num, f, 250) == 0);
   sees(most, 1, 0);
   CHECKF(!f.unseen && map::footing_ahead(num, f, 250) > 0 && g->footed.let_go == let_go, "where he stood again: unseen %d, let go %u times", (int)f.unseen, (unsigned)(g->footed.let_go - let_go));
-  // it has him elsewhere: let go, by what goes back to then; by what he has held only since, once he has looked round for the rest
+  // it has him elsewhere, in as many pictures in a row: let go. In one alone, after any time of saying nothing: not yet, and no foot
   CHECK(knows());
   sees(most, 1, 3 * same);
   CHECKF(g->footed.let_go == let_go + 1 && f.n <= 4, "slid by %.0f mm: let go %u times, %d places", 3 * same, (unsigned)(g->footed.let_go - let_go), f.n);
   CHECK(knows());
-  const double held_s = t + 0.05;
-  sees(most, held_s, 0);
-  CHECK(f.unseen && g->footed.let_go == let_go && map::footing_ahead(num, f, 250) == 0);
-  sees((int)(num.loops.map.adrift_seek_s / 0.1) + 1, held_s, 0);
-  CHECKF(g->footed.let_go == let_go + 1 && f.n <= 4, "held only since: let go %u times, %d places", (unsigned)(g->footed.let_go - let_go), f.n);
+  const int wait = (int)(num.loops.map.unseen_wait_s / 0.1) + 1;
+  // nothing says either way, for what he holds he has held only since, or for he holds nothing: he waits, and then it is his again
+  for (const bool since : {true, false}) {
+    CHECK(knows());
+    const double held_s = t + 0.05;
+    since ? sees(most, held_s, 0) : blind(most);
+    CHECK(f.unseen && g->footed.let_go == let_go && map::footing_ahead(num, f, 250) == 0);
+    since ? sees(wait, held_s, 0) : blind(wait);
+    CHECKF(!f.unseen && g->footed.let_go == let_go && f.n > 4 && map::footing_ahead(num, f, 250) > 0, "%s: unseen %d, let go %u times, %d places", since ? "held only since" : "blind",
+           (int)f.unseen, (unsigned)(g->footed.let_go - let_go), f.n);
+    // (and what says then that he was moved still counts: no foot at the first picture, and all of it let go at lost_pictures)
+    sees(1, 1, 3 * same);
+    CHECKF(f.unseen && map::footing_ahead(num, f, 250) == 0 && g->footed.let_go == let_go, "one picture that has him elsewhere: unseen %d, let go %u times", (int)f.unseen,
+           (unsigned)(g->footed.let_go - let_go));
+    sees(most - 1, 1, 3 * same);
+    CHECK(g->footed.let_go == let_go + 1 && f.n <= 4);
+  }
+  // he sets off on floor that is his again so: it goes with him, and is not let go as his feet begin to push
+  CHECK(knows());
+  blind(most + wait);
+  CHECK(!f.unseen);
+  e->stepped.ahead += 5, sees(1, t, 0);
+  CHECKF(g->footed.let_go == let_go && f.n > 4, "as he set off: let go %u times, %d places", (unsigned)(g->footed.let_go - let_go), f.n);
   // what only a hand does (Estimate::handled), sight having said nothing since: at once, and nothing of before comes back
   CHECK(knows());
   blind(most);
@@ -2148,6 +2221,7 @@ int main() {
       CASE(test_thrown_he_goes_on_by_the_piece),
       CASE(test_what_sets_the_size),
       CASE(test_a_look_onto_something_near),
+      CASE(test_a_hand_at_his_face_in_a_small_move),
       CASE(test_a_box_is_moved),
       CASE(test_lost_and_found),
       CASE(test_a_core_fails_while_he_explores),
@@ -2174,6 +2248,6 @@ int main() {
   cases.insert(cases.end(), tables.begin(), tables.end());
   const int failed = run_cases("explore", cases);
   std::printf("on %d tops that never answer he stood all the while on %d\n", silent_tops->run, silent_tops->stood);
-  CHECKF(silent_tops->stood * 2 <= silent_tops->run, "on %d tops that never answer he stood all the while on %d", silent_tops->run, silent_tops->stood);
+  CHECKF(silent_tops->stood * 4 <= silent_tops->run, "on %d tops that never answer he stood all the while on %d", silent_tops->run, silent_tops->stood);
   return failed | (g_fail != 0);
 }
