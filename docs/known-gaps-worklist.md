@@ -2299,7 +2299,8 @@ Where the code is not yet one path, one model and one stream.
       that he stands where he stood, the floor he knew holds no foot, for `[loops.map]` `unseen_wait_s` at the most; then he sets off on
       it all the same, by the owner's choice (he sets off sooner, and more feet go over edges). In made rooms, he standing: slid by 30
       to 100 mm, his legs moved over floor from before the hand in 35 of 476 runs (without the check 104 of 489), 30 of them on a floor
-      that never answers. On small tops, slid by 40 to 80 mm, a foot went off in 57 of 360 runs (142): none of 120 on a top that
+      that never answers; carried 42 cm and turned a quarter, in none of 120 when the gyro says the turn (24), and in 25 of 120 when it
+      does not (none). On small tops, slid by 40 to 80 mm, a foot went off in 57 of 360 runs (142): none of 120 on a top that
       answers every look, 20 on one that answers steeply only, 37 on one that never does; untouched in 6 of 120 (22). A wait of 5 s for 2 gives 48 of 360 and 4 of
       120, and the first step after a slide on a floor that answers every look at 35 s for 22.
     - What it buys: in ten minutes he goes as far as without the check or further (medians of 12 runs each: 1.3 m for 1.4 on a floor
